@@ -64,8 +64,8 @@ export function CommandPalette(props: CommandPaletteProps) {
         onCancel={() => props.onOpenChange({ open: false })}
         autoFocus
         class="w-full bg-transparent"
-        searchBarClass="flex-row items-center gap-2 border-b border-glass-edge px-3 py-2 focus-within:ring-2 focus-within:ring-ring"
-        searchClass="h-8 flex-1 bg-transparent text-base text-foreground  placeholder:text-muted-foreground"
+        searchBarClass="flex-row items-center gap-2 border-b border-glass-edge px-3 py-2"
+        searchClass="h-8 flex-1 rounded-(--radius-control) px-1 bg-transparent text-base text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
         searchPrefix={<Icon name="search" size={16} class="text-muted-foreground" />}
         searchSuffix={<Kbd class="shrink-0">{t("shell.palette.keyEscape")}</Kbd>}
         listClass="max-h-80 p-1"
