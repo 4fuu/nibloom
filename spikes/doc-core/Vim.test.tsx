@@ -62,12 +62,25 @@ test("normal-mode keys and input methods never insert characters", async () => {
   await docIs(app, INITIAL);
   await app.compose("id:vim-editor", "");
   await docIs(app, INITIAL);
+  // A keyboard letter in insert mode is not taken by the normal-mode
+  // bindings: the native input types it.
+  await app.keyboard.press("z");
+  const withZ = "z" + INITIAL;
+  await docIs(app, withZ);
+  // Typed/committed text (including CJK) goes through onChange into Rust.
   await app.type("id:vim-editor", "XY中");
-  const typed = "XY中" + INITIAL;
+  const typed = "zXY中" + INITIAL;
   await docIs(app, typed);
+  // Backspace and Enter are always-bound and applied by the Rust host, not
+  // by the editor's own editing commands.
+  await app.keyboard.press("backspace");
+  await docIs(app, "zXY" + INITIAL);
+  await app.keyboard.press("enter");
+  const edited = "zXY\n" + INITIAL;
+  await docIs(app, edited);
   await app.keyboard.press("escape");
   await metaIs(app, ["mode=normal"]);
-  await probeIs(app, typed);
+  await probeIs(app, edited);
 });
 
 test("winc-vim drives the Rust document end to end", async () => {
