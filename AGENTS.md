@@ -59,6 +59,10 @@ that passes says nothing about how a screen looks.
 
 - Never invent an NSH API. Look it up in `.nsh/types` or the crate source.
 - Components run once. Read signals in JSX or a closure.
+- A debug build prints "a signal was written in an effect" for every
+  `<Editor>` mount (three per editor, one more on a value replacement). It
+  comes from `nsh-base` 0.10.0's own editor (`src/editor/controller.rs`), not
+  from app code, and no app change removes it. Do not chase it.
 - One owner per piece of state. A document's text, history and revision live
   in Rust, one per buffer; the TSX side holds views of it.
 - All positions crossing the Rust and TSX boundary go through the conversion
