@@ -4,10 +4,10 @@ Copyright 2026 the winc-nsh contributors
 This product is licensed under the GNU General Public License, version 3 or (at
 your option) any later version. See the LICENSE file for the full license text.
 
-This product is a rewrite of the Winc editor on the Native Shell (NSH) UI
-framework. It links the Winc crates listed below, which are licensed under the
-GNU General Public License, version 3 or (at your option) any later version,
-and therefore the combined work is distributed under the same license.
+This product runs the Winc editor on the Native Shell (NSH) UI framework. It
+links the Winc crates listed below, which are licensed under the GNU General
+Public License, version 3 or (at your option) any later version, and therefore
+the combined work is distributed under the same license.
 
 Third-party components
 
@@ -28,7 +28,17 @@ Kubai Icons
 https://github.com/kubai087/kubai-icons
 Licensed under the MIT License (licenses/LICENSE-KUBAI-ICONS). The line-style
 icons in assets/icons/ are exported from the icon definitions at revision
-bf69105c8856fa7157192b088a6c6410e08fb282.
+bf69105c8856fa7157192b088a6c6410e08fb282. The icon geometry in
+port/shims/cpui-icons is generated from the same icon definitions at the same
+revision.
+
+CPUI icon and render APIs
+https://github.com/DEEIX-AI/cpui
+Copyright 2026 Chenyme and DEEIX AI
+Licensed under the Apache License, Version 2.0. The crates cpui-render and
+cpui-icons are used unmodified. The shims in port/shims/ reimplement their
+public APIs for NSH; the parts that follow the original code carry the notice
+and license text next to them.
 
 Windows builds that include the terminal helper from the Winc `winc-pty` crate
 carry conpty.dll and OpenConsole.exe from Windows Terminal
