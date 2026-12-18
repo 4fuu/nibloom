@@ -1,0 +1,3322 @@
+[
+  {
+    "name": "AlarmClock",
+    "doc": "An alarm clock.",
+    "keywords": [
+      "alarm",
+      "clock",
+      "reminder",
+      "wake"
+    ],
+    "category": "Time"
+  },
+  {
+    "name": "Alert",
+    "doc": "An exclamation mark in a circle: alert.",
+    "keywords": [
+      "exclamation",
+      "circle",
+      "error",
+      "attention"
+    ],
+    "category": "Status"
+  },
+  {
+    "name": "AlignCenter",
+    "doc": "Lines centered: align center.",
+    "keywords": [
+      "align",
+      "center",
+      "text",
+      "paragraph"
+    ],
+    "category": "Text"
+  },
+  {
+    "name": "AlignJustify",
+    "doc": "Lines of equal length: justify.",
+    "keywords": [
+      "align",
+      "justify",
+      "text",
+      "paragraph"
+    ],
+    "category": "Text"
+  },
+  {
+    "name": "AlignLeft",
+    "doc": "Lines aligned to the left edge.",
+    "keywords": [
+      "align",
+      "left",
+      "text",
+      "paragraph"
+    ],
+    "category": "Text"
+  },
+  {
+    "name": "AlignRight",
+    "doc": "Lines aligned to the right edge.",
+    "keywords": [
+      "align",
+      "right",
+      "text",
+      "paragraph"
+    ],
+    "category": "Text"
+  },
+  {
+    "name": "AngleBrackets",
+    "doc": "Angle brackets without a slash: source code or markup.",
+    "keywords": [
+      "angle",
+      "brackets",
+      "code",
+      "markup"
+    ],
+    "category": "Development"
+  },
+  {
+    "name": "Archive",
+    "doc": "A box with a lid: archive.",
+    "keywords": [
+      "archive",
+      "box",
+      "store",
+      "storage"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "ArrowDown",
+    "doc": "An arrow pointing down.",
+    "keywords": [
+      "arrow",
+      "down"
+    ],
+    "category": "Arrows"
+  },
+  {
+    "name": "ArrowDownLeft",
+    "doc": "An arrow pointing down and left: pull.",
+    "keywords": [
+      "arrow",
+      "pull",
+      "incoming",
+      "diagonal"
+    ],
+    "category": "Arrows"
+  },
+  {
+    "name": "ArrowLeft",
+    "doc": "An arrow pointing left.",
+    "keywords": [
+      "arrow",
+      "left",
+      "back"
+    ],
+    "category": "Arrows"
+  },
+  {
+    "name": "ArrowLeftRight",
+    "doc": "Two opposite arrows: swap left and right.",
+    "keywords": [
+      "swap",
+      "exchange",
+      "horizontal",
+      "transfer"
+    ],
+    "category": "Arrows"
+  },
+  {
+    "name": "ArrowRight",
+    "doc": "An arrow pointing right.",
+    "keywords": [
+      "arrow",
+      "right",
+      "forward"
+    ],
+    "category": "Arrows"
+  },
+  {
+    "name": "ArrowUp",
+    "doc": "An arrow pointing up.",
+    "keywords": [
+      "arrow",
+      "up"
+    ],
+    "category": "Arrows"
+  },
+  {
+    "name": "ArrowUpRight",
+    "doc": "An arrow pointing up and to the right: open, or push.",
+    "keywords": [
+      "arrow",
+      "diagonal",
+      "external",
+      "open",
+      "push"
+    ],
+    "category": "Arrows"
+  },
+  {
+    "name": "Asterisk",
+    "doc": "An asterisk.",
+    "keywords": [
+      "asterisk",
+      "star",
+      "required",
+      "wildcard"
+    ],
+    "category": "Symbols"
+  },
+  {
+    "name": "AtSign",
+    "doc": "An at sign.",
+    "keywords": [
+      "at",
+      "mention",
+      "email"
+    ],
+    "category": "Symbols"
+  },
+  {
+    "name": "Award",
+    "doc": "A medal with two loose ribbons: an award, license or certificate.",
+    "keywords": [
+      "award",
+      "medal",
+      "license",
+      "certificate",
+      "badge"
+    ],
+    "category": "Symbols"
+  },
+  {
+    "name": "Ban",
+    "doc": "A circle with a slash: not allowed.",
+    "keywords": [
+      "ban",
+      "block",
+      "forbidden",
+      "disabled"
+    ],
+    "category": "Status"
+  },
+  {
+    "name": "Battery",
+    "doc": "A battery: power.",
+    "keywords": [
+      "battery",
+      "power",
+      "charge",
+      "energy"
+    ],
+    "category": "Devices"
+  },
+  {
+    "name": "BatteryLow",
+    "doc": "A nearly empty battery: low power.",
+    "keywords": [
+      "battery",
+      "low",
+      "power",
+      "charge"
+    ],
+    "category": "Devices"
+  },
+  {
+    "name": "Bell",
+    "doc": "A bell: notifications.",
+    "keywords": [
+      "notification",
+      "alert"
+    ],
+    "category": "Communication"
+  },
+  {
+    "name": "BellOff",
+    "doc": "A struck-through bell: notifications off.",
+    "keywords": [
+      "notification",
+      "mute",
+      "silent",
+      "off"
+    ],
+    "category": "Communication"
+  },
+  {
+    "name": "Bluetooth",
+    "doc": "The Bluetooth rune: Bluetooth.",
+    "keywords": [
+      "bluetooth",
+      "wireless",
+      "pairing"
+    ],
+    "category": "Devices"
+  },
+  {
+    "name": "Bold",
+    "doc": "A bold letter B.",
+    "keywords": [
+      "bold",
+      "strong",
+      "text",
+      "format"
+    ],
+    "category": "Text"
+  },
+  {
+    "name": "Bookmark",
+    "doc": "A ribbon with a notch: bookmark.",
+    "keywords": [
+      "bookmark",
+      "mark",
+      "save"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "Braces",
+    "doc": "Curly braces: module.",
+    "keywords": [
+      "braces",
+      "module",
+      "namespace",
+      "object"
+    ],
+    "category": "Development"
+  },
+  {
+    "name": "Brackets",
+    "doc": "Square brackets: section.",
+    "keywords": [
+      "brackets",
+      "section",
+      "array",
+      "config"
+    ],
+    "category": "Development"
+  },
+  {
+    "name": "Brush",
+    "doc": "A paint brush.",
+    "keywords": [
+      "brush",
+      "paint",
+      "art",
+      "style"
+    ],
+    "category": "Design"
+  },
+  {
+    "name": "Bug",
+    "doc": "A bug: a defect or debugging.",
+    "keywords": [
+      "bug",
+      "debug",
+      "defect",
+      "issue"
+    ],
+    "category": "Development"
+  },
+  {
+    "name": "Building",
+    "doc": "An office building.",
+    "keywords": [
+      "building",
+      "office",
+      "company",
+      "organization"
+    ],
+    "category": "Places"
+  },
+  {
+    "name": "Calendar",
+    "doc": "A calendar.",
+    "keywords": [
+      "date"
+    ],
+    "category": "Time"
+  },
+  {
+    "name": "CalendarCheck",
+    "doc": "A calendar with a check mark: a scheduled or done date.",
+    "keywords": [
+      "calendar",
+      "scheduled",
+      "done",
+      "event"
+    ],
+    "category": "Time"
+  },
+  {
+    "name": "Callout",
+    "doc": "An i in a rounded square: a callout.",
+    "keywords": [
+      "callout",
+      "note",
+      "info",
+      "admonition"
+    ],
+    "category": "Text"
+  },
+  {
+    "name": "Camera",
+    "doc": "A camera: photo.",
+    "keywords": [
+      "camera",
+      "photo",
+      "picture",
+      "capture"
+    ],
+    "category": "Media"
+  },
+  {
+    "name": "Card",
+    "doc": "A card with a header: type.",
+    "keywords": [
+      "card",
+      "type",
+      "class",
+      "struct"
+    ],
+    "category": "Layout"
+  },
+  {
+    "name": "Check",
+    "doc": "A check mark.",
+    "keywords": [
+      "tick",
+      "done"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "Checklist",
+    "doc": "Two check marks beside three lines: a checklist.",
+    "keywords": [
+      "checklist",
+      "list",
+      "tasks",
+      "changelist"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "Cherry",
+    "doc": "Two cherries on a branched stem with a leaf: cherry-pick.",
+    "keywords": [
+      "cherry",
+      "pick",
+      "git",
+      "fruit"
+    ],
+    "category": "Development"
+  },
+  {
+    "name": "ChevronDown",
+    "doc": "A chevron pointing down.",
+    "keywords": [
+      "chevron",
+      "down",
+      "expand"
+    ],
+    "category": "Arrows"
+  },
+  {
+    "name": "ChevronLeft",
+    "doc": "A chevron pointing left.",
+    "keywords": [
+      "chevron",
+      "left",
+      "previous"
+    ],
+    "category": "Arrows"
+  },
+  {
+    "name": "ChevronRight",
+    "doc": "A chevron pointing right.",
+    "keywords": [
+      "chevron",
+      "right",
+      "next"
+    ],
+    "category": "Arrows"
+  },
+  {
+    "name": "ChevronUp",
+    "doc": "A chevron pointing up.",
+    "keywords": [
+      "chevron",
+      "up",
+      "collapse"
+    ],
+    "category": "Arrows"
+  },
+  {
+    "name": "ChevronUpDown",
+    "doc": "A chevron up above a chevron down: select.",
+    "keywords": [
+      "chevron",
+      "select",
+      "dropdown",
+      "popup"
+    ],
+    "category": "Arrows"
+  },
+  {
+    "name": "ChevronsLeft",
+    "doc": "Two chevrons pointing left: take the other side.",
+    "keywords": [
+      "chevrons",
+      "left",
+      "apply",
+      "back"
+    ],
+    "category": "Arrows"
+  },
+  {
+    "name": "ChevronsRight",
+    "doc": "Two chevrons pointing right: take this side.",
+    "keywords": [
+      "chevrons",
+      "right",
+      "apply",
+      "forward"
+    ],
+    "category": "Arrows"
+  },
+  {
+    "name": "Circle",
+    "doc": "A circle.",
+    "keywords": [
+      "circle",
+      "shape",
+      "round"
+    ],
+    "category": "Symbols"
+  },
+  {
+    "name": "ClearResults",
+    "doc": "Lines of results with a cross: clear search results.",
+    "keywords": [
+      "clear",
+      "results",
+      "search",
+      "dismiss"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "Clipboard",
+    "doc": "A clipboard: paste.",
+    "keywords": [
+      "clipboard",
+      "paste",
+      "board"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "ClipboardCheck",
+    "doc": "A clipboard with a check: copied or done.",
+    "keywords": [
+      "clipboard",
+      "copied",
+      "done",
+      "task"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "Clock",
+    "doc": "A clock.",
+    "keywords": [
+      "time"
+    ],
+    "category": "Time"
+  },
+  {
+    "name": "Close",
+    "doc": "A cross: close.",
+    "keywords": [
+      "cross",
+      "x",
+      "dismiss"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "Cloud",
+    "doc": "A cloud: remote.",
+    "keywords": [
+      "cloud",
+      "remote",
+      "online"
+    ],
+    "category": "Development"
+  },
+  {
+    "name": "CloudRain",
+    "doc": "A cloud with rain.",
+    "keywords": [
+      "rain",
+      "weather",
+      "cloud",
+      "storm"
+    ],
+    "category": "Nature"
+  },
+  {
+    "name": "Code",
+    "doc": "Angle brackets around a slash: code.",
+    "keywords": [
+      "code",
+      "source",
+      "brackets",
+      "editor"
+    ],
+    "category": "Development"
+  },
+  {
+    "name": "Coffee",
+    "doc": "A tapered cup with two wisps of steam: coffee or a hot drink.",
+    "keywords": [
+      "coffee",
+      "cup",
+      "tea",
+      "steam",
+      "break"
+    ],
+    "category": "Symbols"
+  },
+  {
+    "name": "CollapseAll",
+    "doc": "Stacked cards: collapse all.",
+    "keywords": [
+      "collapse",
+      "fold",
+      "stack",
+      "cards"
+    ],
+    "category": "Arrows"
+  },
+  {
+    "name": "CollapseDown",
+    "doc": "A chevron pointing down at a line: collapse downwards.",
+    "keywords": [
+      "collapse",
+      "panel",
+      "down"
+    ],
+    "category": "Arrows"
+  },
+  {
+    "name": "CollapseLeft",
+    "doc": "A chevron pointing left at a line: collapse to the left.",
+    "keywords": [
+      "collapse",
+      "panel",
+      "left",
+      "sidebar"
+    ],
+    "category": "Arrows"
+  },
+  {
+    "name": "CollapseRight",
+    "doc": "A chevron pointing right at a line: collapse to the right.",
+    "keywords": [
+      "collapse",
+      "panel",
+      "right",
+      "sidebar"
+    ],
+    "category": "Arrows"
+  },
+  {
+    "name": "CollapseUp",
+    "doc": "A chevron pointing up at a line: collapse upwards.",
+    "keywords": [
+      "collapse",
+      "panel",
+      "up"
+    ],
+    "category": "Arrows"
+  },
+  {
+    "name": "Commit",
+    "doc": "A node on a line: commit.",
+    "keywords": [
+      "commit",
+      "node",
+      "git",
+      "revision"
+    ],
+    "category": "Development"
+  },
+  {
+    "name": "Compare",
+    "doc": "A box split into two columns: compare side by side.",
+    "keywords": [
+      "compare",
+      "diff",
+      "side",
+      "columns"
+    ],
+    "category": "Layout"
+  },
+  {
+    "name": "Compass",
+    "doc": "A compass: explore.",
+    "keywords": [
+      "explore",
+      "direction",
+      "navigation",
+      "north"
+    ],
+    "category": "Places"
+  },
+  {
+    "name": "Containers",
+    "doc": "Stacked containers on a hull: containers.",
+    "keywords": [
+      "containers",
+      "stack",
+      "shipping",
+      "deploy"
+    ],
+    "category": "Development"
+  },
+  {
+    "name": "Contrast",
+    "doc": "A half-filled circle: appearance.",
+    "keywords": [
+      "appearance",
+      "theme",
+      "contrast",
+      "dark",
+      "light"
+    ],
+    "category": "Nature"
+  },
+  {
+    "name": "Copy",
+    "doc": "Copy.",
+    "keywords": [
+      "duplicate",
+      "clipboard"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "Cpu",
+    "doc": "A chip with pins: processor.",
+    "keywords": [
+      "cpu",
+      "processor",
+      "chip",
+      "hardware"
+    ],
+    "category": "Devices"
+  },
+  {
+    "name": "CreditCard",
+    "doc": "A credit card: payment.",
+    "keywords": [
+      "card",
+      "payment",
+      "pay",
+      "bank"
+    ],
+    "category": "Commerce"
+  },
+  {
+    "name": "Crop",
+    "doc": "Crop marks: crop an image.",
+    "keywords": [
+      "crop",
+      "trim",
+      "cut",
+      "image"
+    ],
+    "category": "Design"
+  },
+  {
+    "name": "Cube",
+    "doc": "A cube: function.",
+    "keywords": [
+      "cube",
+      "function",
+      "method",
+      "box"
+    ],
+    "category": "Development"
+  },
+  {
+    "name": "Database",
+    "doc": "A cylinder: database.",
+    "keywords": [
+      "database",
+      "cylinder",
+      "storage",
+      "data",
+      "sql"
+    ],
+    "category": "Devices"
+  },
+  {
+    "name": "Details",
+    "doc": "A chevron over indented lines: collapsible details.",
+    "keywords": [
+      "details",
+      "collapse",
+      "disclosure",
+      "toggle"
+    ],
+    "category": "Text"
+  },
+  {
+    "name": "Diagram",
+    "doc": "Two boxes joined by a line: a diagram.",
+    "keywords": [
+      "diagram",
+      "flowchart",
+      "chart",
+      "graph"
+    ],
+    "category": "Development"
+  },
+  {
+    "name": "Divider",
+    "doc": "A long line between two short ones: a divider.",
+    "keywords": [
+      "divider",
+      "separator",
+      "rule",
+      "horizontal"
+    ],
+    "category": "Text"
+  },
+  {
+    "name": "DollarSign",
+    "doc": "A dollar sign: money or price.",
+    "keywords": [
+      "dollar",
+      "money",
+      "price",
+      "currency"
+    ],
+    "category": "Commerce"
+  },
+  {
+    "name": "Download",
+    "doc": "Download.",
+    "keywords": [
+      "save"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "DownloadLine",
+    "doc": "An arrow dropping onto a line: download.",
+    "keywords": [
+      "download",
+      "save",
+      "fetch",
+      "pull"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "Droplet",
+    "doc": "A water drop.",
+    "keywords": [
+      "water",
+      "drop",
+      "liquid",
+      "humidity"
+    ],
+    "category": "Nature"
+  },
+  {
+    "name": "Edit",
+    "doc": "A pencil: edit.",
+    "keywords": [
+      "pencil",
+      "write"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "Eraser",
+    "doc": "An eraser: clear or erase.",
+    "keywords": [
+      "eraser",
+      "erase",
+      "clear",
+      "remove"
+    ],
+    "category": "Design"
+  },
+  {
+    "name": "Error",
+    "doc": "A cross in a circle: error.",
+    "keywords": [
+      "cross",
+      "circle",
+      "failure"
+    ],
+    "category": "Status"
+  },
+  {
+    "name": "Expand",
+    "doc": "Arrows to opposite corners: expand.",
+    "keywords": [
+      "fullscreen",
+      "maximize",
+      "enlarge"
+    ],
+    "category": "Arrows"
+  },
+  {
+    "name": "ExpandAll",
+    "doc": "A card with a plus under a back layer: expand all.",
+    "keywords": [
+      "expand",
+      "all",
+      "unfold",
+      "open"
+    ],
+    "category": "Arrows"
+  },
+  {
+    "name": "ExternalLink",
+    "doc": "Open externally.",
+    "keywords": [
+      "open",
+      "link"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "Eye",
+    "doc": "An eye: show.",
+    "keywords": [
+      "show",
+      "visible",
+      "view"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "EyeOff",
+    "doc": "A struck-out eye: hide.",
+    "keywords": [
+      "hide",
+      "hidden"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "FastForward",
+    "doc": "Two triangles pointing right: fast forward.",
+    "keywords": [
+      "forward",
+      "fast",
+      "seek"
+    ],
+    "category": "Media"
+  },
+  {
+    "name": "File",
+    "doc": "A file.",
+    "keywords": [
+      "document"
+    ],
+    "category": "Files"
+  },
+  {
+    "name": "FileArchive",
+    "doc": "A file with a zipper: an archive.",
+    "keywords": [
+      "file",
+      "archive",
+      "zip",
+      "compressed"
+    ],
+    "category": "Files"
+  },
+  {
+    "name": "FileAudio",
+    "doc": "A file with a music note: audio.",
+    "keywords": [
+      "file",
+      "audio",
+      "music",
+      "sound"
+    ],
+    "category": "Files"
+  },
+  {
+    "name": "FileBinary",
+    "doc": "A file with two rows of dots: a binary or library.",
+    "keywords": [
+      "file",
+      "binary",
+      "executable",
+      "library"
+    ],
+    "category": "Files"
+  },
+  {
+    "name": "FileCode",
+    "doc": "A file with angle brackets: source code.",
+    "keywords": [
+      "file",
+      "code",
+      "source",
+      "program"
+    ],
+    "category": "Files"
+  },
+  {
+    "name": "FileConfig",
+    "doc": "A file with a gear: configuration.",
+    "keywords": [
+      "file",
+      "config",
+      "settings",
+      "gear"
+    ],
+    "category": "Files"
+  },
+  {
+    "name": "FileData",
+    "doc": "A file with two key and value rows: data.",
+    "keywords": [
+      "file",
+      "data",
+      "keys",
+      "values"
+    ],
+    "category": "Files"
+  },
+  {
+    "name": "FileDiff",
+    "doc": "A file with plus and minus signs: a diff or patch.",
+    "keywords": [
+      "file",
+      "diff",
+      "patch",
+      "changes"
+    ],
+    "category": "Files"
+  },
+  {
+    "name": "FileDocker",
+    "doc": "A file with stacked containers on a hull: Docker.",
+    "keywords": [
+      "file",
+      "docker",
+      "container",
+      "compose"
+    ],
+    "category": "Files"
+  },
+  {
+    "name": "FileFont",
+    "doc": "A file with a letter A: a font.",
+    "keywords": [
+      "file",
+      "font",
+      "typeface",
+      "type"
+    ],
+    "category": "Files"
+  },
+  {
+    "name": "FileGit",
+    "doc": "A file with a branch graph: a Git file.",
+    "keywords": [
+      "file",
+      "git",
+      "branch",
+      "ignore"
+    ],
+    "category": "Files"
+  },
+  {
+    "name": "FileImage",
+    "doc": "A file with mountains and a sun: an image.",
+    "keywords": [
+      "file",
+      "image",
+      "picture",
+      "photo"
+    ],
+    "category": "Files"
+  },
+  {
+    "name": "FileInfo",
+    "doc": "A file with a letter i: a readme.",
+    "keywords": [
+      "file",
+      "readme",
+      "info",
+      "about"
+    ],
+    "category": "Files"
+  },
+  {
+    "name": "FileJson",
+    "doc": "A file with curly braces: JSON.",
+    "keywords": [
+      "file",
+      "json",
+      "braces",
+      "data"
+    ],
+    "category": "Files"
+  },
+  {
+    "name": "FileKey",
+    "doc": "A file with a key: environment variables or secrets.",
+    "keywords": [
+      "file",
+      "key",
+      "env",
+      "secret"
+    ],
+    "category": "Files"
+  },
+  {
+    "name": "FileLicense",
+    "doc": "A file with a ribboned badge: a license.",
+    "keywords": [
+      "file",
+      "license",
+      "badge",
+      "legal"
+    ],
+    "category": "Files"
+  },
+  {
+    "name": "FileLock",
+    "doc": "A file with a padlock: a lock file, certificate or key.",
+    "keywords": [
+      "file",
+      "lock",
+      "certificate",
+      "secure"
+    ],
+    "category": "Files"
+  },
+  {
+    "name": "FileMarkdown",
+    "doc": "A file with a hash sign: Markdown.",
+    "keywords": [
+      "file",
+      "markdown",
+      "hash",
+      "heading"
+    ],
+    "category": "Files"
+  },
+  {
+    "name": "FileOpen",
+    "doc": "A file with an arrow pointing out: open a file.",
+    "keywords": [
+      "file",
+      "open",
+      "external"
+    ],
+    "category": "Files"
+  },
+  {
+    "name": "FilePackage",
+    "doc": "A file with a cube: a package manifest.",
+    "keywords": [
+      "file",
+      "package",
+      "manifest",
+      "dependencies"
+    ],
+    "category": "Files"
+  },
+  {
+    "name": "FilePlus",
+    "doc": "A file with a plus: new file.",
+    "keywords": [
+      "file",
+      "new",
+      "add",
+      "create"
+    ],
+    "category": "Files"
+  },
+  {
+    "name": "FileSearch",
+    "doc": "A file with a magnifier: search in files.",
+    "keywords": [
+      "file",
+      "search",
+      "find",
+      "lookup"
+    ],
+    "category": "Files"
+  },
+  {
+    "name": "FileTest",
+    "doc": "A file with a lab flask: a test file.",
+    "keywords": [
+      "file",
+      "test",
+      "spec",
+      "flask"
+    ],
+    "category": "Files"
+  },
+  {
+    "name": "FileShell",
+    "doc": "A file with a prompt: a shell script.",
+    "keywords": [
+      "file",
+      "shell",
+      "script",
+      "terminal"
+    ],
+    "category": "Files"
+  },
+  {
+    "name": "FileText",
+    "doc": "A file with lines of text: a document or log.",
+    "keywords": [
+      "file",
+      "text",
+      "document",
+      "log"
+    ],
+    "category": "Files"
+  },
+  {
+    "name": "FileVideo",
+    "doc": "A file with a play triangle: video.",
+    "keywords": [
+      "file",
+      "video",
+      "movie",
+      "media"
+    ],
+    "category": "Files"
+  },
+  {
+    "name": "Files",
+    "doc": "Two stacked sheets: files.",
+    "keywords": [
+      "documents",
+      "pages",
+      "explorer"
+    ],
+    "category": "Files"
+  },
+  {
+    "name": "Film",
+    "doc": "A film strip: film.",
+    "keywords": [
+      "film",
+      "movie",
+      "cinema",
+      "reel"
+    ],
+    "category": "Media"
+  },
+  {
+    "name": "Filter",
+    "doc": "A funnel: filter.",
+    "keywords": [
+      "funnel"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "Flag",
+    "doc": "A flag: mark or report.",
+    "keywords": [
+      "flag",
+      "report",
+      "mark",
+      "milestone"
+    ],
+    "category": "Places"
+  },
+  {
+    "name": "Flame",
+    "doc": "A flame: fire, hot or trending.",
+    "keywords": [
+      "fire",
+      "hot",
+      "trending",
+      "burn"
+    ],
+    "category": "Nature"
+  },
+  {
+    "name": "Flask",
+    "doc": "A conical lab flask: tests or experiments.",
+    "keywords": [
+      "flask",
+      "test",
+      "spec",
+      "experiment",
+      "beaker"
+    ],
+    "category": "Development"
+  },
+  {
+    "name": "FloatingWindow",
+    "doc": "A card floating in a window: dialog.",
+    "keywords": [
+      "dialog",
+      "modal",
+      "popup",
+      "window"
+    ],
+    "category": "Layout"
+  },
+  {
+    "name": "Folder",
+    "doc": "A folder.",
+    "keywords": [
+      "directory"
+    ],
+    "category": "Files"
+  },
+  {
+    "name": "FolderOpen",
+    "doc": "An open folder with its front tipped forward.",
+    "keywords": [
+      "folder",
+      "open",
+      "directory",
+      "expanded"
+    ],
+    "category": "Files"
+  },
+  {
+    "name": "FolderPlus",
+    "doc": "A folder with a plus sign: new folder.",
+    "keywords": [
+      "folder",
+      "new",
+      "add",
+      "directory"
+    ],
+    "category": "Files"
+  },
+  {
+    "name": "Folders",
+    "doc": "A stack of folders: a box under two shorter layers.",
+    "keywords": [
+      "folders",
+      "stack",
+      "project",
+      "workspace"
+    ],
+    "category": "Files"
+  },
+  {
+    "name": "Font",
+    "doc": "A letter A: a font.",
+    "keywords": [
+      "font",
+      "typeface",
+      "letter",
+      "type"
+    ],
+    "category": "Text"
+  },
+  {
+    "name": "Format",
+    "doc": "Indented lines: format code.",
+    "keywords": [
+      "format",
+      "indent",
+      "lines",
+      "prettify"
+    ],
+    "category": "Text"
+  },
+  {
+    "name": "Gear",
+    "doc": "A gear: settings.",
+    "keywords": [
+      "settings",
+      "cog",
+      "preferences",
+      "gear"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "Gift",
+    "doc": "A gift box: a present or reward.",
+    "keywords": [
+      "gift",
+      "present",
+      "reward",
+      "bonus"
+    ],
+    "category": "Commerce"
+  },
+  {
+    "name": "GitBranch",
+    "doc": "Two commits joined by a curve: a Git branch.",
+    "keywords": [
+      "git",
+      "branch",
+      "merge",
+      "version"
+    ],
+    "category": "Development"
+  },
+  {
+    "name": "GitCommit",
+    "doc": "A circle on a vertical line: a Git commit.",
+    "keywords": [
+      "git",
+      "commit",
+      "revision",
+      "version"
+    ],
+    "category": "Development"
+  },
+  {
+    "name": "GitCompare",
+    "doc": "Two commits linked by opposing arrows: compare branches or commits.",
+    "keywords": [
+      "git",
+      "compare",
+      "diff",
+      "changes"
+    ],
+    "category": "Development"
+  },
+  {
+    "name": "GitFork",
+    "doc": "Two branches joining into a single stem: a fork or worktree.",
+    "keywords": [
+      "git",
+      "fork",
+      "worktree",
+      "branch"
+    ],
+    "category": "Development"
+  },
+  {
+    "name": "GitMerge",
+    "doc": "A branch curving back into the main line: a Git merge.",
+    "keywords": [
+      "git",
+      "merge",
+      "branch",
+      "combine"
+    ],
+    "category": "Development"
+  },
+  {
+    "name": "GitPullRequest",
+    "doc": "Two branches with an arrow pointing to the main branch: a pull request.",
+    "keywords": [
+      "git",
+      "pull",
+      "request",
+      "pr",
+      "merge"
+    ],
+    "category": "Development"
+  },
+  {
+    "name": "Globe",
+    "doc": "A globe: web.",
+    "keywords": [
+      "web",
+      "internet",
+      "browser",
+      "world"
+    ],
+    "category": "Places"
+  },
+  {
+    "name": "GripHorizontal",
+    "doc": "Two rows of dots: drag handle.",
+    "keywords": [
+      "grip",
+      "drag",
+      "handle",
+      "reorder"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "GripVertical",
+    "doc": "Two columns of dots: drag handle.",
+    "keywords": [
+      "grip",
+      "drag",
+      "handle",
+      "reorder"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "Hammer",
+    "doc": "A hammer: build or tools.",
+    "keywords": [
+      "hammer",
+      "build",
+      "tool",
+      "compile"
+    ],
+    "category": "Development"
+  },
+  {
+    "name": "HardDrive",
+    "doc": "A drive box: disk storage.",
+    "keywords": [
+      "drive",
+      "disk",
+      "storage",
+      "hardware"
+    ],
+    "category": "Devices"
+  },
+  {
+    "name": "Hash",
+    "doc": "A number sign.",
+    "keywords": [
+      "hash",
+      "number",
+      "pound",
+      "channel"
+    ],
+    "category": "Symbols"
+  },
+  {
+    "name": "Heading1",
+    "doc": "An H with a 1: first-level heading.",
+    "keywords": [
+      "heading",
+      "title",
+      "h1"
+    ],
+    "category": "Text"
+  },
+  {
+    "name": "Heading2",
+    "doc": "An H with a 2: second-level heading.",
+    "keywords": [
+      "heading",
+      "subtitle",
+      "h2"
+    ],
+    "category": "Text"
+  },
+  {
+    "name": "Heading3",
+    "doc": "An H with a 3: third-level heading.",
+    "keywords": [
+      "heading",
+      "section",
+      "h3"
+    ],
+    "category": "Text"
+  },
+  {
+    "name": "Headphones",
+    "doc": "A pair of headphones: listening.",
+    "keywords": [
+      "headphones",
+      "audio",
+      "listen",
+      "headset"
+    ],
+    "category": "Media"
+  },
+  {
+    "name": "Heart",
+    "doc": "A heart: favorite.",
+    "keywords": [
+      "favorite",
+      "like"
+    ],
+    "category": "Symbols"
+  },
+  {
+    "name": "Help",
+    "doc": "A question mark in a circle: help.",
+    "keywords": [
+      "question"
+    ],
+    "category": "Status"
+  },
+  {
+    "name": "Highlight",
+    "doc": "A letter A over a line: highlighted text.",
+    "keywords": [
+      "highlight",
+      "mark",
+      "text",
+      "color"
+    ],
+    "category": "Text"
+  },
+  {
+    "name": "History",
+    "doc": "A clock with a backward arrow: history.",
+    "keywords": [
+      "history",
+      "log",
+      "recent",
+      "time"
+    ],
+    "category": "Time"
+  },
+  {
+    "name": "Home",
+    "doc": "A house: home.",
+    "keywords": [
+      "house"
+    ],
+    "category": "Places"
+  },
+  {
+    "name": "Hourglass",
+    "doc": "An hourglass: waiting.",
+    "keywords": [
+      "hourglass",
+      "wait",
+      "loading",
+      "time"
+    ],
+    "category": "Time"
+  },
+  {
+    "name": "IgnoredFiles",
+    "doc": "A file struck through: ignored files.",
+    "keywords": [
+      "ignored",
+      "file",
+      "hidden",
+      "exclude"
+    ],
+    "category": "Files"
+  },
+  {
+    "name": "Image",
+    "doc": "Mountains and a sun in a frame: an image.",
+    "keywords": [
+      "image",
+      "picture",
+      "photo",
+      "landscape"
+    ],
+    "category": "Media"
+  },
+  {
+    "name": "Inbox",
+    "doc": "A tray with a slot: inbox.",
+    "keywords": [
+      "inbox",
+      "tray",
+      "messages",
+      "received"
+    ],
+    "category": "Communication"
+  },
+  {
+    "name": "Indent",
+    "doc": "Lines with an arrow pointing right: indent.",
+    "keywords": [
+      "indent",
+      "increase",
+      "text",
+      "tab"
+    ],
+    "category": "Text"
+  },
+  {
+    "name": "Infinity",
+    "doc": "An infinity sign.",
+    "keywords": [
+      "infinity",
+      "infinite",
+      "loop",
+      "unlimited"
+    ],
+    "category": "Symbols"
+  },
+  {
+    "name": "Info",
+    "doc": "An i in a circle: information.",
+    "keywords": [
+      "information",
+      "about"
+    ],
+    "category": "Status"
+  },
+  {
+    "name": "InfoLetter",
+    "doc": "A letter i: information or a readme.",
+    "keywords": [
+      "information",
+      "readme",
+      "letter"
+    ],
+    "category": "Status"
+  },
+  {
+    "name": "InlineMath",
+    "doc": "A cross between two bars: inline math.",
+    "keywords": [
+      "math",
+      "inline",
+      "formula",
+      "variable"
+    ],
+    "category": "Text"
+  },
+  {
+    "name": "Italic",
+    "doc": "A slanted letter I: italic.",
+    "keywords": [
+      "italic",
+      "emphasis",
+      "text",
+      "format"
+    ],
+    "category": "Text"
+  },
+  {
+    "name": "Key",
+    "doc": "A key with one tooth: a password, secret or access.",
+    "keywords": [
+      "key",
+      "password",
+      "access",
+      "secret",
+      "env"
+    ],
+    "category": "Account"
+  },
+  {
+    "name": "KeyValue",
+    "doc": "Two rows of a dot and a line: keys and values.",
+    "keywords": [
+      "keys",
+      "values",
+      "data",
+      "properties"
+    ],
+    "category": "Development"
+  },
+  {
+    "name": "Keyboard",
+    "doc": "A keyboard: shortcuts.",
+    "keywords": [
+      "keyboard",
+      "shortcuts",
+      "keys",
+      "keybindings"
+    ],
+    "category": "Devices"
+  },
+  {
+    "name": "Laptop",
+    "doc": "An open laptop: computer.",
+    "keywords": [
+      "laptop",
+      "computer",
+      "notebook",
+      "device"
+    ],
+    "category": "Devices"
+  },
+  {
+    "name": "Layers",
+    "doc": "Stacked layers.",
+    "keywords": [
+      "layers",
+      "stack",
+      "levels",
+      "arrange"
+    ],
+    "category": "Design"
+  },
+  {
+    "name": "Leaf",
+    "doc": "A leaf: nature or eco.",
+    "keywords": [
+      "leaf",
+      "nature",
+      "eco",
+      "plant"
+    ],
+    "category": "Nature"
+  },
+  {
+    "name": "Lightbulb",
+    "doc": "A light bulb: an idea or tip.",
+    "keywords": [
+      "idea",
+      "tip",
+      "hint",
+      "light"
+    ],
+    "category": "Symbols"
+  },
+  {
+    "name": "Link",
+    "doc": "Two chain links: a link.",
+    "keywords": [
+      "link",
+      "url",
+      "chain",
+      "hyperlink"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "List",
+    "doc": "A list.",
+    "keywords": [
+      "items"
+    ],
+    "category": "Text"
+  },
+  {
+    "name": "ListOrdered",
+    "doc": "Lines numbered 1 and 2: an ordered list.",
+    "keywords": [
+      "list",
+      "ordered",
+      "numbered"
+    ],
+    "category": "Text"
+  },
+  {
+    "name": "ListTree",
+    "doc": "An indented list: tree view.",
+    "keywords": [
+      "tree",
+      "hierarchy",
+      "outline",
+      "indent"
+    ],
+    "category": "Layout"
+  },
+  {
+    "name": "Loader",
+    "doc": "A ring with a gap: loading.",
+    "keywords": [
+      "loading",
+      "spinner",
+      "progress",
+      "busy"
+    ],
+    "category": "Status"
+  },
+  {
+    "name": "Locate",
+    "doc": "A circle with four ticks: locate.",
+    "keywords": [
+      "target",
+      "crosshair",
+      "focus",
+      "find"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "Lock",
+    "doc": "A closed lock.",
+    "keywords": [
+      "locked",
+      "secure"
+    ],
+    "category": "Account"
+  },
+  {
+    "name": "LockKeyhole",
+    "doc": "A closed lock with a keyhole.",
+    "keywords": [
+      "locked",
+      "secure",
+      "keyhole",
+      "private"
+    ],
+    "category": "Account"
+  },
+  {
+    "name": "LogIn",
+    "doc": "An arrow entering a door: sign in.",
+    "keywords": [
+      "login",
+      "signin",
+      "enter"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "LogOut",
+    "doc": "An arrow leaving a door: sign out.",
+    "keywords": [
+      "logout",
+      "signout",
+      "exit",
+      "leave"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "Mail",
+    "doc": "An envelope: mail.",
+    "keywords": [
+      "envelope",
+      "email"
+    ],
+    "category": "Communication"
+  },
+  {
+    "name": "Map",
+    "doc": "A folded map.",
+    "keywords": [
+      "map",
+      "route",
+      "directions",
+      "atlas"
+    ],
+    "category": "Places"
+  },
+  {
+    "name": "MapPin",
+    "doc": "A map pin: a location.",
+    "keywords": [
+      "location",
+      "place",
+      "marker",
+      "address"
+    ],
+    "category": "Places"
+  },
+  {
+    "name": "Markdown",
+    "doc": "An M and a down arrow in a box: Markdown.",
+    "keywords": [
+      "markdown",
+      "document",
+      "text"
+    ],
+    "category": "Text"
+  },
+  {
+    "name": "Menu",
+    "doc": "Three horizontal lines: menu.",
+    "keywords": [
+      "hamburger",
+      "lines"
+    ],
+    "category": "Layout"
+  },
+  {
+    "name": "MessageCircle",
+    "doc": "A round speech bubble: message.",
+    "keywords": [
+      "message",
+      "chat",
+      "comment",
+      "bubble"
+    ],
+    "category": "Communication"
+  },
+  {
+    "name": "MessageSquare",
+    "doc": "A square speech bubble: message.",
+    "keywords": [
+      "message",
+      "chat",
+      "comment",
+      "feedback"
+    ],
+    "category": "Communication"
+  },
+  {
+    "name": "Mic",
+    "doc": "A microphone: voice input.",
+    "keywords": [
+      "microphone",
+      "voice",
+      "record",
+      "audio"
+    ],
+    "category": "Media"
+  },
+  {
+    "name": "MicOff",
+    "doc": "A struck-through microphone: muted input.",
+    "keywords": [
+      "microphone",
+      "mute",
+      "voice",
+      "off"
+    ],
+    "category": "Media"
+  },
+  {
+    "name": "Minus",
+    "doc": "A minus sign.",
+    "keywords": [
+      "subtract",
+      "remove"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "MinusCircle",
+    "doc": "A minus in a circle: remove.",
+    "keywords": [
+      "remove",
+      "subtract",
+      "delete",
+      "minus"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "Modules",
+    "doc": "Four squares in a grid: modules.",
+    "keywords": [
+      "modules",
+      "grid",
+      "blocks",
+      "extensions"
+    ],
+    "category": "Layout"
+  },
+  {
+    "name": "Monitor",
+    "doc": "A screen on a stand: desktop display.",
+    "keywords": [
+      "monitor",
+      "display",
+      "screen",
+      "desktop"
+    ],
+    "category": "Devices"
+  },
+  {
+    "name": "Moon",
+    "doc": "A moon: dark.",
+    "keywords": [
+      "dark",
+      "night"
+    ],
+    "category": "Nature"
+  },
+  {
+    "name": "More",
+    "doc": "Three dots: more.",
+    "keywords": [
+      "dots",
+      "ellipsis"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "Mouse",
+    "doc": "A computer mouse: pointer device.",
+    "keywords": [
+      "mouse",
+      "pointer",
+      "click",
+      "device"
+    ],
+    "category": "Devices"
+  },
+  {
+    "name": "Move",
+    "doc": "Arrows in four directions: move.",
+    "keywords": [
+      "move",
+      "drag",
+      "pan",
+      "position"
+    ],
+    "category": "Arrows"
+  },
+  {
+    "name": "Music",
+    "doc": "Two beamed notes: music.",
+    "keywords": [
+      "music",
+      "note",
+      "song",
+      "audio"
+    ],
+    "category": "Media"
+  },
+  {
+    "name": "MusicNote",
+    "doc": "A single eighth note: audio.",
+    "keywords": [
+      "music",
+      "note",
+      "audio",
+      "sound"
+    ],
+    "category": "Media"
+  },
+  {
+    "name": "Navigation",
+    "doc": "A navigation arrow: current direction.",
+    "keywords": [
+      "navigation",
+      "direction",
+      "gps",
+      "cursor"
+    ],
+    "category": "Places"
+  },
+  {
+    "name": "Outdent",
+    "doc": "Lines with an arrow pointing left: outdent.",
+    "keywords": [
+      "outdent",
+      "decrease",
+      "text",
+      "dedent"
+    ],
+    "category": "Text"
+  },
+  {
+    "name": "Package",
+    "doc": "A taped box with an open lid: package.",
+    "keywords": [
+      "package",
+      "box",
+      "dependency",
+      "shipping"
+    ],
+    "category": "Development"
+  },
+  {
+    "name": "Palette",
+    "doc": "A painter's palette: colors or theme.",
+    "keywords": [
+      "colors",
+      "theme",
+      "paint",
+      "art"
+    ],
+    "category": "Design"
+  },
+  {
+    "name": "PanelBottom",
+    "doc": "A window with a bottom panel.",
+    "keywords": [
+      "panel",
+      "bottom",
+      "layout",
+      "dock"
+    ],
+    "category": "Layout"
+  },
+  {
+    "name": "PanelBottomCollapsed",
+    "doc": "A window with a collapsed bottom panel.",
+    "keywords": [
+      "panel",
+      "bottom",
+      "collapsed",
+      "hidden",
+      "layout"
+    ],
+    "category": "Layout"
+  },
+  {
+    "name": "PanelBottomToEditor",
+    "doc": "A bottom panel with an arrow up: move to the editor.",
+    "keywords": [
+      "panel",
+      "move",
+      "editor",
+      "up"
+    ],
+    "category": "Layout"
+  },
+  {
+    "name": "PanelRight",
+    "doc": "A window with a right panel.",
+    "keywords": [
+      "panel",
+      "right",
+      "layout",
+      "dock"
+    ],
+    "category": "Layout"
+  },
+  {
+    "name": "PanelRightCollapsed",
+    "doc": "A window with a collapsed right panel.",
+    "keywords": [
+      "panel",
+      "right",
+      "collapsed",
+      "hidden",
+      "layout"
+    ],
+    "category": "Layout"
+  },
+  {
+    "name": "PanelRightToEditor",
+    "doc": "A right panel with an arrow left: move to the editor.",
+    "keywords": [
+      "panel",
+      "move",
+      "editor",
+      "left"
+    ],
+    "category": "Layout"
+  },
+  {
+    "name": "Paperclip",
+    "doc": "A paper clip: attachment.",
+    "keywords": [
+      "attachment",
+      "attach",
+      "clip",
+      "file"
+    ],
+    "category": "Communication"
+  },
+  {
+    "name": "Pause",
+    "doc": "Pause.",
+    "keywords": [
+      "media"
+    ],
+    "category": "Media"
+  },
+  {
+    "name": "PenTool",
+    "doc": "A pen nib: the vector pen tool.",
+    "keywords": [
+      "pen",
+      "vector",
+      "draw",
+      "bezier"
+    ],
+    "category": "Design"
+  },
+  {
+    "name": "Percent",
+    "doc": "A percent sign.",
+    "keywords": [
+      "percent",
+      "percentage",
+      "ratio",
+      "discount"
+    ],
+    "category": "Symbols"
+  },
+  {
+    "name": "Phone",
+    "doc": "A handset: call.",
+    "keywords": [
+      "phone",
+      "call",
+      "telephone",
+      "contact"
+    ],
+    "category": "Communication"
+  },
+  {
+    "name": "Pin",
+    "doc": "A pushpin: pin.",
+    "keywords": [
+      "pin",
+      "attach",
+      "keep"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "PinOff",
+    "doc": "A struck-out pushpin: unpin.",
+    "keywords": [
+      "pin",
+      "unpin",
+      "detach",
+      "remove"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "Pipette",
+    "doc": "An eyedropper: pick a color.",
+    "keywords": [
+      "eyedropper",
+      "color",
+      "picker",
+      "sample"
+    ],
+    "category": "Design"
+  },
+  {
+    "name": "Play",
+    "doc": "Play.",
+    "keywords": [
+      "media",
+      "start"
+    ],
+    "category": "Media"
+  },
+  {
+    "name": "PlaySquare",
+    "doc": "A play triangle in a rounded square: video.",
+    "keywords": [
+      "play",
+      "video",
+      "movie",
+      "media"
+    ],
+    "category": "Media"
+  },
+  {
+    "name": "Plug",
+    "doc": "An electric plug: plugins or connections.",
+    "keywords": [
+      "plug",
+      "plugin",
+      "extension",
+      "connect"
+    ],
+    "category": "Devices"
+  },
+  {
+    "name": "Plus",
+    "doc": "A plus sign.",
+    "keywords": [
+      "add",
+      "new"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "PlusCircle",
+    "doc": "A plus in a circle: add.",
+    "keywords": [
+      "add",
+      "new",
+      "create",
+      "plus"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "Power",
+    "doc": "A power symbol: turn on or off.",
+    "keywords": [
+      "power",
+      "shutdown",
+      "on",
+      "off"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "Printer",
+    "doc": "A printer: print.",
+    "keywords": [
+      "print",
+      "printer",
+      "paper"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "Prompt",
+    "doc": "A prompt without a box: a shell script.",
+    "keywords": [
+      "prompt",
+      "shell",
+      "script",
+      "command"
+    ],
+    "category": "Development"
+  },
+  {
+    "name": "Quote",
+    "doc": "Lines beside a bar: a block quote.",
+    "keywords": [
+      "quote",
+      "blockquote",
+      "citation"
+    ],
+    "category": "Text"
+  },
+  {
+    "name": "Receipt",
+    "doc": "A receipt: a bill or invoice.",
+    "keywords": [
+      "receipt",
+      "bill",
+      "invoice",
+      "order"
+    ],
+    "category": "Commerce"
+  },
+  {
+    "name": "Redo",
+    "doc": "Redo.",
+    "keywords": [
+      "repeat"
+    ],
+    "category": "Arrows"
+  },
+  {
+    "name": "Refresh",
+    "doc": "Refresh.",
+    "keywords": [
+      "reload",
+      "sync"
+    ],
+    "category": "Arrows"
+  },
+  {
+    "name": "Regex",
+    "doc": "A dot and an asterisk: a regular expression.",
+    "keywords": [
+      "regex",
+      "regular",
+      "expression",
+      "pattern"
+    ],
+    "category": "Development"
+  },
+  {
+    "name": "Repeat",
+    "doc": "Two arrows in a loop: repeat.",
+    "keywords": [
+      "repeat",
+      "loop",
+      "cycle",
+      "again"
+    ],
+    "category": "Arrows"
+  },
+  {
+    "name": "Replace",
+    "doc": "An arrow bending down into a text box: replace.",
+    "keywords": [
+      "replace",
+      "substitute",
+      "swap",
+      "text"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "ReplaceAll",
+    "doc": "An arrow bending down into stacked text boxes: replace all.",
+    "keywords": [
+      "replace",
+      "all",
+      "substitute",
+      "bulk"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "ReturnKey",
+    "doc": "A return arrow: enter.",
+    "keywords": [
+      "enter",
+      "return",
+      "key",
+      "newline"
+    ],
+    "category": "Arrows"
+  },
+  {
+    "name": "Rewind",
+    "doc": "Two triangles pointing left: rewind.",
+    "keywords": [
+      "rewind",
+      "back",
+      "seek"
+    ],
+    "category": "Media"
+  },
+  {
+    "name": "Rocket",
+    "doc": "A rocket: launch or deploy.",
+    "keywords": [
+      "rocket",
+      "launch",
+      "deploy",
+      "release"
+    ],
+    "category": "Development"
+  },
+  {
+    "name": "Rollback",
+    "doc": "An arrow turning back to the left: roll back.",
+    "keywords": [
+      "rollback",
+      "revert",
+      "reset",
+      "back"
+    ],
+    "category": "Arrows"
+  },
+  {
+    "name": "RotateCcw",
+    "doc": "A circular arrow turning counterclockwise: rotate left.",
+    "keywords": [
+      "rotate",
+      "counterclockwise",
+      "turn",
+      "reset"
+    ],
+    "category": "Arrows"
+  },
+  {
+    "name": "Rss",
+    "doc": "A dot with two waves: feed.",
+    "keywords": [
+      "rss",
+      "feed",
+      "subscribe",
+      "news"
+    ],
+    "category": "Communication"
+  },
+  {
+    "name": "Save",
+    "doc": "A floppy disk: save.",
+    "keywords": [
+      "save",
+      "disk",
+      "store",
+      "floppy"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "Scissors",
+    "doc": "Scissors: cut.",
+    "keywords": [
+      "cut",
+      "scissors",
+      "trim"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "Search",
+    "doc": "A magnifier: search.",
+    "keywords": [
+      "magnifier",
+      "find"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "Send",
+    "doc": "A paper plane: send.",
+    "keywords": [
+      "send",
+      "submit",
+      "message",
+      "plane"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "Server",
+    "doc": "Two stacked units: server.",
+    "keywords": [
+      "server",
+      "host",
+      "remote",
+      "machine"
+    ],
+    "category": "Devices"
+  },
+  {
+    "name": "Settings",
+    "doc": "Two sliders with knobs: settings.",
+    "keywords": [
+      "sliders",
+      "preferences",
+      "options",
+      "adjust"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "Share",
+    "doc": "Three connected nodes: share.",
+    "keywords": [
+      "share",
+      "network",
+      "connect",
+      "send"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "Shield",
+    "doc": "A shield: security.",
+    "keywords": [
+      "security",
+      "protection",
+      "safe",
+      "guard"
+    ],
+    "category": "Account"
+  },
+  {
+    "name": "ShieldCheck",
+    "doc": "A shield with a check mark: protected.",
+    "keywords": [
+      "security",
+      "verified",
+      "protected",
+      "safe"
+    ],
+    "category": "Account"
+  },
+  {
+    "name": "ShoppingBag",
+    "doc": "A shopping bag.",
+    "keywords": [
+      "bag",
+      "shop",
+      "buy",
+      "store"
+    ],
+    "category": "Commerce"
+  },
+  {
+    "name": "ShoppingCart",
+    "doc": "A shopping cart.",
+    "keywords": [
+      "cart",
+      "shop",
+      "buy",
+      "checkout"
+    ],
+    "category": "Commerce"
+  },
+  {
+    "name": "Shrink",
+    "doc": "Arrows from opposite corners: shrink.",
+    "keywords": [
+      "fullscreen",
+      "exit",
+      "minimize",
+      "reduce"
+    ],
+    "category": "Arrows"
+  },
+  {
+    "name": "Shuffle",
+    "doc": "Two crossing arrows: shuffle.",
+    "keywords": [
+      "shuffle",
+      "random",
+      "mix"
+    ],
+    "category": "Arrows"
+  },
+  {
+    "name": "Sidebar",
+    "doc": "A window with a left sidebar.",
+    "keywords": [
+      "sidebar",
+      "panel",
+      "layout",
+      "left"
+    ],
+    "category": "Layout"
+  },
+  {
+    "name": "SidebarCollapsed",
+    "doc": "A window with a collapsed left sidebar.",
+    "keywords": [
+      "sidebar",
+      "collapsed",
+      "hidden",
+      "layout"
+    ],
+    "category": "Layout"
+  },
+  {
+    "name": "Sigma",
+    "doc": "A sigma: a math formula.",
+    "keywords": [
+      "math",
+      "formula",
+      "sum",
+      "equation"
+    ],
+    "category": "Text"
+  },
+  {
+    "name": "SingleColumn",
+    "doc": "A window split into top and bottom.",
+    "keywords": [
+      "rows",
+      "unified",
+      "diff",
+      "layout"
+    ],
+    "category": "Layout"
+  },
+  {
+    "name": "SkipBack",
+    "doc": "A triangle against a bar: previous track.",
+    "keywords": [
+      "previous",
+      "skip",
+      "back",
+      "track"
+    ],
+    "category": "Media"
+  },
+  {
+    "name": "SkipForward",
+    "doc": "A triangle against a bar: next track.",
+    "keywords": [
+      "next",
+      "skip",
+      "forward",
+      "track"
+    ],
+    "category": "Media"
+  },
+  {
+    "name": "Smartphone",
+    "doc": "A phone screen: mobile.",
+    "keywords": [
+      "smartphone",
+      "mobile",
+      "phone",
+      "device"
+    ],
+    "category": "Devices"
+  },
+  {
+    "name": "Smile",
+    "doc": "A smiling face: happy or feedback.",
+    "keywords": [
+      "smile",
+      "happy",
+      "emoji",
+      "feedback"
+    ],
+    "category": "Symbols"
+  },
+  {
+    "name": "Snowflake",
+    "doc": "A snowflake: cold or frozen.",
+    "keywords": [
+      "snow",
+      "cold",
+      "winter",
+      "freeze"
+    ],
+    "category": "Nature"
+  },
+  {
+    "name": "Sort",
+    "doc": "Up and down arrows: sort.",
+    "keywords": [
+      "order"
+    ],
+    "category": "Arrows"
+  },
+  {
+    "name": "Sparkle",
+    "doc": "Two four-pointed stars: generate.",
+    "keywords": [
+      "sparkle",
+      "magic",
+      "ai",
+      "generate"
+    ],
+    "category": "Nature"
+  },
+  {
+    "name": "SplitView",
+    "doc": "A window split into two halves.",
+    "keywords": [
+      "split",
+      "columns",
+      "preview",
+      "layout"
+    ],
+    "category": "Layout"
+  },
+  {
+    "name": "SquareCheck",
+    "doc": "A check mark in a rounded square: a task.",
+    "keywords": [
+      "task",
+      "todo",
+      "checkbox",
+      "done"
+    ],
+    "category": "Text"
+  },
+  {
+    "name": "Star",
+    "doc": "A star.",
+    "keywords": [
+      "favorite",
+      "rating"
+    ],
+    "category": "Symbols"
+  },
+  {
+    "name": "Stop",
+    "doc": "A square: stop.",
+    "keywords": [
+      "stop",
+      "media",
+      "halt",
+      "square"
+    ],
+    "category": "Media"
+  },
+  {
+    "name": "Strikethrough",
+    "doc": "A letter S struck through.",
+    "keywords": [
+      "strikethrough",
+      "strike",
+      "delete",
+      "text"
+    ],
+    "category": "Text"
+  },
+  {
+    "name": "Success",
+    "doc": "A check mark in a circle: success.",
+    "keywords": [
+      "check",
+      "circle",
+      "done"
+    ],
+    "category": "Status"
+  },
+  {
+    "name": "Sun",
+    "doc": "A sun: light.",
+    "keywords": [
+      "light",
+      "day"
+    ],
+    "category": "Nature"
+  },
+  {
+    "name": "SymbolField",
+    "doc": "A circle with a dot: variable.",
+    "keywords": [
+      "field",
+      "variable",
+      "constant",
+      "property"
+    ],
+    "category": "Development"
+  },
+  {
+    "name": "Symlink",
+    "doc": "A short arrow pointing up and right: a symbolic link.",
+    "keywords": [
+      "symlink",
+      "link",
+      "shortcut",
+      "alias"
+    ],
+    "category": "Files"
+  },
+  {
+    "name": "Sync",
+    "doc": "Two arrows chasing around a circle: sync.",
+    "keywords": [
+      "sync",
+      "exchange",
+      "remote"
+    ],
+    "category": "Arrows"
+  },
+  {
+    "name": "Table",
+    "doc": "A box with a header row, two rows and a column: a table or spreadsheet.",
+    "keywords": [
+      "table",
+      "grid",
+      "cells",
+      "spreadsheet",
+      "csv"
+    ],
+    "category": "Text"
+  },
+  {
+    "name": "TableOfContents",
+    "doc": "Lines with alternate ones indented: a table of contents.",
+    "keywords": [
+      "contents",
+      "toc",
+      "outline",
+      "index"
+    ],
+    "category": "Text"
+  },
+  {
+    "name": "Tablet",
+    "doc": "A tablet screen: tablet.",
+    "keywords": [
+      "tablet",
+      "ipad",
+      "device",
+      "screen"
+    ],
+    "category": "Devices"
+  },
+  {
+    "name": "Tag",
+    "doc": "A tag: label.",
+    "keywords": [
+      "tag",
+      "label",
+      "release"
+    ],
+    "category": "Development"
+  },
+  {
+    "name": "Terminal",
+    "doc": "A prompt in a box: terminal.",
+    "keywords": [
+      "terminal",
+      "console",
+      "shell",
+      "prompt"
+    ],
+    "category": "Devices"
+  },
+  {
+    "name": "Text",
+    "doc": "Three lines, the last short: text.",
+    "keywords": [
+      "text",
+      "paragraph",
+      "heading",
+      "lines"
+    ],
+    "category": "Text"
+  },
+  {
+    "name": "ThumbsDown",
+    "doc": "A thumb pointing down: dislike or reject.",
+    "keywords": [
+      "dislike",
+      "reject",
+      "bad",
+      "no"
+    ],
+    "category": "Symbols"
+  },
+  {
+    "name": "ThumbsUp",
+    "doc": "A thumb pointing up: like or approve.",
+    "keywords": [
+      "like",
+      "approve",
+      "good",
+      "yes"
+    ],
+    "category": "Symbols"
+  },
+  {
+    "name": "Timer",
+    "doc": "A stopwatch: a timer.",
+    "keywords": [
+      "timer",
+      "stopwatch",
+      "countdown",
+      "duration"
+    ],
+    "category": "Time"
+  },
+  {
+    "name": "Trash",
+    "doc": "A trash can: delete.",
+    "keywords": [
+      "delete",
+      "remove",
+      "bin"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "Triangle",
+    "doc": "A triangle.",
+    "keywords": [
+      "triangle",
+      "shape"
+    ],
+    "category": "Symbols"
+  },
+  {
+    "name": "Truck",
+    "doc": "A delivery truck: shipping.",
+    "keywords": [
+      "truck",
+      "delivery",
+      "shipping",
+      "transport"
+    ],
+    "category": "Commerce"
+  },
+  {
+    "name": "Type",
+    "doc": "A letter T: text type.",
+    "keywords": [
+      "type",
+      "font",
+      "text",
+      "typography"
+    ],
+    "category": "Text"
+  },
+  {
+    "name": "Umbrella",
+    "doc": "An umbrella: rain protection.",
+    "keywords": [
+      "umbrella",
+      "rain",
+      "protection",
+      "insurance"
+    ],
+    "category": "Nature"
+  },
+  {
+    "name": "Underline",
+    "doc": "An underlined U: underline.",
+    "keywords": [
+      "underline",
+      "text",
+      "format"
+    ],
+    "category": "Text"
+  },
+  {
+    "name": "Undo",
+    "doc": "Undo.",
+    "keywords": [
+      "revert"
+    ],
+    "category": "Arrows"
+  },
+  {
+    "name": "Unlink",
+    "doc": "A broken chain link: unlink.",
+    "keywords": [
+      "unlink",
+      "broken",
+      "disconnect",
+      "detach"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "Unlock",
+    "doc": "An open lock.",
+    "keywords": [
+      "unlocked",
+      "open"
+    ],
+    "category": "Account"
+  },
+  {
+    "name": "Upload",
+    "doc": "Upload.",
+    "keywords": [
+      "send"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "UploadLine",
+    "doc": "An arrow rising from a line: upload.",
+    "keywords": [
+      "upload",
+      "send",
+      "publish",
+      "push"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "Usb",
+    "doc": "A USB plug: connector.",
+    "keywords": [
+      "usb",
+      "plug",
+      "connector",
+      "port"
+    ],
+    "category": "Devices"
+  },
+  {
+    "name": "User",
+    "doc": "A person: user.",
+    "keywords": [
+      "person",
+      "account",
+      "profile"
+    ],
+    "category": "Account"
+  },
+  {
+    "name": "UserCheck",
+    "doc": "A person with a check mark: a verified user.",
+    "keywords": [
+      "user",
+      "verified",
+      "approved",
+      "friend"
+    ],
+    "category": "Account"
+  },
+  {
+    "name": "UserMinus",
+    "doc": "A person with a minus: remove a user.",
+    "keywords": [
+      "user",
+      "remove",
+      "delete"
+    ],
+    "category": "Account"
+  },
+  {
+    "name": "UserPlus",
+    "doc": "A person with a plus: add a user.",
+    "keywords": [
+      "user",
+      "add",
+      "invite",
+      "new"
+    ],
+    "category": "Account"
+  },
+  {
+    "name": "Users",
+    "doc": "Two people: a group.",
+    "keywords": [
+      "people",
+      "group",
+      "team",
+      "members"
+    ],
+    "category": "Account"
+  },
+  {
+    "name": "Video",
+    "doc": "A video camera: video.",
+    "keywords": [
+      "video",
+      "camera",
+      "record",
+      "movie"
+    ],
+    "category": "Media"
+  },
+  {
+    "name": "Volume",
+    "doc": "A speaker with one wave: volume.",
+    "keywords": [
+      "volume",
+      "speaker",
+      "sound",
+      "audio"
+    ],
+    "category": "Media"
+  },
+  {
+    "name": "VolumeHigh",
+    "doc": "A speaker with two waves: loud volume.",
+    "keywords": [
+      "volume",
+      "speaker",
+      "loud",
+      "sound"
+    ],
+    "category": "Media"
+  },
+  {
+    "name": "VolumeOff",
+    "doc": "A speaker with a cross: muted sound.",
+    "keywords": [
+      "volume",
+      "mute",
+      "speaker",
+      "silent"
+    ],
+    "category": "Media"
+  },
+  {
+    "name": "Wallet",
+    "doc": "A wallet: balance or funds.",
+    "keywords": [
+      "wallet",
+      "money",
+      "balance",
+      "funds"
+    ],
+    "category": "Commerce"
+  },
+  {
+    "name": "Warning",
+    "doc": "An exclamation mark in a triangle: warning.",
+    "keywords": [
+      "caution",
+      "exclamation"
+    ],
+    "category": "Status"
+  },
+  {
+    "name": "WholeWord",
+    "doc": "Letters on a bracket: match whole words.",
+    "keywords": [
+      "word",
+      "whole",
+      "match",
+      "search"
+    ],
+    "category": "Text"
+  },
+  {
+    "name": "Wifi",
+    "doc": "A dot with three waves: wireless network.",
+    "keywords": [
+      "wifi",
+      "wireless",
+      "network",
+      "signal"
+    ],
+    "category": "Devices"
+  },
+  {
+    "name": "WifiOff",
+    "doc": "Struck-through waves: no network.",
+    "keywords": [
+      "wifi",
+      "offline",
+      "disconnected",
+      "network"
+    ],
+    "category": "Devices"
+  },
+  {
+    "name": "WindowMaximize",
+    "doc": "A square: maximize the window.",
+    "keywords": [
+      "window",
+      "maximize",
+      "square",
+      "fullscreen"
+    ],
+    "category": "Layout"
+  },
+  {
+    "name": "WindowRestore",
+    "doc": "Two overlapping squares: restore the window.",
+    "keywords": [
+      "window",
+      "restore",
+      "unmaximize"
+    ],
+    "category": "Layout"
+  },
+  {
+    "name": "Worktree",
+    "doc": "Two boxes joined by a bent line: a worktree checked out from the same repository.",
+    "keywords": [
+      "worktree",
+      "git",
+      "checkout",
+      "branch"
+    ],
+    "category": "Development"
+  },
+  {
+    "name": "Wrench",
+    "doc": "A wrench: tools or maintenance.",
+    "keywords": [
+      "wrench",
+      "tool",
+      "fix",
+      "maintenance"
+    ],
+    "category": "Development"
+  },
+  {
+    "name": "Zap",
+    "doc": "A lightning bolt: power or speed.",
+    "keywords": [
+      "lightning",
+      "power",
+      "fast",
+      "energy"
+    ],
+    "category": "Nature"
+  },
+  {
+    "name": "Zipper",
+    "doc": "A box with a zipper: a compressed archive.",
+    "keywords": [
+      "zipper",
+      "archive",
+      "zip",
+      "compressed"
+    ],
+    "category": "Files"
+  },
+  {
+    "name": "ZoomIn",
+    "doc": "A magnifier with a plus: zoom in.",
+    "keywords": [
+      "zoom",
+      "magnify",
+      "enlarge",
+      "bigger"
+    ],
+    "category": "Actions"
+  },
+  {
+    "name": "ZoomOut",
+    "doc": "A magnifier with a minus: zoom out.",
+    "keywords": [
+      "zoom",
+      "magnify",
+      "reduce",
+      "smaller"
+    ],
+    "category": "Actions"
+  }
+]

@@ -8,3 +8,7 @@ publish = false
 name = "cpui_icons"
 
 [dependencies]
+
+[features]
+default = ["std"]
+std = []
