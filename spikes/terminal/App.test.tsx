@@ -50,6 +50,15 @@ test("route B runs the winc-pty helper behind the adapter", async () => {
   await runLine(app, "printf '\\033]0;UI-Title-B\\007'");
   await app.waitUntil(() => includes(app, "Title: UI-Title-B"), { timeout: 15000 });
 
+  await runLine(app, "printf 'UBC%s\\n' READY");
+  await app.waitUntil(() => includes(app, "UBCREADY"), { timeout: 15000 });
+  await runLine(app, "sleep 30");
+  await app.wait(200);
+  await app.keyboard.press("ctrl+c");
+  await app.wait(300);
+  await runLine(app, "printf 'UBC%s\\n' AFTER");
+  await app.waitUntil(() => includes(app, "UBCAFTER"), { timeout: 10000 });
+
   await runLine(app, "exit");
   await app.waitUntil(() => includes(app, "Exited 0"), { timeout: 10000 });
 
