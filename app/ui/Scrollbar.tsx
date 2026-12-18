@@ -27,12 +27,12 @@ export function Scrollbar(props: ScrollbarProps) {
       class={cn(
         "group",
         (props.axis ?? "vertical") === "vertical"
-          ? "absolute inset-y-0 right-0 w-4 p-1"
-          : "absolute inset-x-0 bottom-0 h-4 p-1",
+          ? "absolute inset-y-0 right-0 w-3 p-[3px]"
+          : "absolute inset-x-0 bottom-0 h-3 p-[3px]",
         props.class,
       )}
       thumbClass={cn(
-        "rounded-full bg-foreground/25 hover:bg-foreground/40 active:bg-foreground/55",
+        "rounded-full bg-foreground/20 hover:bg-foreground/35 active:bg-foreground/50",
         props.axis === "horizontal" ? "h-full" : "w-full",
         props.thumbClass,
       )}
@@ -46,12 +46,12 @@ export function installScrollbarTheme() {
     mode: "scrolling",
     motion: { idle: 900, enter: 120, exit: 180, entrance: "fade" },
     vertical: {
-      class: "absolute inset-y-0 right-0 w-4 p-1 group",
-      thumbClass: "w-full rounded-full bg-foreground/25 hover:bg-foreground/40 active:bg-foreground/55",
+      class: "absolute inset-y-0 right-0 w-3 p-[3px] group",
+      thumbClass: "w-full rounded-full bg-foreground/20 hover:bg-foreground/35 active:bg-foreground/50",
     },
     horizontal: {
-      class: "absolute inset-x-0 bottom-0 h-4 p-1 group",
-      thumbClass: "h-full rounded-full bg-foreground/25 hover:bg-foreground/40 active:bg-foreground/55",
+      class: "absolute inset-x-0 bottom-0 h-3 p-[3px] group",
+      thumbClass: "h-full rounded-full bg-foreground/20 hover:bg-foreground/35 active:bg-foreground/50",
     },
   };
   BaseScrollbar.setTheme(look);

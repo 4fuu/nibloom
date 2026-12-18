@@ -17,6 +17,7 @@ export interface SwitchProps {
 
 /** An on/off switch wrapping nsh/base Switch, with styled track and thumb. */
 export function Switch(props: SwitchProps) {
+  const small = () => props.size === "sm";
   return (
     <BaseSwitch
       checked={props.checked}
@@ -24,18 +25,18 @@ export function Switch(props: SwitchProps) {
       disabled={props.disabled}
       accessibilityLabel={props.accessibilityLabel}
       accessibilityHint={props.accessibilityHint}
-      class={cn("flex-row items-center gap-2 rounded-(--radius-xs) focus-visible:ring-2 focus-visible:ring-ring", props.class)}
+      class={cn("flex-row items-center gap-2 rounded-(--radius-control) focus-visible:ring-2 focus-visible:ring-ring", props.class)}
       trackClass={cn(
-        "h-5 w-9 rounded-(--radius-pill) bg-input p-0.5 hover:bg-input/80 active:bg-input/70",
-        "checked:bg-primary checked:hover:bg-primary/90 checked:active:bg-primary/80",
+        "h-(--switch-height) w-(--switch-width) rounded-(--radius-pill) bg-foreground/15 p-0.5 hover:bg-foreground/20 active:bg-foreground/25",
+        "checked:bg-primary-fill checked:hover:bg-primary-hover checked:active:bg-primary-active",
         "disabled:opacity-50",
         motion.fast,
-        props.size === "sm" ? "h-4 w-8" : "",
+        small() ? "h-4 w-7" : "",
       )}
       thumbClass={cn(
-        "size-4 rounded-full bg-background shadow-sm checked:translate-x-4",
+        "size-3.5 rounded-(--radius-pill) bg-primary-foreground checked:translate-x-3.5",
         motion.fast,
-        props.size === "sm" ? "size-3 checked:translate-x-4" : "",
+        small() ? "size-3 checked:translate-x-3" : "",
       )}
     >
       <If when={props.label}>

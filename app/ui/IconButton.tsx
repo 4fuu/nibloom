@@ -20,7 +20,7 @@ export interface IconButtonProps {
   busy?: boolean;
   onPress?: () => void;
   class?: string;
-  desktop?: { windowDrag?: boolean };
+  desktop?: { windowDrag?: boolean; windowControl?: "minimize" | "maximize" | "close" };
   testID?: string;
 }
 
@@ -28,19 +28,19 @@ const base = `inline-flex flex-row items-center justify-center rounded-(--radius
 
 const variants: Record<IconButtonVariant, string> = {
   primary:
-    "border-transparent bg-primary text-primary-foreground hover:bg-primary-hover active:bg-primary-active selected:bg-primary-active",
+    "border-transparent bg-primary-fill text-primary-foreground hover:bg-primary-hover active:bg-primary-active selected:bg-primary-active",
   secondary:
-    "border-border bg-secondary text-secondary-foreground hover:bg-secondary-hover active:bg-secondary-active selected:bg-accent selected:text-accent-foreground",
+    "border-border bg-secondary text-secondary-foreground hover:bg-secondary-hover active:bg-secondary-active selected:border-primary/40 selected:bg-accent selected:text-accent-foreground",
   ghost:
-    "border-transparent bg-transparent text-foreground hover:bg-glass-wash active:bg-glass-wash-strong selected:bg-glass-wash-selected selected:text-accent-foreground",
+    "border-transparent bg-transparent text-foreground hover:bg-hover active:bg-active selected:bg-accent selected:text-accent-foreground",
   danger:
     "border-transparent bg-destructive text-destructive-foreground hover:bg-destructive-hover active:bg-destructive-active selected:bg-destructive-active",
 };
 
 const sizes: Record<IconButtonSize, string> = {
-  sm: "size-7",
-  md: "size-8",
-  lg: "size-9",
+  sm: "size-(--button-small)",
+  md: "size-(--button-height)",
+  lg: "size-8",
 };
 
 export function IconButton(props: IconButtonProps) {

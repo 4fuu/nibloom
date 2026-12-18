@@ -30,9 +30,9 @@ export interface SelectProps {
 }
 
 const heights: Record<SelectSize, string> = {
-  sm: "h-7 px-2.5 text-sm",
-  md: "h-8 px-3 text-base",
-  lg: "h-9 px-4 text-base",
+  sm: "h-(--button-small) px-2 text-sm",
+  md: "h-(--button-height) px-2.5 text-base",
+  lg: "h-8 px-3 text-base",
 };
 
 /** A styled Select wrapping nsh/base Select, with a glass popup and all parts styled. */
@@ -67,8 +67,7 @@ export function Select(props: SelectProps) {
       trigger={
         <View
           class={cn(
-            "flex-row items-center justify-between gap-2 rounded-(--radius-control) border border-input bg-background text-foreground ",
-            "hover:bg-accent/60 active:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
+            "flex-row items-center justify-between gap-2 rounded-(--radius-control) bg-muted text-foreground hover:bg-secondary-hover active:bg-secondary-active focus-visible:ring-2 focus-visible:ring-ring",
             props.disabled ? "opacity-50" : "",
             motion.fast,
             heights[props.size ?? "md"],
@@ -81,15 +80,15 @@ export function Select(props: SelectProps) {
           <Icon name="chevron-down" size={(props.size ?? "md") === "lg" ? 20 : 16} class="text-muted-foreground" />
         </View>
       }
-      popupClass={cn(glassPopupClass("floating"), "p-1")}
+      popupClass={glassPopupClass("popup")}
       popupStyle={glassPopupStyle()}
       popupStartingClass={motion.popupStarting}
       popupEndingClass={motion.popupEnding}
-      backdropClass="bg-overlay-scrim"
+      backdropClass="bg-transparent"
       listClass="p-1"
-      itemClass="flex-row items-center gap-2 rounded-(--radius-control) px-2 py-1.5 text-base text-popover-foreground hover:bg-glass-wash focus:bg-glass-wash focus:text-foreground selected:bg-glass-wash-selected selected:text-foreground disabled:opacity-50"
-      groupClass="px-2 py-1 text-xs font-medium text-muted-foreground"
-      searchClass="h-8 rounded-(--radius-control) border border-input bg-background px-2.5 text-base text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+      itemClass="h-6 flex-row items-center gap-2 rounded-(--radius-control) px-2 text-base text-popover-foreground hover:bg-glass-wash focus:bg-glass-wash focus:text-foreground selected:bg-glass-wash-selected selected:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+      groupClass="px-2 py-1 text-sm font-medium text-muted-foreground"
+      searchClass="h-7 rounded-(--radius-control) border border-input bg-card px-2 text-base text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
     />
   );
 }

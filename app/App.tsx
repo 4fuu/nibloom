@@ -1,4 +1,4 @@
-import { appInfo, mount } from "nsh";
+import { appInfo, mount, platform } from "nsh";
 import { Window } from "nsh/desktop";
 import { AppShell } from "./shell/AppShell";
 import { registerFeatures } from "./features";
@@ -20,7 +20,12 @@ function App() {
       title={info.name ?? ""}
       defaultSize={{ width: 1280, height: 800 }}
       minSize={{ width: 900, height: 600 }}
-      titleBar={{ style: "hidden", height: 40, controlsOffset: { x: 12, y: 13 } }}
+      titleBar={{
+        style: "hidden",
+        height: 40,
+        controls: platform.os === "macos" ? "system" : "app",
+        controlsOffset: platform.os === "macos" ? { x: 20, y: 19 } : { x: 12, y: 13 },
+      }}
     >
       <AppShell />
     </Window>

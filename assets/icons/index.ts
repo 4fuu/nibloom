@@ -231,6 +231,7 @@ import Sort from "./sort.svg";
 import Sparkles from "./sparkles.svg";
 import Split from "./split.svg";
 import SplitView from "./split-view.svg";
+import Square from "./square.svg";
 import Star from "./star.svg";
 import StarHalf from "./star-half.svg";
 import StepBack from "./step-back.svg";
@@ -503,6 +504,7 @@ export const icons = {
   "sparkles": Sparkles,
   "split": Split,
   "split-view": SplitView,
+  "square": Square,
   "star": Star,
   "star-half": StarHalf,
   "step-back": StepBack,

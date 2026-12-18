@@ -36,8 +36,8 @@ export function Tooltip(props: TooltipProps) {
       disabled={props.disabled}
       onOpenChange={props.onOpenChange ? (event) => props.onOpenChange?.({ open: event.open }) : undefined}
       class={cn(
-        glassClass("overlay", "panel"),
-        "max-w-64 px-2.5 py-1.5 text-xs text-popover-foreground",
+        glassClass("overlay", "popup"),
+        "max-w-64 px-2.5 py-1.5 text-sm text-popover-foreground",
         motion.panel,
         props.class,
       )}
@@ -46,7 +46,7 @@ export function Tooltip(props: TooltipProps) {
       endingClass={motion.popupEnding}
     >
       <If when={props.label}>
-        {(label) => <Text class="text-xs text-popover-foreground">{label()}</Text>}
+        {(label) => <Text class="text-sm text-popover-foreground">{label()}</Text>}
       </If>
       <If when={props.children}>{(content) => content()}</If>
     </BaseTooltip>

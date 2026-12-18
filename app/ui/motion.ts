@@ -36,4 +36,6 @@ export const motion = {
   popupEnding: "opacity-0 motion-safe:scale-95",
   /** Skeleton/loading pulse that stops under reduced motion. */
   pulse: "animate-pulse motion-reduce:animate-none",
+  /** Spinner rotation for busy controls; stops under reduced motion. */
+  spin: "animate-spin motion-reduce:animate-none",
 } as const;

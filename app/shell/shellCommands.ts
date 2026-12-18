@@ -40,15 +40,27 @@ export function registerShellCommands(): void {
   });
   commands.register("core", {
     id: "shell.theme.light",
-    title: () => t("shell.commands.themeLight"),
+    title: () => t("shell.commands.themeDaylight"),
     scope: "global",
-    run: () => theme.setMode("light"),
+    run: () => theme.setMode("winc-daylight"),
+  });
+  commands.register("core", {
+    id: "shell.theme.ricePaper",
+    title: () => t("shell.commands.themeRicePaper"),
+    scope: "global",
+    run: () => theme.setMode("winc-rice-paper"),
   });
   commands.register("core", {
     id: "shell.theme.dark",
-    title: () => t("shell.commands.themeDark"),
+    title: () => t("shell.commands.themeNightFlight"),
     scope: "global",
-    run: () => theme.setMode("dark"),
+    run: () => theme.setMode("winc-night-flight"),
+  });
+  commands.register("core", {
+    id: "shell.theme.distantHills",
+    title: () => t("shell.commands.themeDistantHills"),
+    scope: "global",
+    run: () => theme.setMode("winc-distant-hills"),
   });
   commands.register("core", {
     id: "shell.theme.system",

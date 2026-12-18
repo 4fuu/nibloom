@@ -16,6 +16,15 @@ async function openReview(app: App): Promise<void> {
   await app.waitFor("text:UI foundation review");
 }
 
+test("follow system picks Winc Daylight and Winc Night Flight", async () => {
+  const light = await open("./App.tsx", { platform: "linux", width: 1280, height: 800, colorScheme: "light" });
+  await light.waitFor("text:Welcome to Winc");
+  expect(light.spanStyle("text:Welcome to Winc").color.toLowerCase()).toBe("#24272eff");
+  const dark = await open("./App.tsx", { platform: "linux", width: 1280, height: 800, colorScheme: "dark" });
+  await dark.waitFor("text:Welcome to Winc");
+  expect(dark.spanStyle("text:Welcome to Winc").color.toLowerCase()).toBe("#d4d8dfff");
+});
+
 test("the app opens with the shell", async () => {
   const app = await openApp();
   await app.waitFor("text:Welcome to Winc");
@@ -83,17 +92,18 @@ test("settings persist across restarts", async () => {
   await openReview(first);
   await first.scroll("id:review-scroll", 320);
   await first.press("label:Theme");
-  await first.waitFor("text:Light");
-  await first.press("text:Dark");
+  await first.waitFor("text:Winc Night Flight");
+  await first.press("text:Winc Night Flight");
+  await first.waitUntil(() => first.spanStyle("text:UI foundation review >> nth=1").color.toLowerCase() === "#d4d8dfff");
   await first.waitUntil(() => {
     const raw = first.storage()["winc.settings.v1"];
-    return !!raw && raw.includes('"appearance.theme":"dark"');
+    return !!raw && raw.includes('"appearance.theme":"winc-night-flight"');
   });
   const saved = first.storage();
 
   const second = await openApp(saved);
   await second.waitFor("text:Welcome to Winc");
   await openReview(second);
-  await second.waitUntil(() => second.texts().includes("Dark"));
-  expect(second.storage()["winc.settings.v1"]).toContain('"appearance.theme":"dark"');
+  await second.waitUntil(() => second.texts().includes("Winc Night Flight"));
+  expect(second.storage()["winc.settings.v1"]).toContain('"appearance.theme":"winc-night-flight"');
 });

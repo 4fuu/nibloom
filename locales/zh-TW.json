@@ -4,6 +4,12 @@
     "back": "返回",
     "split": {
       "resize": "調整窗格大小"
+    },
+    "window": {
+      "minimize": "最小化",
+      "maximize": "最大化",
+      "restore": "還原",
+      "close": "關閉視窗"
     }
   },
   "shell": {
@@ -23,7 +29,7 @@
     "editor": {
       "welcomeTab": "歡迎",
       "welcomeTitle": "歡迎使用 Winc",
-      "welcomeBody": "開啟資料夾開始編輯。編輯區保持不透明，圍繞它的介面以玻璃材質浮在上方。"
+      "welcomeBody": "開啟資料夾開始編輯。卡片保持不透明，選單和浮層使用玻璃材質。"
     },
     "status": {
       "ready": "就緒",
@@ -32,7 +38,8 @@
       "branch": "main"
     },
     "sidebar": {
-      "panels": "側邊欄面板"
+      "panels": "側邊欄面板",
+      "resize": "調整側邊欄寬度"
     },
     "commands": {
       "openPalette": "命令面板",
@@ -40,8 +47,10 @@
       "backToEditor": "返回編輯器",
       "toggleBottom": "切換底部面板",
       "toggleSidebar": "切換側邊欄",
-      "themeLight": "切換到淺色主題",
-      "themeDark": "切換到深色主題",
+      "themeDaylight": "切換到 Winc 晴晝",
+      "themeRicePaper": "切換到 Winc 宣紙",
+      "themeNightFlight": "切換到 Winc 夜航",
+      "themeDistantHills": "切換到 Winc 遠山",
       "themeSystem": "跟隨系統外觀"
     },
     "settings": {
@@ -49,8 +58,10 @@
         "title": "外觀",
         "theme": "主題",
         "themeSystem": "跟隨系統",
-        "themeLight": "淺色",
-        "themeDark": "深色"
+        "themeDaylight": "Winc 晴晝",
+        "themeRicePaper": "Winc 宣紙",
+        "themeNightFlight": "Winc 夜航",
+        "themeDistantHills": "Winc 遠山"
       },
       "language": {
         "title": "語言",
@@ -115,9 +126,11 @@
     },
     "surface": {
       "editorTitle": "動態內容",
-      "editorBody": "色帶和文字在浮動玻璃表面後方移動。",
+      "editorBody": "色帶和文字在實心卡片與玻璃浮層後方移動。",
       "glassCardTitle": "玻璃卡片",
-      "glassCardBody": "同一種材質：常規玻璃，回退為 24 點模糊和 160% 飽和度。"
+      "glassCardBody": "同一種材質覆蓋在動態內容上：常規玻璃、24 點模糊和 160% 飽和度；平台不繪製模糊時使用濃密底色。",
+      "findBar": "在檔案中尋找",
+      "glassButton": "玻璃按鈕"
     },
     "buttons": {
       "primary": "主要",
@@ -142,9 +155,6 @@
       "fieldError": "請輸入名稱",
       "selectLabel": "主題",
       "selectPlaceholder": "選擇主題",
-      "optionLight": "淺色",
-      "optionDark": "深色",
-      "optionSystem": "跟隨系統",
       "switchLabel": "通知",
       "checkboxLabel": "顯示隱藏檔案",
       "checkboxMixedLabel": "部分選取",

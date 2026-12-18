@@ -25,9 +25,9 @@ export interface InputProps {
 }
 
 const heights: Record<InputSize, string> = {
-  sm: "h-7 px-2.5",
-  md: "h-8 px-3",
-  lg: "h-9 px-4",
+  sm: "h-(--button-small) px-2",
+  md: "h-(--button-height) px-2.5",
+  lg: "h-8 px-3",
 };
 
 const textSizes: Record<InputSize, string> = {
@@ -42,12 +42,13 @@ export function Input(props: InputProps) {
   return (
     <View
       class={cn(
-        "flex-row items-center gap-2 rounded-(--radius-control) border bg-background text-foreground",
+        "flex-row items-center gap-2 rounded-(--radius-control) border border-transparent bg-muted text-foreground",
         multiline() ? "min-h-16 items-start py-2" : heights[props.size ?? "md"],
         props.invalid
-          ? "border-destructive focus-within:ring-2 focus-within:ring-destructive"
-          : "border-input focus-within:ring-2 focus-within:ring-ring",
-        props.disabled ? "opacity-50" : props.invalid ? "hover:border-destructive" : "hover:border-ring/60",
+          ? "border-destructive focus-within:bg-card focus-within:ring-2 focus-within:ring-destructive"
+          : "focus-within:bg-card focus-within:ring-2 focus-within:ring-ring",
+        props.disabled ? "opacity-50" : "hover:bg-secondary-hover",
+        motion.fast,
         props.class,
       )}
     >
@@ -66,7 +67,7 @@ export function Input(props: InputProps) {
         accessibilityState={{ invalid: props.invalid ?? false }}
         testID={props.testID}
         class={cn(
-          "flex-1 bg-transparent text-foreground ",
+          "flex-1 bg-transparent text-foreground placeholder:text-muted-foreground selection:bg-selection",
           textSizes[props.size ?? "md"],
           multiline() ? "min-h-12 px-0 py-0" : "h-full px-0 py-0",
         )}
@@ -95,7 +96,7 @@ export function Field(props: FieldProps) {
   const message = () => props.error ?? props.help ?? null;
   return (
     <View class="gap-1.5">
-      <Text class="text-xs font-medium text-foreground">{props.label}</Text>
+      <Text class="text-sm font-medium text-foreground">{props.label}</Text>
       <Input
         value={props.value}
         onChange={({ value }) => props.onChange(value)}

@@ -24,6 +24,7 @@ export interface ButtonProps {
   onPress?: () => void;
   testID?: string;
   class?: string;
+  desktop?: { windowDrag?: boolean };
   children?: JSX.Element;
 }
 
@@ -31,22 +32,23 @@ const base = `inline-flex flex-row items-center justify-center rounded-(--radius
 
 const variants: Record<ButtonVariant, string> = {
   primary:
-    "border-transparent bg-primary text-primary-foreground hover:bg-primary-hover active:bg-primary-active selected:bg-primary-active",
+    "border-transparent bg-primary-fill text-primary-foreground hover:bg-primary-hover active:bg-primary-active selected:bg-primary-active",
   secondary:
-    "border-border bg-secondary text-secondary-foreground hover:bg-secondary-hover active:bg-secondary-active selected:bg-accent selected:text-accent-foreground",
+    "border-border bg-secondary text-secondary-foreground hover:bg-secondary-hover active:bg-secondary-active selected:border-primary/40 selected:bg-accent selected:text-accent-foreground",
   ghost:
-    "border-transparent bg-transparent text-foreground hover:bg-glass-wash hover:text-foreground active:bg-glass-wash-strong selected:bg-glass-wash-selected selected:text-accent-foreground",
+    "border-transparent bg-transparent text-foreground hover:bg-hover active:bg-active selected:bg-accent selected:text-accent-foreground",
   danger:
     "border-transparent bg-destructive text-destructive-foreground hover:bg-destructive-hover active:bg-destructive-active selected:bg-destructive-active",
 };
 
 const sizes: Record<ButtonSize, string> = {
-  sm: "h-7 gap-1.5 px-2.5 text-sm",
-  md: "h-8 gap-2 px-3 text-base",
-  lg: "h-9 gap-2 px-4 text-base",
+  sm: "h-(--button-small) gap-1.5 px-2 text-sm",
+  md: "h-(--button-height) gap-1.5 px-2.5 text-base",
+  lg: "h-8 gap-2 px-3 text-base",
 };
 
 export function Button(props: ButtonProps) {
+  const iconSize = () => ((props.size ?? "md") === "lg" ? 20 : 16);
   return (
     <BaseButton
       disabled={props.disabled}
@@ -57,18 +59,19 @@ export function Button(props: ButtonProps) {
       tooltip={props.tooltip ? <Tooltip label={props.tooltip} /> : undefined}
       onPress={props.onPress}
       testID={props.testID}
+      desktop={props.desktop}
       class={cn(base, variants[props.variant ?? "primary"], sizes[props.size ?? "md"], props.class)}
     >
       <If when={props.busy}>
-        <Icon name="loader" size={(props.size ?? "md") === "lg" ? 20 : 16} class={motion.pulse} />
+        <Icon name="loader" size={iconSize()} class={motion.spin} />
       </If>
       <If when={props.busy ? null : props.icon}>
-        {(name) => <Icon name={name()} size={(props.size ?? "md") === "lg" ? 20 : 16} />}
+        {(name) => <Icon name={name()} size={iconSize()} />}
       </If>
       <If when={props.leading}>{(slot) => slot()}</If>
       <If when={props.children}>{(content) => content()}</If>
       <If when={props.trailingIcon}>
-        {(name) => <Icon name={name()} size={(props.size ?? "md") === "lg" ? 20 : 16} />}
+        {(name) => <Icon name={name()} size={iconSize()} />}
       </If>
       <If when={props.trailing}>{(slot) => slot()}</If>
     </BaseButton>

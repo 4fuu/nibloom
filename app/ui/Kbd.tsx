@@ -12,11 +12,11 @@ export function Kbd(props: KbdProps) {
   return (
     <View
       class={cn(
-        "inline-flex flex-row items-center justify-center rounded-(--radius-xs) border border-border bg-muted px-1.5 py-0.5",
+        "inline-flex flex-row items-center justify-center rounded-(--radius-xs) border border-border bg-secondary px-1.5 py-0.5",
         props.class,
       )}
     >
-      <Text class="font-mono text-xs text-muted-foreground">{props.children}</Text>
+      <Text class="font-mono text-sm text-muted-foreground">{props.children}</Text>
     </View>
   );
 }

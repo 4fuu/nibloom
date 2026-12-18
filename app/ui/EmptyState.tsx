@@ -17,7 +17,7 @@ export function EmptyState(props: EmptyStateProps) {
       <If when={props.icon}>
         {(icon) => <Icon name={icon()} size={20} class="text-muted-foreground" />}
       </If>
-      <Text class="text-base font-medium text-foreground">{props.title}</Text>
+      <Text class="text-lg font-semibold text-foreground">{props.title}</Text>
       <If when={props.description}>
         {(description) => <Text class="max-w-72 text-sm text-muted-foreground">{description()}</Text>}
       </If>

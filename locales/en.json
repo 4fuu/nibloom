@@ -4,6 +4,12 @@
     "back": "Back",
     "split": {
       "resize": "Resize panes"
+    },
+    "window": {
+      "minimize": "Minimize",
+      "maximize": "Maximize",
+      "restore": "Restore",
+      "close": "Close window"
     }
   },
   "shell": {
@@ -23,7 +29,7 @@
     "editor": {
       "welcomeTab": "Welcome",
       "welcomeTitle": "Welcome to Winc",
-      "welcomeBody": "Open a folder to start editing. The editor area stays solid; the interface around it floats in glass."
+      "welcomeBody": "Open a folder to start editing. The cards stay solid; menus and overlays float in glass."
     },
     "status": {
       "ready": "Ready",
@@ -32,7 +38,8 @@
       "branch": "main"
     },
     "sidebar": {
-      "panels": "Sidebar panels"
+      "panels": "Sidebar panels",
+      "resize": "Resize sidebar"
     },
     "commands": {
       "openPalette": "Command palette",
@@ -40,17 +47,21 @@
       "backToEditor": "Back to editor",
       "toggleBottom": "Toggle bottom panel",
       "toggleSidebar": "Toggle sidebar",
-      "themeLight": "Switch to light theme",
-      "themeDark": "Switch to dark theme",
+      "themeDaylight": "Switch to Winc Daylight",
+      "themeRicePaper": "Switch to Winc Rice Paper",
+      "themeNightFlight": "Switch to Winc Night Flight",
+      "themeDistantHills": "Switch to Winc Distant Hills",
       "themeSystem": "Follow system appearance"
     },
     "settings": {
       "appearance": {
         "title": "Appearance",
         "theme": "Theme",
-        "themeSystem": "System",
-        "themeLight": "Light",
-        "themeDark": "Dark"
+        "themeSystem": "Follow system",
+        "themeDaylight": "Winc Daylight",
+        "themeRicePaper": "Winc Rice Paper",
+        "themeNightFlight": "Winc Night Flight",
+        "themeDistantHills": "Winc Distant Hills"
       },
       "language": {
         "title": "Language",
@@ -115,9 +126,11 @@
     },
     "surface": {
       "editorTitle": "Moving content",
-      "editorBody": "Color bands and text move behind the floating glass surfaces.",
+      "editorBody": "Color bands and text move behind the solid cards and glass overlays.",
       "glassCardTitle": "Glass card",
-      "glassCardBody": "One material: regular glass with a 24-point blur and 160% saturation fallback."
+      "glassCardBody": "One material over moving content: regular glass, a 24-point blur and 160% saturation, with a dense tint where the platform draws no blur.",
+      "findBar": "Find in file",
+      "glassButton": "Glass button"
     },
     "buttons": {
       "primary": "Primary",
@@ -142,9 +155,6 @@
       "fieldError": "Enter a name",
       "selectLabel": "Theme",
       "selectPlaceholder": "Choose a theme",
-      "optionLight": "Light",
-      "optionDark": "Dark",
-      "optionSystem": "System",
       "switchLabel": "Notifications",
       "checkboxLabel": "Show hidden files",
       "checkboxMixedLabel": "Mixed selection",

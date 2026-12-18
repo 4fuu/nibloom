@@ -26,7 +26,7 @@ export interface DialogProps {
 
 const widths: Record<DialogSize, string> = {
   sm: "w-[360px]",
-  md: "w-[440px]",
+  md: "w-[460px]",
   lg: "w-[560px]",
 };
 
@@ -45,7 +45,7 @@ export function Dialog(props: DialogProps) {
       backdropClass="bg-overlay-scrim"
       class={cn(
         glassClass("overlay", "floating"),
-        "m-auto max-w-[92%] flex-col gap-4 p-5 text-popover-foreground",
+        "m-auto max-w-[92%] flex-col gap-3 p-5 text-popover-foreground",
         widths[props.size ?? "md"],
         motion.overlay,
         props.class,
@@ -53,12 +53,12 @@ export function Dialog(props: DialogProps) {
       style={glassStyle("overlay")}
     >
       <View class="flex-row items-start justify-between gap-4">
-        <View class="flex-1 gap-1.5">
+        <View class="flex-1 gap-1">
           <Text role="header" class="text-lg font-semibold text-popover-foreground">
             {props.title}
           </Text>
           <If when={props.description}>
-            {(description) => <Text class="text-base text-muted-foreground">{description()}</Text>}
+            {(description) => <Text class="text-sm text-muted-foreground">{description()}</Text>}
           </If>
         </View>
         <IconButton

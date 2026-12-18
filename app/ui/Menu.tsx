@@ -29,11 +29,11 @@ export function Menu(props: MenuProps) {
       align={props.align}
       offset={props.offset ?? 4}
       closeOnPressOutside={props.closeOnPressOutside}
-      popupClass={cn(glassPopupClass("floating"), "min-w-48 p-1", props.class)}
+      popupClass={cn(glassPopupClass("popup"), "min-w-40", props.class)}
       popupStyle={glassPopupStyle()}
       popupStartingClass={motion.popupStarting}
       popupEndingClass={motion.popupEnding}
-      backdropClass="bg-overlay-scrim"
+      backdropClass="bg-transparent"
     >
       {props.children}
     </BaseMenu>
@@ -41,9 +41,9 @@ export function Menu(props: MenuProps) {
 }
 
 const itemClass =
-  `flex-row items-center rounded-(--radius-control) px-2 py-1.5 text-base text-popover-foreground ` +
+  `h-6 flex-row items-center rounded-(--radius-control) px-2 text-base text-popover-foreground ` +
   `hover:bg-glass-wash focus:bg-glass-wash active:bg-glass-wash-strong ` +
-  `checked:bg-glass-wash-selected data-destructive:text-destructive disabled:opacity-50 ${motion.fast}`;
+  `checked:bg-glass-wash-selected focus-visible:ring-2 focus-visible:ring-ring data-destructive:text-destructive disabled:opacity-50 ${motion.fast}`;
 
 export interface MenuItemProps {
   children?: JSX.Element;
@@ -81,7 +81,7 @@ export function MenuItem(props: MenuItemProps) {
         </If>
         <If when={props.children}>{(content) => content()}</If>
         <If when={props.shortcut}>
-          {(shortcut) => <Text class="font-mono text-xs text-muted-foreground">{keymap.label(shortcut())}</Text>}
+          {(shortcut) => <Text class="font-mono text-sm text-muted-foreground">{keymap.label(shortcut())}</Text>}
         </If>
       </View>
     </BaseMenuItem>
@@ -93,7 +93,7 @@ export interface MenuSeparatorProps {
 }
 
 export function MenuSeparator(props: MenuSeparatorProps) {
-  return <BaseMenuSeparator class={cn("my-1 h-px bg-border", props.class)} />;
+  return <BaseMenuSeparator class={cn("mx-1.5 my-1 h-px bg-border", props.class)} />;
 }
 
 export interface SubmenuProps {

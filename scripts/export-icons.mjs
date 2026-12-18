@@ -38,7 +38,7 @@ const NAMES = [
   "app-window", "layout-dashboard", "layout-grid", "layout-list", "layout-template", "sidebar",
   "panel-left-open", "panel-left-close", "panel-right", "panel-right-open", "panel-right-close",
   "panel-top-open", "panel-top-close", "panel-bottom", "panel-bottom-open", "panel-bottom-close",
-  "split", "split-view", "columns", "rows", "tab-group", "sheet", "fullscreen", "maximize", "minimize",
+  "split", "split-view", "columns", "rows", "tab-group", "sheet", "fullscreen", "maximize", "minimize", "square",
   "grid", "kanban", "gallery-view",
   // Git
   "git-branch", "git-branch-plus", "git-commit", "git-commit-vertical", "git-merge", "git-merge-conflict",

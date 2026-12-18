@@ -1,49 +1,45 @@
 import { Scroll, View, type JSX } from "nsh";
-import { Glass } from "./GlassSurface";
 import { cn } from "./cn";
 
 export type SidebarWidth = "sm" | "md" | "lg";
 
 export interface SidebarProps {
+  /** Raw header content: the shell composes its 40-point top bar and 32-point context row here. */
   header?: JSX.Element;
   footer?: JSX.Element;
   width?: SidebarWidth;
+  contentClass?: string;
   testID?: string;
   class?: string;
   children?: JSX.Element;
 }
 
 const widths: Record<SidebarWidth, string> = {
-  sm: "w-56",
-  md: "w-64",
-  lg: "w-72",
+  sm: "w-60",
+  md: "w-(--sidebar-default)",
+  lg: "w-80",
 };
 
-/** The floating glass sidebar. Its content scrolls beneath the glass surface. */
+/** The solid sidebar card. Its content scrolls on the card surface. */
 export function Sidebar(props: SidebarProps) {
   return (
-    <Glass
-      variant="surface"
+    <View
       testID={props.testID}
-      class={cn("flex-col overflow-hidden", widths[props.width ?? "md"], props.class)}
+      class={cn(
+        "flex-col overflow-hidden rounded-(--radius-panel) bg-card text-card-foreground",
+        widths[props.width ?? "md"],
+        props.class,
+      )}
     >
-      <If when={props.header}>
-        {(header) => (
-          <View class="flex-row items-center justify-between gap-2 border-b border-glass-edge px-3 py-2">
-            {header()}
-          </View>
-        )}
-      </If>
-      <Scroll class="flex-1" scrollbar={true} contentClass="p-2">
+      <If when={props.header}>{(header) => header()}</If>
+      <Scroll class="flex-1" scrollbar={true} contentClass={cn("p-2", props.contentClass)}>
         <If when={props.children}>{(content) => content()}</If>
       </Scroll>
       <If when={props.footer}>
         {(footer) => (
-          <View class="flex-row items-center gap-2 border-t border-glass-edge px-3 py-2">
-            {footer()}
-          </View>
+          <View class="flex-row items-center gap-2 border-t border-border px-3 py-2">{footer()}</View>
         )}
       </If>
-    </Glass>
+    </View>
   );
 }
