@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "packages": [
+    {
+      "name": "large-file-native",
+      "version": "0.1.0",
+      "path": "ext/large-file-native",
+      "module": "large-file-native"
+    }
+  ]
+}
