@@ -7,4 +7,9 @@
 //! become NSH windows, events become NSH input, and the frames Winc draws
 //! become NSH canvas drawings.
 
+pub mod dpi;
 pub mod nsh;
+pub mod window;
+
+/// The window system handles winit re-exports.
+pub use raw_window_handle;

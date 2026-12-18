@@ -9,3 +9,4 @@ name = "winit"
 
 [dependencies]
 nsh-core = "=0.10.0"
+raw-window-handle = "0.6"
