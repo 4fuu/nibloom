@@ -23,6 +23,9 @@ const MAX_SHAPES = 40;
 
 const api = JSON.parse(fs.readFileSync(path.join(HERE, 'api.json'), 'utf8'));
 const mapping = JSON.parse(fs.readFileSync(path.join(HERE, 'mapping.json'), 'utf8'));
+const upstreamExtents = JSON.parse(
+  fs.readFileSync(path.join(HERE, 'upstream-extents.json'), 'utf8'),
+);
 const kubaiRoot = process.argv[2] ?? process.env.KUBAI_ICONS_DIR ?? '/tmp/kubai-icons';
 const iconsLineDir = path.join(kubaiRoot, 'icons-line');
 
@@ -56,6 +59,10 @@ for (const name of apiNames) {
 }
 for (const name of Object.keys(mapping)) {
   if (!apiNames.has(name)) throw new Error(`mapping.json has unknown variant ${name}`);
+}
+for (const name of apiNames) {
+  const ext = upstreamExtents[name];
+  if (!ext || !(ext.larger > 0)) throw new Error(`upstream-extents.json is missing ${name}`);
 }
 
 const iconCache = new Map();
@@ -814,6 +821,74 @@ function endOutOfGrid(cx, cy, radius, start, span) {
   return false;
 }
 
+function inkBounds(shapes) {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  const add = (x, y) => {
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+  };
+  for (const shape of shapes) {
+    if (shape.kind === 'line') {
+      add(shape.from[0], shape.from[1]);
+      add(shape.to[0], shape.to[1]);
+    } else if (shape.kind === 'circle') {
+      add(shape.cx - shape.r, shape.cy - shape.r);
+      add(shape.cx + shape.r, shape.cy + shape.r);
+    } else {
+      const steps = Math.max(8, Math.ceil((shape.end - shape.start) * 4));
+      for (let k = 0; k <= steps; k++) {
+        const a = (shape.start + ((shape.end - shape.start) * k) / steps) * RAD;
+        add(shape.cx + shape.r * Math.cos(a), shape.cy + shape.r * Math.sin(a));
+      }
+    }
+  }
+  const width = maxX - minX;
+  const height = maxY - minY;
+  return {
+    minX,
+    minY,
+    maxX,
+    maxY,
+    centerX: (minX + maxX) / 2,
+    centerY: (minY + maxY) / 2,
+    larger: Math.max(width, height),
+  };
+}
+
+function normalizeShapes(shapes, upstream) {
+  const bounds = inkBounds(shapes);
+  if (!(bounds.larger > 1e-6)) throw new Error('icon has no ink extent');
+  const factor = upstream.larger / bounds.larger;
+  const upstreamCenterX = (upstream.min[0] + upstream.max[0]) / 2;
+  const upstreamCenterY = (upstream.min[1] + upstream.max[1]) / 2;
+  const point = p => [
+    (p[0] - bounds.centerX) * factor + upstreamCenterX,
+    (p[1] - bounds.centerY) * factor + upstreamCenterY,
+  ];
+  return shapes.map(shape => {
+    if (shape.kind === 'line') {
+      return { kind: 'line', from: point(shape.from), to: point(shape.to) };
+    }
+    const center = point([shape.cx, shape.cy]);
+    if (shape.kind === 'circle') {
+      return { kind: 'circle', cx: center[0], cy: center[1], r: shape.r * factor };
+    }
+    return {
+      kind: 'arc',
+      cx: center[0],
+      cy: center[1],
+      r: shape.r * factor,
+      start: shape.start,
+      end: shape.end,
+    };
+  });
+}
+
 function fmt(v) {
   const n = Number(v.toFixed(3));
   const s = Number.isInteger(n) ? `${n}.0` : String(n);
@@ -835,6 +910,7 @@ let maxShapes = 0;
 let maxShapesVariant = '';
 let mappedCount = 0;
 const failures = [];
+const unnormalized = [];
 
 for (const { name } of api) {
   const kubaiName = mapping[name];
@@ -843,7 +919,14 @@ for (const { name } of api) {
   let opts;
   try {
     ({ shapes, opts } = convertWithBudget(kubai, name));
-    const rounded = roundAndValidate(shapes, name);
+    let rounded;
+    try {
+      const normalized = normalizeShapes(shapes, upstreamExtents[name]);
+      rounded = roundAndValidate(normalized, name);
+    } catch (normalizeError) {
+      rounded = roundAndValidate(shapes, name);
+      unnormalized.push(`${name} (${normalizeError.message})`);
+    }
     if (rounded.length > MAX_SHAPES) throw new Error(`${name}: ${rounded.length} shapes after rounding`);
     results.set(name, { shapes: rounded, kubaiName, opts });
     mappedCount++;
@@ -937,4 +1020,9 @@ const worst = [...results.entries()]
 console.log(`Generated src/data.rs for ${mappedCount} icons.`);
 console.log(`Largest icons (max shape payload is ${MAX_SHAPES}):\n${worst}`);
 console.log(`Worst: ${maxShapes} shapes, ${maxShapesVariant}`);
+if (unnormalized.length) {
+  console.log(`Left unnormalized (${unnormalized.length}): ${unnormalized.join(', ')}`);
+} else {
+  console.log(`All ${mappedCount} icons normalized to upstream ink extents.`);
+}
 
