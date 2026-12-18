@@ -1,5 +1,4 @@
 import { View, type JSX } from "nsh";
-import { Glass } from "./GlassSurface";
 import { cn } from "./cn";
 
 export interface StatusBarProps {
@@ -10,21 +9,23 @@ export interface StatusBarProps {
   class?: string;
 }
 
-/** The floating glass status bar at the bottom edge of the editor. */
+/** The solid status bar across the window's bottom edge, below the cards. */
 export function StatusBar(props: StatusBarProps) {
   return (
-    <Glass
-      variant="surface"
+    <View
       testID={props.testID}
-      class={cn("h-7 flex-row items-center justify-between gap-3 px-3 text-xs text-muted-foreground", props.class)}
+      class={cn(
+        "h-(--status-height) shrink-0 flex-row items-center justify-between gap-3 bg-background px-3.5 text-sm text-muted-foreground",
+        props.class,
+      )}
     >
-      <View class="flex-row items-center gap-2">
+      <View class="flex-row items-center gap-1.5">
         <If when={props.left}>{(slot) => slot()}</If>
         <If when={props.children}>{(slot) => slot()}</If>
       </View>
-      <View class="flex-row items-center gap-2">
+      <View class="flex-row items-center gap-3.5">
         <If when={props.right}>{(slot) => slot()}</If>
       </View>
-    </Glass>
+    </View>
   );
 }

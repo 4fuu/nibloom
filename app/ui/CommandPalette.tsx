@@ -44,7 +44,7 @@ export function CommandPalette(props: CommandPaletteProps) {
       accessibilityLabel={props.accessibilityLabel ?? t("shell.palette.title")}
       backdropClass="bg-overlay-scrim"
       class={cn(
-        glassClass("overlay", "floating"),
+        glassClass("overlay", "bar"),
         "m-auto w-[560px] max-w-[92%] overflow-hidden p-0 text-popover-foreground",
         motion.overlay,
         props.class,
@@ -64,14 +64,14 @@ export function CommandPalette(props: CommandPaletteProps) {
         onCancel={() => props.onOpenChange({ open: false })}
         autoFocus
         class="w-full bg-transparent"
-        searchBarClass="flex-row items-center gap-2 border-b border-glass-edge px-3 py-2"
+        searchBarClass="min-h-(--findbar-height) flex-row items-center gap-2 border-b border-glass-edge px-3 py-1"
         searchClass="h-8 flex-1 rounded-(--radius-control) px-1 bg-transparent text-base text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
         searchPrefix={<Icon name="search" size={16} class="text-muted-foreground" />}
         searchSuffix={<Kbd class="shrink-0">{t("shell.palette.keyEscape")}</Kbd>}
         listClass="max-h-80 p-1"
-        itemClass="group flex-row items-center gap-2 rounded-(--radius-control) px-2 py-1.5 text-base text-popover-foreground hover:bg-glass-wash focus:bg-glass-wash active:bg-glass-wash-strong checked:bg-glass-wash-selected disabled:opacity-50"
-        groupClass="px-2 py-1.5 text-xs font-medium text-muted-foreground"
-        separatorClass="mx-1 my-1 h-px bg-border"
+        itemClass="group h-6 flex-row items-center gap-2 rounded-(--radius-control) px-2 text-base text-popover-foreground hover:bg-glass-wash focus:bg-glass-wash active:bg-glass-wash-strong checked:bg-glass-wash-selected focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+        groupClass="px-2 py-1 text-sm font-medium text-muted-foreground"
+        separatorClass="mx-1.5 my-1 h-px bg-border"
         empty={
           props.empty ?? (
             <Text class="px-3 py-6 text-center text-sm text-muted-foreground">
@@ -86,15 +86,15 @@ export function CommandPalette(props: CommandPaletteProps) {
               <View class="flex-row items-center gap-1.5">
                 <Kbd>{t("shell.palette.keyUp")}</Kbd>
                 <Kbd>{t("shell.palette.keyDown")}</Kbd>
-                <Text class="text-xs text-muted-foreground">{t("shell.palette.hintNavigate")}</Text>
+                <Text class="text-sm text-muted-foreground">{t("shell.palette.hintNavigate")}</Text>
               </View>
               <View class="flex-row items-center gap-1.5">
                 <Kbd>{t("shell.palette.keyEnter")}</Kbd>
-                <Text class="text-xs text-muted-foreground">{t("shell.palette.hintSelect")}</Text>
+                <Text class="text-sm text-muted-foreground">{t("shell.palette.hintSelect")}</Text>
               </View>
               <View class="flex-row items-center gap-1.5">
                 <Kbd>{t("shell.palette.keyEscape")}</Kbd>
-                <Text class="text-xs text-muted-foreground">{t("shell.palette.hintClose")}</Text>
+                <Text class="text-sm text-muted-foreground">{t("shell.palette.hintClose")}</Text>
               </View>
             </View>
           )
@@ -103,7 +103,7 @@ export function CommandPalette(props: CommandPaletteProps) {
           <View class="flex-1 flex-row items-center gap-2">
             <Text class="flex-1 text-base text-popover-foreground">{entry.label}</Text>
             <If when={entry.shortcutLabel}>
-              {(shortcut) => <Text class="font-mono text-xs text-muted-foreground">{shortcut()}</Text>}
+              {(shortcut) => <Text class="font-mono text-sm text-muted-foreground">{shortcut()}</Text>}
             </If>
             <If when={entry.checked}>
               <Icon name="check" size={16} class="text-primary" />

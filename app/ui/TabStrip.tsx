@@ -1,6 +1,5 @@
-import { Text, type JSX } from "nsh";
+import { Text, View, type JSX } from "nsh";
 import { Tab, Tabs } from "nsh/base";
-import { Glass } from "./GlassSurface";
 import { Icon, type IconName } from "./Icon";
 import { cn } from "./cn";
 import { motion } from "./motion";
@@ -27,19 +26,16 @@ function titleOf(tab: TabItem): string {
   return typeof tab.title === "function" ? tab.title() : tab.title;
 }
 
-/** The floating glass tab strip; the active indicator slides natively between tabs. */
+/** The tab strip in the editor card's top bar; the active tab indicator slides natively between tabs. */
 export function TabStrip(props: TabStripProps) {
   return (
-    <Glass
-      variant="surface"
-      testID={props.testID}
-      class={cn("flex-row items-center gap-1 px-1.5 py-1", props.class)}
-    >
+    <View testID={props.testID} class={cn("h-full flex-row items-center", props.class)}>
       <If when={props.leading}>{(slot) => slot()}</If>
       <Tabs
-        class="flex-1 flex-row items-center gap-0.5"
+        orientation="horizontal"
+        class="flex-1 h-full flex-row items-center gap-(--tab-gap) pl-(--tab-inset)"
         accessibilityLabel={props.accessibilityLabel}
-        indicatorClass="inset-y-1 rounded-(--radius-control) bg-glass-wash-strong"
+        indicatorClass="inset-y-(--tab-inset) rounded-(--radius-tab) border border-tab-edge bg-tab-fill"
       >
         <Each of={props.tabs} key={(tab) => tab.id}>
           {(tab) => (
@@ -47,23 +43,22 @@ export function TabStrip(props: TabStripProps) {
               selected={tab().id === props.activeId}
               disabled={tab().disabled}
               onPress={() => props.onSelect({ id: tab().id })}
+              desktop={{ windowDrag: false }}
               class={cn(
-                "h-7 flex-row items-center gap-2 rounded-(--radius-control) px-3 text-sm text-muted-foreground ",
-                "hover:bg-glass-wash hover:text-foreground active:bg-glass-wash-strong",
+                "h-(--tab-height) min-w-20 max-w-(--tab-width-max) flex-row items-center gap-1.5 rounded-(--radius-tab) px-2.5 text-base text-muted-foreground",
+                "hover:bg-hover hover:text-foreground active:bg-active",
                 "selected:font-medium selected:text-foreground",
                 "focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
                 motion.fast,
               )}
             >
-              <If when={tab().icon}>
-                {(icon) => <Icon name={icon()} size={16} />}
-              </If>
-              <Text class="text-sm">{titleOf(tab())}</Text>
+              <If when={tab().icon}>{(icon) => <Icon name={icon()} size={16} />}</If>
+              <Text class="truncate text-base">{titleOf(tab())}</Text>
             </Tab>
           )}
         </Each>
       </Tabs>
       <If when={props.trailing}>{(slot) => slot()}</If>
-    </Glass>
+    </View>
   );
 }

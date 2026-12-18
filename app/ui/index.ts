@@ -47,6 +47,8 @@ export type { SwitchProps } from "./Switch";
 export { TabStrip } from "./TabStrip";
 export type { TabItem, TabStripProps } from "./TabStrip";
 export { Tooltip } from "./Tooltip";
+export { WindowControls } from "./WindowControls";
+export type { WindowControlsProps } from "./WindowControls";
 export type { TooltipProps } from "./Tooltip";
 export { cn } from "./cn";
 export { durations, easings, motion, scales } from "./motion";

@@ -26,7 +26,7 @@ export function Progress(props: ProgressProps) {
         props.size === "sm" ? "h-1" : "h-1.5",
       )}
       indicatorClass={cn(
-        "h-full rounded-(--radius-pill) bg-primary",
+        "h-full rounded-(--radius-pill) bg-primary-fill",
         props.indeterminate ? `w-1/3 ${motion.pulse}` : motion.fast,
       )}
     >

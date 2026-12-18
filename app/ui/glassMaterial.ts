@@ -6,12 +6,15 @@ export const GLASS_BASE_MATERIAL = "regular";
 export const GLASS_INTERACTIVE_MATERIAL = "regular interactive";
 
 export type GlassKind = "surface" | "overlay" | "interactive";
-export type GlassCorner = "panel" | "floating" | "pill";
+export type GlassCorner = "panel" | "floating" | "popup" | "bar" | "pill" | "control";
 
 const radiusClass: Record<GlassCorner, string> = {
   panel: "rounded-(--radius-panel)",
   floating: "rounded-(--radius-floating)",
+  popup: "rounded-(--radius-popup)",
+  bar: "rounded-(--radius-bar)",
   pill: "rounded-(--radius-pill)",
+  control: "rounded-(--radius-control)",
 };
 
 const tintClass: Record<GlassKind, string> = {
@@ -21,7 +24,7 @@ const tintClass: Record<GlassKind, string> = {
 };
 
 // Linux GTK draws no backdrop filter in NSH 0.10, so a bare translucent tint
-// would leave text ghosting over moving content. Use the denser tint tokens
+// would leave text ghosting over moving content. Use the dense tint tokens
 // there; macOS, iOS, Android, Windows and web keep the restrained tint and
 // their material/blur.
 const opaqueTintClass: Record<GlassKind, string> = {
@@ -32,10 +35,10 @@ const opaqueTintClass: Record<GlassKind, string> = {
 };
 
 /** Class names for one glass surface: tint, hairline edge, radius and state washes. */
-export function glassClass(variant: GlassKind = "surface", radius: GlassCorner = "floating"): string {
+export function glassClass(variant: GlassKind = "surface", corner: GlassCorner = "floating"): string {
   const interactive = variant === "interactive" ? `${motion.fast} ${motion.press}` : "";
   const tint = platform.os === "linux" ? opaqueTintClass[variant] : tintClass[variant];
-  return `border border-glass-edge ${radiusClass[radius]} ${tint} ${interactive}`;
+  return `border border-glass-edge ${radiusClass[corner]} ${tint} ${interactive}`;
 }
 
 /** The native glass material, blur fallback and token-driven shadow. */
@@ -51,8 +54,8 @@ export function glassStyle(variant: GlassKind = "surface"): ViewStyle {
 
 export const glassPopupMotion = motion.panel;
 
-export function glassPopupClass(radius: GlassCorner = "floating"): string {
-  return `${glassClass("overlay", radius)} ${glassPopupMotion} p-1`;
+export function glassPopupClass(corner: GlassCorner = "popup"): string {
+  return `${glassClass("overlay", corner)} ${glassPopupMotion} p-1`;
 }
 
 export function glassPopupStyle(): ViewStyle {

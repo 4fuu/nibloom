@@ -30,7 +30,7 @@ export function Popover(props: PopoverProps) {
       offset={props.offset ?? 6}
       closeOnEscape={props.closeOnEscape}
       closeOnPressOutside={props.closeOnPressOutside}
-      popupClass={cn(glassPopupClass("floating"), "p-3", props.class)}
+      popupClass={cn(glassPopupClass("popup"), "p-3", props.class)}
       popupStyle={glassPopupStyle()}
       popupStartingClass={motion.popupStarting}
       popupEndingClass={motion.popupEnding}

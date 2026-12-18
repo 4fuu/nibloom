@@ -19,25 +19,25 @@ function jobStateKey(state: JobState) {
 
 function ExampleSidebar() {
   return (
-    <View class="gap-3 p-1">
+    <View class="gap-2">
       <View class="flex-row items-center gap-2">
         <Icon name="puzzle" size={16} class="text-primary" />
         <Text class="text-base font-medium text-foreground">{t("example.sidebar.title")}</Text>
       </View>
       <Text class="text-sm text-muted-foreground">{t("example.sidebar.description")}</Text>
-      <View class="gap-1 rounded-(--radius-control) border border-border bg-background/60 p-2">
-        <Text class="text-xs text-muted-foreground">{t("example.settings.greeting.title")}</Text>
+      <View class="gap-1 rounded-(--radius-control) bg-secondary p-2">
+        <Text class="text-sm text-muted-foreground">{t("example.settings.greeting.title")}</Text>
         <Text class="text-base text-foreground">{settings.get<string>(GREETING_SETTING_KEY)}</Text>
       </View>
       <If when={jobs.list().some((job) => job.moduleId === "example")}>
         <View class="gap-1">
-          <Text class="text-xs text-muted-foreground">{t("example.title")}</Text>
+          <Text class="text-sm text-muted-foreground">{t("example.title")}</Text>
           <Each of={jobs.list().filter((job) => job.moduleId === "example")} key={(job) => job.id}>
             {(job) => (
-              <View class="flex-row items-center gap-2 rounded-(--radius-panel) bg-muted px-2 py-1.5">
+              <View class="h-(--tree-row) flex-row items-center gap-2 rounded-(--radius-control) bg-secondary px-2">
                 <Icon name="loader" size={16} class="text-muted-foreground" />
                 <Text class="flex-1 text-sm text-foreground">{job().title}</Text>
-                <Text class="text-xs text-muted-foreground">{t(jobStateKey(job().state))}</Text>
+                <Text class="text-sm text-muted-foreground">{t(jobStateKey(job().state))}</Text>
               </View>
             )}
           </Each>
@@ -49,7 +49,7 @@ function ExampleSidebar() {
 
 function ExampleBottom() {
   return (
-    <View class="p-3">
+    <View class="flex-1 p-3">
       <Text class="text-sm text-muted-foreground">{t("example.bottom.body")}</Text>
     </View>
   );
@@ -109,4 +109,3 @@ export const exampleFeature = defineFeature({
     });
   },
 });
-

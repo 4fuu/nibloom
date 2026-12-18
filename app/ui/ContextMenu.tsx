@@ -22,11 +22,11 @@ export function ContextMenu(props: ContextMenuProps) {
       onOpenChange={props.onOpenChange ? (event) => props.onOpenChange?.({ open: event.open }) : undefined}
       disabled={props.disabled}
       closeOnPressOutside={props.closeOnPressOutside}
-      popupClass={cn(glassPopupClass("floating"), "min-w-48 p-1", props.class)}
+      popupClass={cn(glassPopupClass("popup"), "min-w-40", props.class)}
       popupStyle={glassPopupStyle()}
       popupStartingClass={motion.popupStarting}
       popupEndingClass={motion.popupEnding}
-      backdropClass="bg-overlay-scrim"
+      backdropClass="bg-transparent"
     >
       {props.children}
     </BaseContextMenu>

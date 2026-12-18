@@ -27,11 +27,15 @@ export function Checkbox(props: CheckboxProps) {
       invalid={props.invalid}
       accessibilityLabel={props.accessibilityLabel}
       onChange={props.onChange}
-      class={cn("flex-row items-center gap-2 rounded-(--radius-control) px-1 -mx-1  hover:bg-glass-wash active:bg-glass-wash-strong focus-visible:ring-2 focus-visible:ring-ring", props.disabled ? "opacity-50" : "", props.class)}
+      class={cn(
+        "flex-row items-center gap-2 rounded-(--radius-control) px-1 -mx-1 hover:bg-hover active:bg-active focus-visible:ring-2 focus-visible:ring-ring",
+        props.disabled ? "opacity-50" : "",
+        props.class,
+      )}
       indicatorClass={cn(
-        "size-4 items-center justify-center rounded-(--radius-xs) border border-input bg-background text-transparent",
-        "checked:border-primary checked:bg-primary checked:text-primary-foreground",
-        "indeterminate:border-primary indeterminate:bg-primary indeterminate:text-primary-foreground",
+        "size-4 items-center justify-center rounded-(--radius-xs) border border-input bg-card text-transparent",
+        "checked:border-primary-fill checked:bg-primary-fill checked:text-primary-foreground",
+        "indeterminate:border-primary-fill indeterminate:bg-primary-fill indeterminate:text-primary-foreground",
         "disabled:opacity-50",
         motion.fast,
       )}
