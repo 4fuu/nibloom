@@ -5,7 +5,6 @@ use std::time::Instant;
 
 use crate::cpu::CpuCanvas;
 use crate::frame::{Frame, FrameEnd};
-use crate::host;
 pub use crate::text::FontSystem;
 use crate::{Color, Error, FontSet, Rect, TextAntialias, Wallpaper};
 
@@ -21,6 +20,7 @@ pub struct Snapshot {
 
 pub struct Renderer {
     window_id: Option<u64>,
+    window: Option<Arc<winit::window::Window>>,
     background: Color,
     fonts: FontSystem,
     text_antialias: TextAntialias,
@@ -40,8 +40,17 @@ pub struct Renderer {
     _hinting: bool,
 }
 
-fn fallback_window() -> (f32, f32, f32) {
-    (1280.0, 720.0, 1.0)
+/// The window's content size in points and its scale, as the winit shim
+/// reports them.
+fn window_geometry(window: &winit::window::Window) -> (f32, f32, f32) {
+    let scale = window.scale_factor() as f32;
+    let scale = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
+    let size = window.inner_size();
+    (
+        size.width as f32 / scale,
+        size.height as f32 / scale,
+        scale,
+    )
 }
 
 impl Renderer {
@@ -63,12 +72,10 @@ impl Renderer {
         background: Color,
         fonts: FontSystem,
     ) -> Result<Renderer, Error> {
-        let info = host::window_info();
-        let (w, h, display) = info
-            .map(|i| (i.width, i.height, i.scale))
-            .unwrap_or_else(fallback_window);
+        let (w, h, display) = window_geometry(&window);
         Ok(Renderer {
             window_id: Some(window.id().0),
+            window: Some(window),
             background,
             fonts,
             text_antialias: TextAntialias::System,
@@ -130,6 +137,7 @@ impl Renderer {
         };
         Ok(Renderer {
             window_id: None,
+            window: None,
             background,
             fonts,
             text_antialias: TextAntialias::Grayscale,
@@ -263,10 +271,11 @@ impl Renderer {
         if self.window_id.is_none() {
             return;
         }
-        if let Some(info) = host::window_info() {
+        if let Some(window) = self.window.clone() {
+            let info = window_geometry(&window);
             let before = (self.window_points, self.scale, self.display);
-            self.window_points = (info.width, info.height);
-            self.display = info.scale;
+            self.window_points = (info.0, info.1);
+            self.display = info.2;
             self.scale = self.display * self.zoom;
             self.stale |= (self.window_points, self.scale, self.display) != before;
         }
@@ -385,8 +394,8 @@ impl Renderer {
         }
         user(&mut frame);
         if let FrameEnd::Nsh(drawing) = frame.finish() {
-            if let Some(id) = self.window_id {
-                host::publish_window(id, drawing);
+            if let Some(window) = &self.window {
+                window.present_drawing(drawing);
             }
         }
         self.stale = false;
