@@ -1,0 +1,13 @@
+[package]
+name = "doc-core-native"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+nsh-core = "0.10.0"
+winc-core = { git = "https://github.com/DEEIX-AI/Winc", rev = "d779128b9d745aabc2c32b44199c4da6ad7d21d8" }
+winc-vim = { git = "https://github.com/DEEIX-AI/Winc", rev = "d779128b9d745aabc2c32b44199c4da6ad7d21d8" }
+ropey = { version = "1.6", default-features = false, features = ["simd", "cr_lines"] }

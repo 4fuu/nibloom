@@ -1,0 +1,12 @@
+{
+  "name": "doc-core",
+  "id": "dev.wincnsh.doc-core",
+  "version": "0.1.0",
+  "build": 1,
+  "nsh": ">=0.10",
+  "dependencies": {
+    "doc-core-native": {
+      "path": "ext/doc-core-native"
+    }
+  }
+}
