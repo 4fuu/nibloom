@@ -1,16 +1,30 @@
-import { mount, Text, View } from "nsh";
+import { appInfo, mount } from "nsh";
 import { Window } from "nsh/desktop";
+import { AppShell } from "./shell/AppShell";
+import { registerFeatures } from "./features";
+import { language } from "./shell/language";
+import { registerShellCommands } from "./shell/shellCommands";
+import { settings } from "./shell/settings";
+import { theme } from "./shell/theme";
 
 function App() {
+  theme.start();
+  language.start();
+  registerFeatures();
+  registerShellCommands();
+  void settings.load();
+  const info = appInfo();
   return (
-    <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-      <Text>winc-nsh</Text>
-    </View>
+    <Window
+      id="main"
+      title={info.name ?? ""}
+      defaultSize={{ width: 1280, height: 800 }}
+      minSize={{ width: 900, height: 600 }}
+      titleBar={{ style: "hidden", height: 40, controlsOffset: { x: 12, y: 13 } }}
+    >
+      <AppShell />
+    </Window>
   );
 }
 
-mount(() => (
-  <Window id="main">
-    <App />
-  </Window>
-));
+mount(() => <App />);

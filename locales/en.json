@@ -1,0 +1,206 @@
+{
+  "ui": {
+    "close": "Close",
+    "back": "Back",
+    "split": {
+      "resize": "Resize panes"
+    }
+  },
+  "shell": {
+    "palette": {
+      "title": "Command palette",
+      "search": "Search commands",
+      "placeholder": "Type a command…",
+      "empty": "No matching commands",
+      "hintNavigate": "Navigate",
+      "hintSelect": "Select",
+      "hintClose": "Close",
+      "keyUp": "↑",
+      "keyDown": "↓",
+      "keyEnter": "↵",
+      "keyEscape": "Esc"
+    },
+    "editor": {
+      "welcomeTab": "Welcome",
+      "welcomeTitle": "Welcome to Winc",
+      "welcomeBody": "Open a folder to start editing. The editor area stays solid; the interface around it floats in glass."
+    },
+    "status": {
+      "ready": "Ready",
+      "encoding": "UTF-8",
+      "position": "Ln 1, Col 1",
+      "branch": "main"
+    },
+    "sidebar": {
+      "panels": "Sidebar panels"
+    },
+    "commands": {
+      "openPalette": "Command palette",
+      "openReview": "Open UI review",
+      "backToEditor": "Back to editor",
+      "toggleBottom": "Toggle bottom panel",
+      "toggleSidebar": "Toggle sidebar",
+      "themeLight": "Switch to light theme",
+      "themeDark": "Switch to dark theme",
+      "themeSystem": "Follow system appearance"
+    },
+    "settings": {
+      "appearance": {
+        "title": "Appearance",
+        "theme": "Theme",
+        "themeSystem": "System",
+        "themeLight": "Light",
+        "themeDark": "Dark"
+      },
+      "language": {
+        "title": "Language",
+        "language": "Interface language",
+        "system": "System",
+        "en": "English",
+        "zhCN": "简体中文",
+        "zhTW": "繁體中文"
+      },
+      "modules": {
+        "title": "Modules",
+        "example": "Example"
+      }
+    },
+    "tabs": {
+      "label": "Editor tabs"
+    }
+  },
+  "example": {
+    "title": "Example",
+    "sidebar": {
+      "title": "Example",
+      "description": "This panel, its command, settings and job come from the example module."
+    },
+    "bottom": {
+      "title": "Example output",
+      "body": "The example module contributes this bottom panel."
+    },
+    "commands": {
+      "ping": "Example: Run a quick job",
+      "toggle": "Example: Toggle panel"
+    },
+    "settings": {
+      "greeting": {
+        "title": "Greeting",
+        "description": "Message shown by the example module",
+        "default": "Hello from the example module"
+      }
+    },
+    "job": {
+      "running": "Example job",
+      "done": "Example job finished",
+      "states": {
+        "running": "Running",
+        "done": "Done",
+        "cancelled": "Cancelled",
+        "failed": "Failed"
+      }
+    }
+  },
+  "review": {
+    "title": "UI foundation review",
+    "subtitle": "Every control and surface over moving content, in the current theme.",
+    "back": "Back to editor",
+    "sections": {
+      "surfaces": "Surfaces",
+      "buttons": "Buttons",
+      "controls": "Controls",
+      "overlays": "Overlays",
+      "data": "Data and layout",
+      "motion": "Motion"
+    },
+    "surface": {
+      "editorTitle": "Moving content",
+      "editorBody": "Color bands and text move behind the floating glass surfaces.",
+      "glassCardTitle": "Glass card",
+      "glassCardBody": "One material: regular glass with a 24-point blur and 160% saturation fallback."
+    },
+    "buttons": {
+      "primary": "Primary",
+      "secondary": "Secondary",
+      "ghost": "Ghost",
+      "danger": "Danger",
+      "disabled": "Disabled",
+      "selected": "Selected",
+      "busy": "Busy",
+      "small": "Small",
+      "medium": "Medium",
+      "large": "Large",
+      "iconButton": "Icon button",
+      "withIcon": "With icon",
+      "tooltip": "Tooltip"
+    },
+    "controls": {
+      "fieldLabel": "Name",
+      "fieldPlaceholder": "Type something…",
+      "fieldHelp": "Shown below the field",
+      "fieldErrorTitle": "Invalid field",
+      "fieldError": "Enter a name",
+      "selectLabel": "Theme",
+      "selectPlaceholder": "Choose a theme",
+      "optionLight": "Light",
+      "optionDark": "Dark",
+      "optionSystem": "System",
+      "switchLabel": "Notifications",
+      "checkboxLabel": "Show hidden files",
+      "checkboxMixedLabel": "Mixed selection",
+      "badgeNeutral": "Neutral",
+      "badgePrimary": "Primary",
+      "badgeSuccess": "Success",
+      "badgeWarning": "Warning",
+      "badgeDanger": "Danger",
+      "kbd": "Shortcut",
+      "kbdLabel": "⌘K"
+    },
+    "overlays": {
+      "menu": "Open menu",
+      "menuNew": "New file",
+      "menuSave": "Save",
+      "menuShare": "Share",
+      "menuCopyPath": "Copy path",
+      "contextMenuHint": "Right-click this row",
+      "dialog": "Open dialog",
+      "popover": "Open popover",
+      "palette": "Open command palette",
+      "tooltip": "Show tooltip"
+    },
+    "dialog": {
+      "title": "Example dialog",
+      "description": "A glass dialog with a form and actions.",
+      "nameLabel": "Name",
+      "namePlaceholder": "Document name",
+      "cancel": "Cancel",
+      "save": "Save"
+    },
+    "popover": {
+      "title": "Popover",
+      "body": "Floating glass content anchored to its trigger."
+    },
+    "data": {
+      "progress": "Progress",
+      "progressLabel": "Uploading…",
+      "scrollbar": "Scrollable list",
+      "item": "Item %{n}",
+      "splitLeft": "Left pane",
+      "splitRight": "Right pane",
+      "emptyTitle": "Nothing here yet",
+      "emptyBody": "Files you open will appear here.",
+      "emptyAction": "Open folder"
+    },
+    "states": {
+      "rest": "Rest",
+      "hover": "Hover",
+      "pressed": "Pressed",
+      "focus": "Focus",
+      "disabled": "Disabled",
+      "selected": "Selected"
+    },
+    "hints": {
+      "interaction": "Move over or press controls to see hover and press feedback; Tab shows the focus ring."
+    }
+  }
+}

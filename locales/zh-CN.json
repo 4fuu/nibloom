@@ -1,0 +1,206 @@
+{
+  "ui": {
+    "close": "关闭",
+    "back": "返回",
+    "split": {
+      "resize": "调整窗格大小"
+    }
+  },
+  "shell": {
+    "palette": {
+      "title": "命令面板",
+      "search": "搜索命令",
+      "placeholder": "输入命令…",
+      "empty": "没有匹配的命令",
+      "hintNavigate": "选择",
+      "hintSelect": "执行",
+      "hintClose": "关闭",
+      "keyUp": "↑",
+      "keyDown": "↓",
+      "keyEnter": "↵",
+      "keyEscape": "Esc"
+    },
+    "editor": {
+      "welcomeTab": "欢迎",
+      "welcomeTitle": "欢迎使用 Winc",
+      "welcomeBody": "打开文件夹开始编辑。编辑区保持不透明，围绕它的界面以玻璃材质浮在上方。"
+    },
+    "status": {
+      "ready": "就绪",
+      "encoding": "UTF-8",
+      "position": "第 1 行，第 1 列",
+      "branch": "main"
+    },
+    "sidebar": {
+      "panels": "侧边栏面板"
+    },
+    "commands": {
+      "openPalette": "命令面板",
+      "openReview": "打开界面审查",
+      "backToEditor": "返回编辑器",
+      "toggleBottom": "切换底部面板",
+      "toggleSidebar": "切换侧边栏",
+      "themeLight": "切换到浅色主题",
+      "themeDark": "切换到深色主题",
+      "themeSystem": "跟随系统外观"
+    },
+    "settings": {
+      "appearance": {
+        "title": "外观",
+        "theme": "主题",
+        "themeSystem": "跟随系统",
+        "themeLight": "浅色",
+        "themeDark": "深色"
+      },
+      "language": {
+        "title": "语言",
+        "language": "界面语言",
+        "system": "跟随系统",
+        "en": "English",
+        "zhCN": "简体中文",
+        "zhTW": "繁體中文"
+      },
+      "modules": {
+        "title": "模块",
+        "example": "示例"
+      }
+    },
+    "tabs": {
+      "label": "编辑区标签"
+    }
+  },
+  "example": {
+    "title": "示例",
+    "sidebar": {
+      "title": "示例",
+      "description": "这个面板、它的命令、设置和任务都来自示例模块。"
+    },
+    "bottom": {
+      "title": "示例输出",
+      "body": "示例模块提供了这个底部面板。"
+    },
+    "commands": {
+      "ping": "示例：运行一个快速任务",
+      "toggle": "示例：切换面板"
+    },
+    "settings": {
+      "greeting": {
+        "title": "问候语",
+        "description": "示例模块显示的消息",
+        "default": "来自示例模块的问候"
+      }
+    },
+    "job": {
+      "running": "示例任务",
+      "done": "示例任务已完成",
+      "states": {
+        "running": "运行中",
+        "done": "已完成",
+        "cancelled": "已取消",
+        "failed": "失败"
+      }
+    }
+  },
+  "review": {
+    "title": "界面基础审查",
+    "subtitle": "当前主题下，所有控件和表面都位于动态内容之上。",
+    "back": "返回编辑器",
+    "sections": {
+      "surfaces": "表面",
+      "buttons": "按钮",
+      "controls": "控件",
+      "overlays": "浮层",
+      "data": "数据与布局",
+      "motion": "动效"
+    },
+    "surface": {
+      "editorTitle": "动态内容",
+      "editorBody": "色带和文字在浮动玻璃表面后方移动。",
+      "glassCardTitle": "玻璃卡片",
+      "glassCardBody": "同一种材质：常规玻璃，回退为 24 点模糊和 160% 饱和度。"
+    },
+    "buttons": {
+      "primary": "主要",
+      "secondary": "次要",
+      "ghost": "幽灵",
+      "danger": "危险",
+      "disabled": "禁用",
+      "selected": "选中",
+      "busy": "忙碌",
+      "small": "小",
+      "medium": "中",
+      "large": "大",
+      "iconButton": "图标按钮",
+      "withIcon": "带图标",
+      "tooltip": "提示"
+    },
+    "controls": {
+      "fieldLabel": "名称",
+      "fieldPlaceholder": "输入内容…",
+      "fieldHelp": "显示在输入框下方",
+      "fieldErrorTitle": "无效字段",
+      "fieldError": "请输入名称",
+      "selectLabel": "主题",
+      "selectPlaceholder": "选择主题",
+      "optionLight": "浅色",
+      "optionDark": "深色",
+      "optionSystem": "跟随系统",
+      "switchLabel": "通知",
+      "checkboxLabel": "显示隐藏文件",
+      "checkboxMixedLabel": "部分选中",
+      "badgeNeutral": "中性",
+      "badgePrimary": "主要",
+      "badgeSuccess": "成功",
+      "badgeWarning": "警告",
+      "badgeDanger": "危险",
+      "kbd": "快捷键",
+      "kbdLabel": "⌘K"
+    },
+    "overlays": {
+      "menu": "打开菜单",
+      "menuNew": "新建文件",
+      "menuSave": "保存",
+      "menuShare": "分享",
+      "menuCopyPath": "复制路径",
+      "contextMenuHint": "右键单击此行",
+      "dialog": "打开对话框",
+      "popover": "打开弹出框",
+      "palette": "打开命令面板",
+      "tooltip": "显示提示"
+    },
+    "dialog": {
+      "title": "示例对话框",
+      "description": "包含表单和操作的玻璃对话框。",
+      "nameLabel": "名称",
+      "namePlaceholder": "文档名称",
+      "cancel": "取消",
+      "save": "保存"
+    },
+    "popover": {
+      "title": "弹出框",
+      "body": "锚定在触发元素上的浮动玻璃内容。"
+    },
+    "data": {
+      "progress": "进度",
+      "progressLabel": "正在上传…",
+      "scrollbar": "可滚动列表",
+      "item": "项目 %{n}",
+      "splitLeft": "左侧窗格",
+      "splitRight": "右侧窗格",
+      "emptyTitle": "这里还没有内容",
+      "emptyBody": "打开的文件会显示在这里。",
+      "emptyAction": "打开文件夹"
+    },
+    "states": {
+      "rest": "静止",
+      "hover": "悬停",
+      "pressed": "按下",
+      "focus": "聚焦",
+      "disabled": "禁用",
+      "selected": "选中"
+    },
+    "hints": {
+      "interaction": "将指针移到控件上或按下控件以查看悬停与按下反馈；按 Tab 显示焦点环。"
+    }
+  }
+}
