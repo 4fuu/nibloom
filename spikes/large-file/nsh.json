@@ -1,0 +1,12 @@
+{
+  "name": "large-file",
+  "id": "dev.wincnsh.large-file",
+  "version": "0.1.0",
+  "build": 1,
+  "nsh": ">=0.10",
+  "dependencies": {
+    "large-file-native": {
+      "path": "ext/large-file-native"
+    }
+  }
+}
