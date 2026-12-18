@@ -1,0 +1,154 @@
+{
+  "coverage": {
+    "wincLanguages": 127,
+    "wincHighlighting": 127,
+    "nshBuiltinLanguages": 55
+  },
+  "fidelity": {
+    "file": "rust-sample.rs",
+    "bytes": 16287,
+    "lines": 444,
+    "wincTokens": 1462,
+    "wincKindCounts": {
+      "Comment": 56,
+      "Escape": 20,
+      "Function": 238,
+      "Keyword": 322,
+      "Number": 190,
+      "Property": 49,
+      "String": 93,
+      "Type": 484,
+      "Variable": 10
+    },
+    "nshTokens": 1379,
+    "sameBytes": 12908,
+    "diffBytes": 2936,
+    "samePercent": 81.469325927796,
+    "mismatchPairs": {
+      "winc:Attr -> nsh:Plain": 186,
+      "winc:Built -> nsh:Keyword": 100,
+      "winc:Built -> nsh:Plain": 989,
+      "winc:Built -> nsh:Title": 215,
+      "winc:Keyword -> nsh:Attr": 192,
+      "winc:Keyword -> nsh:Built": 80,
+      "winc:Number -> nsh:String": 40,
+      "winc:Plain -> nsh:Attr": 216,
+      "winc:Plain -> nsh:Built": 36,
+      "winc:Plain -> nsh:Number": 209,
+      "winc:Plain -> nsh:Title": 45,
+      "winc:String -> nsh:Number": 90,
+      "winc:Title -> nsh:Built": 261,
+      "winc:Title -> nsh:Plain": 277
+    },
+    "examples": [
+      {
+        "line": 2,
+        "winc": "Built",
+        "nsh": "Plain",
+        "text": "BTreeMap"
+      },
+      {
+        "line": 2,
+        "winc": "Built",
+        "nsh": "Plain",
+        "text": "HashMap"
+      },
+      {
+        "line": 5,
+        "winc": "Built",
+        "nsh": "Title",
+        "text": "Record"
+      },
+      {
+        "line": 5,
+        "winc": "Built",
+        "nsh": "Keyword",
+        "text": "'a"
+      },
+      {
+        "line": 6,
+        "winc": "Built",
+        "nsh": "Keyword",
+        "text": "'a"
+      },
+      {
+        "line": 10,
+        "winc": "Built",
+        "nsh": "Keyword",
+        "text": "'a"
+      },
+      {
+        "line": 10,
+        "winc": "Built",
+        "nsh": "Title",
+        "text": "Record"
+      },
+      {
+        "line": 10,
+        "winc": "Built",
+        "nsh": "Keyword",
+        "text": "'a"
+      },
+      {
+        "line": 11,
+        "winc": "Plain",
+        "nsh": "Attr",
+        "text": "name"
+      },
+      {
+        "line": 11,
+        "winc": "Built",
+        "nsh": "Keyword",
+        "text": "'a"
+      },
+      {
+        "line": 11,
+        "winc": "Plain",
+        "nsh": "Attr",
+        "text": "count"
+      },
+      {
+        "line": 11,
+        "winc": "Keyword",
+        "nsh": "Built",
+        "text": "Self"
+      },
+      {
+        "line": 11,
+        "winc": "Keyword",
+        "nsh": "Built",
+        "text": "Self"
+      },
+      {
+        "line": 12,
+        "winc": "Keyword",
+        "nsh": "Attr",
+        "text": "self"
+      },
+      {
+        "line": 12,
+        "winc": "Keyword",
+        "nsh": "Attr",
+        "text": "self"
+      },
+      {
+        "line": 12,
+        "winc": "Attr",
+        "nsh": "Plain",
+        "text": "count"
+      }
+    ]
+  },
+  "speed": {
+    "file": "source-4mib-real.rs",
+    "profile": "nsh test dev profile (app crate opt-level 0; dependencies opt-level 3)",
+    "bytes": 4193400,
+    "lines": 113271,
+    "wincMs": 588.457107,
+    "wincTokens": 373550,
+    "wincMibPerS": 6.7959717553686865,
+    "nshMs": 6243.058021000001,
+    "nshTokens": 409700,
+    "nshMibPerS": 0.6405735562549513
+  }
+}

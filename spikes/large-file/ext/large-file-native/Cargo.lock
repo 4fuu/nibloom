@@ -804,6 +804,10 @@ dependencies = [
  "nsh-base",
  "nsh-core",
  "ropey",
+ "syntect",
+ "two-face",
+ "winc-core",
+ "winc-syntax",
 ]
 
 [[package]]
@@ -811,6 +815,12 @@ name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+
+[[package]]
+name = "limn-hl"
+version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9e034759043399699ccb373680626982bf34dd1132c6a25602a3ba36018cc6b5"
 
 [[package]]
 name = "linux-raw-sys"
@@ -1877,6 +1887,34 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "winc-core"
+version = "0.0.0"
+source = "git+https://github.com/DEEIX-AI/Winc?rev=d779128b9d745aabc2c32b44199c4da6ad7d21d8#d779128b9d745aabc2c32b44199c4da6ad7d21d8"
+dependencies = [
+ "ropey",
+ "unicode-segmentation",
+ "unicode-width",
+ "winc-emoji",
+]
+
+[[package]]
+name = "winc-emoji"
+version = "0.0.0"
+source = "git+https://github.com/DEEIX-AI/Winc?rev=d779128b9d745aabc2c32b44199c4da6ad7d21d8#d779128b9d745aabc2c32b44199c4da6ad7d21d8"
+
+[[package]]
+name = "winc-syntax"
+version = "0.0.0"
+source = "git+https://github.com/DEEIX-AI/Winc?rev=d779128b9d745aabc2c32b44199c4da6ad7d21d8#d779128b9d745aabc2c32b44199c4da6ad7d21d8"
+dependencies = [
+ "limn-hl",
+ "memchr",
+ "regex-automata",
+ "ropey",
+ "winc-core",
 ]
 
 [[package]]

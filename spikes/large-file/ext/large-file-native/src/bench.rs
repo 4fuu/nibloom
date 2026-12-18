@@ -10,6 +10,11 @@ use std::{
 
 use nsh_core::prelude::*;
 
+use crate::winc_highlight::{
+    HighlightBench, HighlightComparison, SyntaxCoverage, bench_rust_highlighting,
+    compare_rust_highlighting, syntax_coverage,
+};
+
 /// What `Bench.readText` returns: the whole file as one JS string, the
 /// bytes it holds, and how long Rust spent reading it.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
@@ -189,6 +194,55 @@ impl Bench {
             .ok_or_else(|| "fixtures directory not found; run .amp/in/orb-backup/gen_fixtures.py".to_owned())
     }
 
+    /// Benchmarks Winc's Rust highlighter and NSH's built-in equivalent
+    /// over the whole file (read as one string; measurement only).
+    pub fn bench_highlight(path: String) -> Result<HighlightBench, String> {
+        bench_rust_highlighting(&path)
+    }
+
+    /// Compares Winc's Rust tokens with NSH's built-in Rust tokens on the
+    /// file: byte-category agreement, mismatched pairs and examples.
+    pub fn compare_highlight(path: String) -> Result<HighlightComparison, String> {
+        compare_rust_highlighting(&path)
+    }
+
+    /// Language counts for both highlighters.
+    pub fn syntax_coverage() -> SyntaxCoverage {
+        syntax_coverage()
+    }
+
+    /// A short Rust sample for the side-by-side highlighting view.
+    pub fn highlight_sample() -> String {
+        let mut out = String::new();
+        for _ in 0..3 {
+            out.push_str(DEMO_TEMPLATE);
+        }
+        out
+    }
+
+    /// Writes (once) a ~4 MiB demo source file to the temp directory and
+    /// returns its path: the default file for `App.tsx`.
+    pub fn demo_file() -> Result<String, String> {
+        let dir = std::env::temp_dir().join("nsh-large-file-spike");
+        std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        let path = dir.join("demo.rs");
+        let block = DEMO_TEMPLATE.as_bytes();
+        let copies = ((4 * 1024 * 1024) / block.len()).max(1);
+        let expected = (block.len() * copies) as u64;
+        if std::fs::metadata(&path).map(|m| m.len() == expected).unwrap_or(false) {
+            return Ok(path.to_string_lossy().into_owned());
+        }
+        let mut file = std::io::BufWriter::new(
+            File::create(&path).map_err(|e| format!("{}: {e}", path.display()))?,
+        );
+        for _ in 0..copies {
+            file.write_all(block)
+                .map_err(|e| format!("{}: {e}", path.display()))?;
+        }
+        file.flush().map_err(|e| format!("{}: {e}", path.display()))?;
+        Ok(path.to_string_lossy().into_owned())
+    }
+
     /// The repository root, found by its `spikes/large-file` directory.
     pub fn repo_root() -> Result<String, String> {
         find_dir(Path::new("spikes/large-file"))
@@ -230,3 +284,52 @@ fn find_dir(relative: &Path) -> Option<PathBuf> {
     }
     None
 }
+
+const DEMO_TEMPLATE: &str = r#"// demo source for the large-file spike: syntax and line lengths vary by design
+
+use std::collections::{BTreeMap, HashMap};
+
+/// A struct with a doc comment and a lifetime.
+pub struct Record<'a> {
+    name: &'a str,
+    count: usize,
+}
+
+impl<'a> Record<'a> {
+    pub fn new(name: &'a str, count: usize) -> Self { Self { name, count } }
+    pub fn total(&self) -> usize { self.count * 2 + self.name.len() }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum State { Idle, Running(u64), Failed { code: i32, message: String } }
+
+const TABLE: [u32; 8] = [0, 1, 2, 3, 5, 8, 13, 21];
+static BANNER: &str = "a string with \"escapes\" and numbers 12345";
+fn long_line_function_name_that_goes_on_and_on(a: usize, b: usize, c: usize, d: usize, e: usize, f: usize) -> usize { a + b + c + d + e + f }
+// a medium length comment describing what the next block does in plain words
+fn compute(values: &[u64]) -> u64 { values.iter().copied().sum::<u64>() }
+
+macro_rules! twice {
+    ($x:expr) => { $x * 2 };
+}
+
+fn main() {
+    let mut map: HashMap<String, usize> = HashMap::new();
+    for (i, item) in ["alpha", "beta", "gamma", "delta"].iter().enumerate() {
+        map.insert((*item).to_string(), i * 10 + 1);
+    }
+    let record = Record::new(BANNER, TABLE[3] as usize);
+    println!("{} total={} values={:?}", record.name, record.total(), compute(&[1, 2, 3, 4]));
+    let state = State::Failed { code: -7, message: format!("error {}", twice!(3)) };
+    match state { State::Idle => {}, State::Running(n) => { let _ = n; }, State::Failed { code, .. } => { let _ = code; } }
+}
+
+/* block comment with some text
+   and a second line inside it */
+impl State {
+    fn is_running(&self) -> bool { matches!(self, State::Running(_)) }
+}
+// short
+let unicode_marker = "café λ";
+
+"#;

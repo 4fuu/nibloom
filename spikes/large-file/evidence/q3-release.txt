@@ -1,0 +1,13 @@
+Release-mode measurement probe for Q3 (Winc vs NSH built-in Rust highlighting).
+
+Command:
+  Q3_FIXTURES=$PWD/.amp/in/orb-backup/fixtures cargo test --release \
+    --manifest-path spikes/large-file/ext/large-file-native/Cargo.toml \
+    bench_q3 -- --ignored --nocapture
+
+Environment: Linux x64, 4 cores, 8 GB RAM; rustc 1.100; release profile
+(the whole crate including the per-line loops is optimized).
+
+COVERAGE SyntaxCoverage { winc_languages: 127, winc_highlighting: 127, nsh_builtin_languages: 55 }
+FIDELITY HighlightComparison { bytes: 16287, lines: 444, winc_tokens: 1462, winc_kind_counts: {"Comment": 56, "Escape": 20, "Function": 238, "Keyword": 322, "Number": 190, "Property": 49, "String": 93, "Type": 484, "Variable": 10}, nsh_tokens: 1379, same_bytes: 12908, diff_bytes: 2936, same_percent: 81.469325927796, mismatch_pairs: {"winc:Attr -> nsh:Plain": 186, "winc:Built -> nsh:Keyword": 100, "winc:Built -> nsh:Plain": 989, "winc:Built -> nsh:Title": 215, "winc:Keyword -> nsh:Attr": 192, "winc:Keyword -> nsh:Built": 80, "winc:Number -> nsh:String": 40, "winc:Plain -> nsh:Attr": 216, "winc:Plain -> nsh:Built": 36, "winc:Plain -> nsh:Number": 209, "winc:Plain -> nsh:Title": 45, "winc:String -> nsh:Number": 90, "winc:Title -> nsh:Built": 261, "winc:Title -> nsh:Plain": 277}, examples: [MismatchExample { line: 2, winc: "Built", nsh: "Plain", text: "BTreeMap" }, MismatchExample { line: 2, winc: "Built", nsh: "Plain", text: "HashMap" }, MismatchExample { line: 5, winc: "Built", nsh: "Title", text: "Record" }, MismatchExample { line: 5, winc: "Built", nsh: "Keyword", text: "'a" }, MismatchExample { line: 6, winc: "Built", nsh: "Keyword", text: "'a" }, MismatchExample { line: 10, winc: "Built", nsh: "Keyword", text: "'a" }, MismatchExample { line: 10, winc: "Built", nsh: "Title", text: "Record" }, MismatchExample { line: 10, winc: "Built", nsh: "Keyword", text: "'a" }, MismatchExample { line: 11, winc: "Plain", nsh: "Attr", text: "name" }, MismatchExample { line: 11, winc: "Built", nsh: "Keyword", text: "'a" }, MismatchExample { line: 11, winc: "Plain", nsh: "Attr", text: "count" }, MismatchExample { line: 11, winc: "Keyword", nsh: "Built", text: "Self" }, MismatchExample { line: 11, winc: "Keyword", nsh: "Built", text: "Self" }, MismatchExample { line: 12, winc: "Keyword", nsh: "Attr", text: "self" }, MismatchExample { line: 12, winc: "Keyword", nsh: "Attr", text: "self" }, MismatchExample { line: 12, winc: "Attr", nsh: "Plain", text: "count" }] }
+SPEED HighlightBench { bytes: 4193400, lines: 113271, winc_ms: 286.623853, winc_tokens: 373550, winc_mib_per_s: 13.952564786776378, nsh_ms: 4504.683828, nsh_tokens: 409700, nsh_mib_per_s: 0.8877732669183833 }
