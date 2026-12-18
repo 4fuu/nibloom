@@ -250,4 +250,79 @@ mod tests {
         assert_eq!(utf16_to_char(text, 6), 5);
         assert_eq!(utf16_to_char(text, 7), 6);
     }
+
+    #[test]
+    fn bytes_scalars_and_positions_round_trip_with_crlf_and_astral() {
+        // Each char's byte length: a(1), 😀(4), e(1), U+0301(2), 中(3),
+        // CRLF(2), b(1), 中(3), 😀(4), CRLF(2).
+        let text = "a😀e\u{0301}中\r\nb中😀\r\n";
+        let r = rope(text);
+        assert_eq!(r.len_chars(), 12);
+        assert_eq!(r.len_bytes(), 23);
+
+        let byte_offsets = [0, 1, 5, 6, 8, 11, 12, 13, 14, 17, 21, 22, 23];
+        for (offset, &byte) in byte_offsets.iter().enumerate() {
+            assert_eq!(char_to_byte(text, offset), byte, "char {offset}");
+            assert_eq!(byte_to_char(text, byte), offset, "byte {byte}");
+        }
+        for byte in 0..=23 {
+            let char_offset = byte_to_char(text, byte);
+            let start = char_to_byte(text, char_offset);
+            assert!(start <= byte, "byte {byte} maps to char at byte {start}");
+            if start != byte {
+                // Inside a multi-byte char, the byte rounds down to its start.
+                assert_eq!(byte_to_char(text, start), char_offset);
+            }
+        }
+        assert_eq!(byte_to_char(text, 2), 1); // inside 😀
+        assert_eq!(byte_to_char(text, 4), 1); // inside 😀
+        assert_eq!(byte_to_char(text, 15), 8); // inside line-1 中
+        assert_eq!(byte_to_char(text, 19), 9); // inside line-1 😀
+
+        // NSH/LSP positions (line, UTF-16 column) for selected scalars.
+        let cases = [
+            (0usize, Position { line: 0, column: 0 }), // a
+            (1, Position { line: 0, column: 1 }),      // 😀
+            (2, Position { line: 0, column: 3 }),      // e
+            (3, Position { line: 0, column: 4 }),      // combining mark
+            (4, Position { line: 0, column: 5 }),      // 中
+            (7, Position { line: 1, column: 0 }),      // b
+            (8, Position { line: 1, column: 1 }),      // 中
+            (9, Position { line: 1, column: 2 }),      // 😀
+            (12, Position { line: 2, column: 0 }),     // end
+        ];
+        for (char_offset, position) in cases {
+            assert_eq!(
+                char_to_position(&r, char_offset),
+                position,
+                "char {char_offset}"
+            );
+            assert_eq!(
+                position_to_char(&r, position),
+                char_offset,
+                "position {position:?}"
+            );
+        }
+
+        // Positions inside CRLF clamp to the end of that line, before CR.
+        assert_eq!(char_to_position(&r, 5), Position { line: 0, column: 6 });
+        assert_eq!(char_to_position(&r, 6), Position { line: 0, column: 6 });
+        assert_eq!(char_to_position(&r, 10), Position { line: 1, column: 4 });
+        assert_eq!(char_to_position(&r, 11), Position { line: 1, column: 4 });
+        assert_eq!(position_to_char(&r, Position { line: 0, column: 6 }), 5);
+        assert_eq!(position_to_char(&r, Position { line: 1, column: 4 }), 10);
+        assert_eq!(position_to_char(&r, Position { line: 0, column: 99 }), 5);
+
+        // Columns inside a surrogate pair snap to the start of the char.
+        assert_eq!(position_to_char(&r, Position { line: 0, column: 2 }), 1);
+        assert_eq!(position_to_char(&r, Position { line: 1, column: 3 }), 9);
+
+        // Byte <-> position through the same layer.
+        assert_eq!(byte_to_position(&r, 17), Position { line: 1, column: 2 });
+        assert_eq!(position_to_byte(&r, Position { line: 1, column: 2 }), 17);
+        assert_eq!(position_to_byte(&r, Position { line: 0, column: 5 }), 8);
+        assert_eq!(position_to_byte(&r, Position { line: 0, column: 6 }), 11);
+        // A byte inside a char rounds down to its char's start position.
+        assert_eq!(byte_to_position(&r, 2), Position { line: 0, column: 1 });
+    }
 }
