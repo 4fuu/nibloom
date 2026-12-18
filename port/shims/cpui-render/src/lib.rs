@@ -21,7 +21,6 @@ mod fonts_cpu;
 mod frame;
 mod geometry;
 mod gradient;
-mod host;
 mod nsh_sink;
 mod renderer;
 mod text;

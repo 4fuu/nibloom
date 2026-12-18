@@ -659,16 +659,39 @@ pub(crate) fn normalize_name(name: &str) -> String {
     name.to_ascii_lowercase().replace([' ', '-', '_'], "")
 }
 
+#[cfg(not(target_os = "macos"))]
 #[derive(Default)]
 struct NshProbe;
 
-/// Whether NSH's reactive runtime is entered on this thread (the engine
-/// thread): text measurement through NSH is available then.
+/// Whether NSH's text engine measures on this thread. Linux/Windows have
+/// NSH's text engine on the reactive runtime thread; macOS measures through
+/// CoreText on whichever thread Winc's handler runs on.
+#[cfg(target_os = "macos")]
+pub(crate) fn nsh_available() -> bool {
+    true
+}
+
+#[cfg(not(target_os = "macos"))]
 pub(crate) fn nsh_available() -> bool {
     nsh_core::element::try_global::<NshProbe>().is_some()
 }
 
 /// Measures through NSH's text engine. Only call when [`nsh_available`].
+#[cfg(target_os = "macos")]
+pub(crate) fn nsh_text_metrics(font_css: &str, text: &str) -> nsh_core::canvas::TextMetrics {
+    thread_local! {
+        static CORE_TEXT: std::cell::RefCell<Option<nsh_platform_macos::CoreTextEngine>> =
+            const { std::cell::RefCell::new(None) };
+    }
+    CORE_TEXT.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        let engine = slot.get_or_insert_with(nsh_platform_macos::CoreTextEngine::default);
+        let font = nsh_core::canvas::CanvasFont::parse(font_css).unwrap_or_default();
+        nsh_core::canvas::line_metrics(&*engine, &font, text)
+    })
+}
+
+#[cfg(not(target_os = "macos"))]
 pub(crate) fn nsh_text_metrics(font_css: &str, text: &str) -> nsh_core::canvas::TextMetrics {
     nsh_core::element::text_metrics(font_css, text)
 }
@@ -1077,8 +1100,10 @@ impl FontSystem {
 
     /// Passes the clusters of `text` to `each`, left to right.
     pub fn clusters(&self, font: Font, text: &str, dir: Direction, mut each: impl FnMut(TextCluster)) {
-        let mut clusters: Vec<(Range<usize>, f32)> = Vec::new();
+        let mut inner = self.0.borrow_mut();
+        let mut clusters: Vec<(Range<usize>, f32, f32)> = Vec::new();
         let mut cursor = 0usize;
+        let mut previous = 0.0f32;
         while cursor < text.len() {
             let rest = &text[cursor..];
             let len = rest.graphemes(true).next().map_or(0, str::len);
@@ -1086,33 +1111,31 @@ impl FontSystem {
                 break;
             }
             let range = cursor..cursor + len;
-            let width = self.0.borrow_mut().measure_inner(font, &text[range.clone()]);
-            clusters.push((range, width));
             cursor += len;
+            let prefix = inner.measure_inner(font, &text[..cursor]);
+            clusters.push((range, previous, prefix));
+            previous = prefix;
         }
+        drop(inner);
         let rtl = dir.is_rtl();
         if rtl {
-            let total: f32 = clusters.iter().map(|(_, w)| *w).sum();
-            let mut right = total;
-            for (range, width) in clusters.into_iter().rev() {
-                right -= width;
+            let total = previous;
+            for (range, start, end) in clusters.into_iter().rev() {
                 each(TextCluster {
                     range,
-                    x: right,
-                    width,
+                    x: total - end,
+                    width: end - start,
                     rtl,
                 });
             }
         } else {
-            let mut x = 0.0;
-            for (range, width) in clusters {
+            for (range, start, end) in clusters {
                 each(TextCluster {
                     range,
-                    x,
-                    width,
+                    x: start,
+                    width: end - start,
                     rtl: false,
                 });
-                x += width;
             }
         }
     }

@@ -282,28 +282,8 @@ impl<'a> Frame<'a> {
         }
     }
 
-    /// Returns the CPU mirror, materializing it from recorded operations when
-    /// this is an on-screen frame (for captures and blends).
-    pub(crate) fn ensure_cpu(&mut self) {
-        if self.cpu_active && self.cpu.is_some() {
-            return;
-        }
-        let w = (self.bounds.w * self.scale).round().max(0.0) as u32;
-        let h = (self.bounds.h * self.scale).round().max(0.0) as u32;
-        let mut canvas = CpuCanvas::new(w, h, self.scale);
-        for op in self.pending.drain(..) {
-            canvas.paint(&op, self.fonts, self.bounds);
-        }
-        self.cpu = Some(canvas);
-        self.cpu_active = true;
-    }
-
     pub(crate) fn cpu_ref(&self) -> Option<&CpuCanvas> {
         self.cpu.as_ref()
-    }
-
-    pub(crate) fn cpu_mut(&mut self) -> Option<&mut CpuCanvas> {
-        self.cpu.as_mut()
     }
 
     pub(crate) fn opacity(&self) -> f32 {
@@ -366,6 +346,12 @@ impl<'a> Frame<'a> {
             shift: absolute_shift.unwrap_or(self.shift),
             kind,
         };
+        self.emit_op(op);
+    }
+
+    /// Records one finished scene operation into the canvas, the CPU mirror
+    /// (offscreen frames), and the replay log (on-screen frames).
+    pub(crate) fn emit_op(&mut self, op: SceneOp) {
         if let Some(painter) = &mut self.painter {
             nsh_sink::apply(
                 painter,
@@ -380,7 +366,8 @@ impl<'a> Frame<'a> {
             if let Some(cpu) = &mut self.cpu {
                 cpu.paint(&op, self.fonts, self.bounds);
             }
-        } else if self.on_screen {
+        }
+        if self.on_screen {
             self.pending.push(op);
         }
     }
@@ -1173,22 +1160,16 @@ impl<'a> Frame<'a> {
     pub fn advances(&mut self, font: Font, chars: &[char]) -> Vec<f32> {
         let text: String = chars.iter().collect();
         let mut out = vec![0.0; chars.len()];
-        let char_index = |byte: usize| text[..byte].chars().count();
+        let mut previous = 0.0f32;
+        let mut char_start = 0usize;
         for (start, cluster) in text.grapheme_indices(true) {
-            let idx = char_index(start);
-            if idx < out.len() {
-                out[idx] = self.fonts.measure(font, cluster);
+            let next = start + cluster.len();
+            let prefix = self.fonts.measure(font, &text[..next]);
+            if char_start < out.len() {
+                out[char_start] = prefix - previous;
             }
-        }
-        if !out.is_empty() {
-            let target = self.fonts.measure(font, &text);
-            let sum: f32 = out.iter().sum();
-            let diff = target - sum;
-            if diff.abs() > 1e-4 && (sum + diff) >= 0.0 {
-                if let Some(last) = out.iter_mut().rev().find(|v| **v != 0.0) {
-                    *last += diff;
-                }
-            }
+            previous = prefix;
+            char_start += cluster.chars().count();
         }
         out
     }

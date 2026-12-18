@@ -1,26 +1,36 @@
 //! Captures, fades, blends and checkerboards.
 
-use crate::frame::{Frame, ImageFilter, SceneKind};
-use crate::geometry::IntRect;
+use std::sync::{Arc, OnceLock};
+
+use crate::cpu::CpuCanvas;
+use crate::frame::{Frame, ImageFilter, SceneKind, SceneOp};
 use crate::frame::RoundedClip;
+use crate::geometry::IntRect;
+use crate::text::FontSystem;
 use crate::{Color, Rect};
 
-/// Pixels copied from a frame by [`Frame::capture`], to draw again without
-/// repainting them.
+/// Pixels or a recorded scene copied from a frame by [`Frame::capture`], to
+/// draw again without repainting them.
 pub struct Capture {
     area: IntRect,
-    /// Premultiplied RGBA bytes, row-major.
-    px: Vec<u8>,
     /// Scale factor when captured.
     scale: f32,
+    /// The recorded frame prefix for an on-screen capture, replayed as a
+    /// clipped scene by [`Frame::restore`] and only rasterized when a scaled
+    /// or translucent [`Frame::blend`] needs pixels.
+    scene: Option<Arc<[SceneOp]>>,
+    /// Premultiplied RGBA bytes, row-major; filled immediately for offscreen
+    /// captures and lazily for on-screen blends.
+    px: OnceLock<Vec<u8>>,
 }
 
 impl Default for Capture {
     fn default() -> Self {
         Capture {
             area: IntRect::default(),
-            px: Vec::new(),
             scale: 0.0,
+            scene: None,
+            px: OnceLock::new(),
         }
     }
 }
@@ -33,11 +43,21 @@ impl Capture {
     }
 
     pub(crate) fn is_empty(&self) -> bool {
-        self.area.is_empty() || self.px.is_empty()
+        self.area.is_empty()
+            || (self.scene.is_none() && self.px.get().is_none_or(Vec::is_empty))
     }
 
-    pub(crate) fn area(&self) -> IntRect {
-        self.area
+    fn pixels(&self, fonts: &FontSystem) -> Option<&[u8]> {
+        if self.px.get().is_none() {
+            let scene = self.scene.as_ref()?;
+            let mut canvas = CpuCanvas::new_region(self.area, self.scale);
+            for op in scene.iter() {
+                canvas.paint(op, fonts, Rect::default());
+            }
+            let (_, bytes) = canvas.copy_pixels(self.area);
+            let _ = self.px.set(bytes);
+        }
+        self.px.get().map(Vec::as_slice)
     }
 }
 
@@ -46,13 +66,18 @@ impl std::fmt::Debug for Capture {
         f.debug_struct("Capture")
             .field("area", &self.area)
             .field("scale", &self.scale)
+            .field("scene", &self.scene.as_ref().map(|s| s.len()))
             .finish_non_exhaustive()
     }
 }
 
-fn capture_to_rgba(capture: &Capture, tint: Option<(Color, f32)>, opacity: f32) -> Vec<u8> {
-    let mut out = Vec::with_capacity(capture.px.len());
-    for px in capture.px.chunks_exact(4) {
+fn capture_to_rgba(
+    px: &[u8],
+    tint: Option<(Color, f32)>,
+    opacity: f32,
+) -> Vec<u8> {
+    let mut out = Vec::with_capacity(px.len());
+    for px in px.chunks_exact(4) {
         let [pr, pg, pb, a] = [px[0], px[1], px[2], px[3]];
         let a_f = f32::from(a);
         let straight = |c: u8| {
@@ -109,17 +134,27 @@ impl Frame<'_> {
 
     /// Like [`Self::capture`], reusing the buffer of `capture`.
     pub fn capture_into(&mut self, rect: Rect, capture: &mut Capture) {
-        self.ensure_cpu();
         let area = self.area_rect(rect).to_pixels(self.scale);
-        if let Some(cpu) = self.cpu_ref() {
-            let (area, px) = cpu.copy_pixels(area);
-            capture.area = area;
-            capture.px = px;
-            capture.scale = self.scale;
-        } else {
+        let w = (self.bounds.w * self.scale).round().max(0.0) as i32;
+        let h = (self.bounds.h * self.scale).round().max(0.0) as i32;
+        let wanted = area.intersect(IntRect::new(0, 0, w, h));
+        capture.px = OnceLock::new();
+        if wanted.is_empty() {
             capture.area = IntRect::default();
-            capture.px.clear();
+            capture.scene = None;
             capture.scale = self.scale;
+            return;
+        }
+        capture.area = wanted;
+        capture.scale = self.scale;
+        if self.on_screen {
+            capture.scene = Some(Arc::from(self.pending.clone()));
+            return;
+        }
+        capture.scene = None;
+        if let Some(cpu) = self.cpu_ref() {
+            let px = cpu.copy_pixels(area).1;
+            let _ = capture.px.set(px);
         }
     }
 
@@ -129,8 +164,35 @@ impl Frame<'_> {
             return;
         }
         let tint = self.faded(tint);
+        if tint.a <= 0.0 {
+            if let Some(scene) = &capture.scene {
+                let s = self.scale;
+                let area = capture.area;
+                let rect = Rect::new(
+                    area.x0 as f32 / s,
+                    area.y0 as f32 / s,
+                    area.width() as f32 / s,
+                    area.height() as f32 / s,
+                );
+                let visible = rect.intersect(self.clip_rect);
+                if visible.is_empty() {
+                    return;
+                }
+                for recorded in scene.iter() {
+                    let mut op = recorded.clone();
+                    op.clip_rect = op.clip_rect.intersect(visible);
+                    if !op.clip_rect.is_empty() {
+                        self.emit_op(op);
+                    }
+                }
+                return;
+            }
+        }
         let amount = tint.a.clamp(0.0, 1.0);
-        let rgba = capture_to_rgba(capture, Some((tint, amount)), 1.0);
+        let Some(px) = capture.pixels(self.fonts) else {
+            return;
+        };
+        let rgba = capture_to_rgba(px, Some((tint, amount)), 1.0);
         let s = self.scale;
         let area = capture.area;
         let rect = Rect::new(
@@ -166,7 +228,10 @@ impl Frame<'_> {
             0.01
         };
         let opacity = opacity.clamp(0.0, 1.0);
-        let rgba = capture_to_rgba(capture, None, opacity);
+        let Some(px) = capture.pixels(self.fonts) else {
+            return;
+        };
+        let rgba = capture_to_rgba(px, None, opacity);
         let s = self.scale;
         let area = capture.area;
         let logical = Rect::new(
