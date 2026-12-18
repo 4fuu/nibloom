@@ -5089,6 +5089,8 @@ dependencies = [
  "log",
  "nsh-core",
  "nsh-platform-linux",
+ "nsh-platform-macos",
+ "nsh-platform-windows",
  "raw-window-handle",
  "smol_str",
  "tokio",

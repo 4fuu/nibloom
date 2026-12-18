@@ -191,14 +191,21 @@ fn main() {
     assert_send_sync::<Window>();
     assert_send_sync::<winit::event_loop::EventLoopProxy<()>>();
     let starter = Box::new(|| {
-        let options = nsh_platform_linux::AppOptions {
+        #[cfg(target_os = "linux")]
+        use nsh_platform_linux as platform;
+        #[cfg(target_os = "macos")]
+        use nsh_platform_macos as platform;
+        #[cfg(target_os = "windows")]
+        use nsh_platform_windows as platform;
+        let options = platform::AppOptions {
             title: "winit on NSH demo".to_owned(),
             size: (900, 600),
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
             app_id: "dev.wincnsh.winit-demo".to_owned(),
             ..Default::default()
         };
-        let _ = nsh_platform_linux::run_app(
-            nsh_platform_linux::AppSource::Rust(nsh_platform_linux::Root::of::<DemoRoot>()),
+        let _ = platform::run_app(
+            platform::AppSource::Rust(platform::Root::of::<DemoRoot>()),
             options,
         );
     });

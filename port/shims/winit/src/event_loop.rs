@@ -341,12 +341,25 @@ impl<T: 'static> EventLoop<T> {
             .ok_or(EventLoopError::RecreationAttempt)?;
         let shared = self.shared.clone();
         shared.begin_run();
-        let app_ptr = crate::nsh::SendAppPtr::new(app as *mut A);
-        let pump_shared = shared.clone();
-        crate::nsh::install_pump(Box::new(move || {
-            crate::nsh::spawn_pump(app_ptr, pump_shared, user_rx);
-        }));
-        starter();
+        #[cfg(target_os = "macos")]
+        {
+            let generation = crate::nsh::install_main_handler::<A, T>(app as *mut A, shared.clone());
+            let pump_shared = shared.clone();
+            crate::nsh::install_pump(Box::new(move || {
+                crate::nsh::spawn_pump_on_main::<A, T>(pump_shared, user_rx, generation);
+            }));
+            starter();
+            crate::nsh::invalidate_main_handler(generation);
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let app_ptr = crate::nsh::SendAppPtr::new(app as *mut A);
+            let pump_shared = shared.clone();
+            crate::nsh::install_pump(Box::new(move || {
+                crate::nsh::spawn_pump(app_ptr, pump_shared, user_rx);
+            }));
+            starter();
+        }
         crate::nsh::finish_run();
         Ok(())
     }

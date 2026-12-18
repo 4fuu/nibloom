@@ -10,10 +10,27 @@
 //! declares the main window, takes the pending pump and spawns it on the
 //! engine thread.
 //!
-//! The handler is `!Send` and lives on the main thread's stack. It is moved
-//! to the engine thread once through [`SendAppPtr`]; the main thread stays
-//! blocked in NSH until the engine signals quit, and NSH joins the engine
-//! thread before `run_app` returns.
+//! The handler is `!Send` and lives on the main thread's stack. On Linux and
+//! Windows it is moved to the engine thread once through [`SendAppPtr`]; the
+//! main thread stays blocked in NSH until the engine signals quit, and NSH
+//! joins the engine thread before `run_app` returns.
+//!
+//! On macOS AppKit must own the UI work on the main thread, so the handler
+//! stays registered there. The engine pump collects bounded batches (at most
+//! 64 events) and awaits `nsh_core::element::run_on_main_thread`, which runs
+//! one batch at a time on the main thread. That callback validates the
+//! installation generation and a non-reentrant borrow before borrowing the
+//! handler, then reports `MainThreadError` back to the pump. Main-thread
+//! display queries read a cache refreshed by the engine between batches, and
+//! extra window creation is queued to the engine rather than opening a
+//! window from a main-thread AppKit callback.
+//!
+//! For Winc on macOS, the first main-thread dispatch also aliases NSH's app
+//! delegate object as `WinitApplicationDelegate` (same instance layout) so
+//! Winc's AppKit hooks can attach menu and quit callbacks, and strips NSH's
+//! standalone Edit/Window menus because Winc installs its own. AppKit's
+//! `applicationWillTerminate:` delivers `ApplicationHandler::exiting` once
+//! before NSH's own termination handler runs.
 //!
 //! Every NSH window has its own content task on the engine (in NSH 0.10 all
 //! windows render on the same engine thread; the channels keep the boundary
@@ -126,15 +143,585 @@ pub fn start(starter: Box<dyn FnOnce()>, run: impl FnOnce()) {
 /// joins the engine thread before its `run_app` returns, so the borrow is
 /// over before `run_app` returns to its caller. No other task or thread
 /// accesses the handler pointer.
+#[cfg(not(target_os = "macos"))]
 pub(crate) struct SendAppPtr<A>(*mut A);
 
 // SAFETY: see the type's documentation; the main thread stays blocked while
 // the single engine pump borrows the handler, and the pump ends before quit.
+#[cfg(not(target_os = "macos"))]
 unsafe impl<A> Send for SendAppPtr<A> {}
 
+#[cfg(target_os = "macos")]
+use std::cell::{Cell, RefCell};
+
+#[cfg(target_os = "macos")]
+use nsh_platform_macos::objc2::ffi;
+#[cfg(target_os = "macos")]
+use nsh_platform_macos::objc2::{msg_send, sel};
+#[cfg(target_os = "macos")]
+use nsh_platform_macos::objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
+#[cfg(target_os = "macos")]
+use nsh_platform_macos::objc2_app_kit::NSApplication;
+
+#[cfg(not(target_os = "macos"))]
 impl<A> SendAppPtr<A> {
     pub(crate) fn new(ptr: *mut A) -> Self {
         Self(ptr)
+    }
+}
+
+#[cfg(target_os = "macos")]
+struct MainRegistration {
+    generation: u64,
+    app: *mut (),
+    shared: Arc<LoopShared>,
+    exiting: fn(*mut (), &ActiveEventLoop),
+}
+
+#[cfg(target_os = "macos")]
+thread_local! {
+    static MAIN_HANDLER: RefCell<Option<MainRegistration>> = const { RefCell::new(None) };
+    static MAIN_DISPATCH_DEPTH: Cell<u32> = const { Cell::new(0) };
+    static EXITING_DISPATCHED: Cell<bool> = const { Cell::new(false) };
+}
+
+#[cfg(target_os = "macos")]
+static MAIN_GENERATION: AtomicU64 = AtomicU64::new(1);
+
+#[cfg(target_os = "macos")]
+static ORIGINAL_WILL_TERMINATE: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+
+/// NSH installs its own standard Edit and Window menus for standalone NSH
+/// apps. Winc's macOS integration builds those menus itself (and expects only
+/// the app menu to exist when it starts), so remove the NSH-created trailing
+/// menus before the first application callback. The app menu and its services
+/// stay in place.
+#[cfg(target_os = "macos")]
+fn strip_nsh_standard_menus() {
+    thread_local! {
+        static STRIPPED: Cell<bool> = const { Cell::new(false) };
+    }
+    STRIPPED.with(|stripped| {
+        if stripped.get() {
+            return;
+        }
+        let Some(mtm) = nsh_platform_macos::objc2::MainThreadMarker::new() else {
+            return;
+        };
+        let app = NSApplication::sharedApplication(mtm);
+        // SAFETY: on the main thread, the main menu and its items are AppKit
+        // objects; only counts and indexes are passed to removeItemAtIndex:.
+        let main_menu: *mut AnyObject = unsafe { msg_send![&*app, mainMenu] };
+        if main_menu.is_null() {
+            return;
+        }
+        let count: isize = unsafe { msg_send![main_menu, numberOfItems] };
+        if count <= 0 {
+            return;
+        }
+        for index in (1..count).rev() {
+            let _: () = unsafe { msg_send![main_menu, removeItemAtIndex: index] };
+        }
+        stripped.set(true);
+    });
+}
+
+/// Winc's macOS integration looks up winit's delegate class by name and adds
+/// its menu, quit and lifecycle callbacks to it. NSH creates an equivalent
+/// `NshAppDelegate`; reclass that instance (same size, no added ivars) as a
+/// subclass named `WinitApplicationDelegate` before application callbacks run.
+#[cfg(target_os = "macos")]
+fn ensure_winit_delegate_alias() {
+    thread_local! {
+        static ALIASED: Cell<bool> = const { Cell::new(false) };
+    }
+    ALIASED.with(|aliased| {
+        if aliased.get() {
+            return;
+        }
+        let Some(mtm) = nsh_platform_macos::objc2::MainThreadMarker::new() else {
+            return;
+        };
+        // SAFETY: AppKit calls run on the main thread (the marker above).
+        // NSApplication's delegate property is read-only here; the pointer is
+        // checked before use.
+        let delegate: *mut AnyObject = unsafe {
+            let app = NSApplication::sharedApplication(mtm);
+            msg_send![&*app, delegate]
+        };
+        if delegate.is_null() {
+            return;
+        }
+        let current = unsafe { ffi::object_getClass(delegate) };
+        if current.is_null() {
+            return;
+        }
+        let name = c"WinitApplicationDelegate";
+        let alias = match AnyClass::get(name) {
+            Some(class) => class as *const AnyClass,
+            None => {
+                let raw = unsafe { ffi::objc_allocateClassPair(current, name.as_ptr(), 0) };
+                if raw.is_null() {
+                    log::warn!("winit-nsh: could not create the winit app delegate class");
+                    return;
+                }
+                // Keep NSH's shutdown behaviour, and deliver winit's exiting
+                // callback before AppKit terminates the process.
+                let selector = sel!(applicationWillTerminate:);
+                let method = unsafe { ffi::class_getInstanceMethod(current, selector) };
+                if let Some(method) = unsafe { method.as_ref() } {
+                    if let Some(imp) = unsafe { ffi::method_getImplementation(method) } {
+                        ORIGINAL_WILL_TERMINATE.store(imp as usize, Ordering::Release);
+                    }
+                }
+                type WillTerminate =
+                    extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject);
+                let will_terminate: WillTerminate = application_will_terminate;
+                // SAFETY: the signature is `v@:@`, matching NSApplicationDelegate.
+                let imp = unsafe { std::mem::transmute::<WillTerminate, Imp>(will_terminate) };
+                let added = unsafe {
+                    ffi::class_addMethod(
+                        raw,
+                        selector,
+                        imp,
+                        c"v@:@".as_ptr(),
+                    )
+                };
+                if !added.as_bool() {
+                    log::warn!("winit-nsh: could not install applicationWillTerminate:");
+                }
+                // The alias adds only methods, never ivars, so switching the
+                // existing delegate object to it preserves its layout.
+                unsafe { ffi::objc_registerClassPair(raw) };
+                raw as *const AnyClass
+            }
+        };
+        // SAFETY: the alias is either the subclass just registered for this
+        // object's class or a class already installed for the delegate; it has
+        // no extra ivars, matching the object's allocation.
+        unsafe { ffi::object_setClass(delegate, alias) };
+        aliased.set(true);
+    });
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn install_main_handler<A, T>(app: *mut A, shared: Arc<LoopShared>) -> u64
+where
+    A: ApplicationHandler<T> + 'static,
+    T: 'static,
+{
+    assert!(
+        nsh_platform_macos::objc2::MainThreadMarker::new().is_some(),
+        "winit-nsh: EventLoop::run_app must run on the main thread"
+    );
+    let generation = MAIN_GENERATION.fetch_add(1, Ordering::SeqCst);
+    MAIN_DISPATCH_DEPTH.with(|depth| assert_eq!(depth.get(), 0, "winit-nsh: nested dispatch"));
+    EXITING_DISPATCHED.with(|exiting| exiting.set(false));
+    MAIN_HANDLER.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        assert!(
+            slot.is_none(),
+            "winit-nsh: an ApplicationHandler is already installed on this thread"
+        );
+        *slot = Some(MainRegistration {
+            generation,
+            app: app.cast(),
+            shared,
+            exiting: call_exiting::<A, T>,
+        });
+    });
+    generation
+}
+
+#[cfg(target_os = "macos")]
+fn call_exiting<A, T>(app: *mut (), active: &ActiveEventLoop)
+where
+    A: ApplicationHandler<T> + 'static,
+    T: 'static,
+{
+    // SAFETY: the pointer and this function are registered together by
+    // `install_main_handler` for the same handler type and generation.
+    let app = unsafe { &mut *app.cast::<A>() };
+    app.exiting(active);
+}
+
+/// Delivers `ApplicationHandler::exiting` from AppKit's termination path.
+/// AppKit uses this path for Cmd+Q when Winc allows the quit; winit calls
+/// `LoopExiting` here before backing out of `NSApplication::run`.
+#[cfg(target_os = "macos")]
+fn deliver_exiting_on_main() {
+    assert!(
+        nsh_platform_macos::objc2::MainThreadMarker::new().is_some(),
+        "winit-nsh: applicationWillTerminate: must run on the main thread"
+    );
+    let depth = MAIN_DISPATCH_DEPTH.with(|depth| depth.get());
+    if depth != 0 {
+        log::error!("winit-nsh: applicationWillTerminate: arrived during an ApplicationHandler callback");
+        return;
+    }
+    let Some((app, shared, exiting)) = MAIN_HANDLER.with(|slot| {
+        let slot = slot.borrow();
+        slot.as_ref()
+            .map(|registration| {
+                (
+                    registration.app,
+                    registration.shared.clone(),
+                    registration.exiting,
+                )
+            })
+    }) else {
+        return;
+    };
+    shared.exit_requested.store(true, Ordering::SeqCst);
+    if EXITING_DISPATCHED.with(|dispatched| dispatched.replace(true)) {
+        log::debug!("winit-nsh: exiting was already dispatched before termination");
+        return;
+    }
+    MAIN_DISPATCH_DEPTH.with(|depth| depth.set(1));
+    struct ResetDepth;
+    impl Drop for ResetDepth {
+        fn drop(&mut self) {
+            MAIN_DISPATCH_DEPTH.with(|depth| depth.set(0));
+        }
+    }
+    let _reset = ResetDepth;
+    log::debug!("winit-nsh: dispatching ApplicationHandler::exiting from applicationWillTerminate");
+    exiting(app, &ActiveEventLoop::new(shared));
+}
+
+#[cfg(target_os = "macos")]
+extern "C-unwind" fn application_will_terminate(
+    this: *mut AnyObject,
+    cmd: Sel,
+    notification: *mut AnyObject,
+) {
+    deliver_exiting_on_main();
+    let original = ORIGINAL_WILL_TERMINATE.load(Ordering::Acquire);
+    if original != 0 {
+        // SAFETY: the IMP was read from NSH's applicationWillTerminate:
+        // method, whose Objective-C signature is `v@:@`.
+        let original = unsafe {
+            std::mem::transmute::<
+                usize,
+                unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject),
+            >(original)
+        };
+        unsafe { original(this, cmd, notification) };
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn invalidate_main_handler(generation: u64) {
+    assert!(
+        nsh_platform_macos::objc2::MainThreadMarker::new().is_some(),
+        "winit-nsh: EventLoop::run_app must finish on the main thread"
+    );
+    MAIN_HANDLER.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        if slot
+            .as_ref()
+            .is_some_and(|registration| registration.generation == generation)
+        {
+            *slot = None;
+        }
+    });
+}
+
+#[cfg(target_os = "macos")]
+enum MainEvent<T> {
+    NewEvents(StartCause),
+    Resumed,
+    WindowEvent {
+        window_id: WindowId,
+        event: WindowEvent,
+    },
+    UserEvent(T),
+    AboutToWait,
+    Exiting,
+}
+
+#[cfg(target_os = "macos")]
+struct MainBatch<T> {
+    events: Vec<MainEvent<T>>,
+}
+
+#[cfg(target_os = "macos")]
+fn dispatch_batch_main<A, T>(generation: u64, batch: MainBatch<T>) -> bool
+where
+    A: ApplicationHandler<T> + 'static,
+    T: 'static,
+{
+    assert!(
+        nsh_platform_macos::objc2::MainThreadMarker::new().is_some(),
+        "winit-nsh: ApplicationHandler callbacks must run on the main thread"
+    );
+    ensure_winit_delegate_alias();
+    strip_nsh_standard_menus();
+    let Some((app, shared)) = MAIN_HANDLER.with(|slot| {
+        let slot = slot.borrow();
+        slot.as_ref()
+            .filter(|registration| registration.generation == generation)
+            .map(|registration| (registration.app, registration.shared.clone()))
+    }) else {
+        return false;
+    };
+    let depth = MAIN_DISPATCH_DEPTH.with(|depth| {
+        let current = depth.get();
+        if current == 0 {
+            depth.set(1);
+        }
+        current
+    });
+    assert_eq!(
+        depth, 0,
+        "winit-nsh: ApplicationHandler callback entered recursively on the main thread"
+    );
+    struct ResetDepth;
+    impl Drop for ResetDepth {
+        fn drop(&mut self) {
+            MAIN_DISPATCH_DEPTH.with(|depth| depth.set(0));
+        }
+    }
+    let _reset = ResetDepth;
+
+    let active = ActiveEventLoop::new(shared.clone());
+    // SAFETY: `app` is the pointer installed by `EventLoop::run_app` for this
+    // exact handler type and generation. That call keeps `&mut A` on its stack
+    // while the starter blocks NSH's main loop, no engine task dereferences the
+    // pointer, and the pump awaits each main-thread batch before sending the
+    // next. `ResetDepth` rejects re-entry, and invalidation prevents a stale
+    // generation from borrowing the handler after `run_app` returns.
+    let app = unsafe { &mut *app.cast::<A>() };
+
+    for event in batch.events {
+        if shared.exit_requested.load(Ordering::SeqCst)
+            && !matches!(&event, MainEvent::Exiting)
+        {
+            break;
+        }
+        match event {
+            MainEvent::NewEvents(cause) => app.new_events(&active, cause),
+            MainEvent::Resumed => app.resumed(&active),
+            MainEvent::WindowEvent { window_id, event } => {
+                let scale_change = match &event {
+                    WindowEvent::ScaleFactorChanged { scale_factor, .. } => Some(*scale_factor),
+                    _ => None,
+                };
+                app.window_event(&active, window_id, event);
+                if let Some(scale) = scale_change {
+                    finish_scale_factor_change(&shared, window_id, scale);
+                }
+            }
+            MainEvent::UserEvent(event) => app.user_event(&active, event),
+            MainEvent::AboutToWait => app.about_to_wait(&active),
+            MainEvent::Exiting => {
+                if EXITING_DISPATCHED.with(|dispatched| dispatched.replace(true)) {
+                    log::debug!("winit-nsh: skipping a duplicate ApplicationHandler::exiting");
+                } else {
+                    log::debug!("winit-nsh: dispatching ApplicationHandler::exiting");
+                    app.exiting(&active);
+                }
+            }
+        }
+    }
+    true
+}
+
+#[cfg(target_os = "macos")]
+async fn dispatch_batch_to_main<A, T>(generation: u64, batch: MainBatch<T>) -> bool
+where
+    A: ApplicationHandler<T> + 'static,
+    T: Send + 'static,
+{
+    match nsh_core::element::run_on_main_thread(move || {
+        dispatch_batch_main::<A, T>(generation, batch)
+    })
+    .await
+    {
+        Ok(true) => true,
+        Ok(false) => {
+            log::debug!("winit-nsh: stopping the pump for an invalidated handler");
+            false
+        }
+        Err(error) => {
+            log::error!("winit-nsh: main-thread dispatch failed: {error}");
+            false
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn spawn_pump_on_main<A, T>(
+    shared: Arc<LoopShared>,
+    user_rx: UnboundedReceiver<T>,
+    generation: u64,
+) where
+    A: ApplicationHandler<T> + 'static,
+    T: Send + 'static,
+{
+    nsh_core::element::spawn(async move {
+        if let Some(internal_rx) = shared.take_internal_rx() {
+            pump_on_main::<A, T>(&shared, internal_rx, user_rx, generation).await;
+        }
+        nsh_core::element::desktop::quit();
+    });
+}
+
+#[cfg(target_os = "macos")]
+async fn pump_on_main<A, T>(
+    shared: &Arc<LoopShared>,
+    mut internal_rx: UnboundedReceiver<InternalEvent>,
+    mut user_rx: UnboundedReceiver<T>,
+    generation: u64,
+) where
+    A: ApplicationHandler<T> + 'static,
+    T: Send + 'static,
+{
+    crate::monitor::refresh_displays();
+
+    if let Some(mut jobs_rx) = shared.take_jobs_rx() {
+        let jobs_shared = Arc::clone(shared);
+        nsh_core::element::spawn(async move {
+            while let Some(job) = jobs_rx.recv().await {
+                if job.shared.closed.load(Ordering::Acquire) {
+                    continue;
+                }
+                let nsh_id = format!("winit-{}", job.id.0);
+                if let Err(error) =
+                    open_extra_window_on_engine(nsh_id, job.init, job.shared.clone())
+                {
+                    log::error!(
+                        "winit-nsh: could not open window {:?}: {error}",
+                        job.id
+                    );
+                    job.shared.closed.store(true, Ordering::Release);
+                    jobs_shared.remove_window(job.id);
+                }
+            }
+        });
+    }
+
+    let mut pending_internal: Option<InternalEvent> = None;
+    let mut pending_user: Option<T> = None;
+    let mut user_open = true;
+    let mut cause = Some(StartCause::Init);
+    let mut needs_resumed = true;
+    let mut alive = true;
+
+    while alive && !shared.exit_requested.load(Ordering::SeqCst) {
+        crate::monitor::refresh_displays();
+        let mut batch = MainBatch {
+            events: Vec::with_capacity(16),
+        };
+        if let Some(cause) = cause.take() {
+            batch.events.push(MainEvent::NewEvents(cause));
+        }
+        if needs_resumed {
+            batch.events.push(MainEvent::Resumed);
+            needs_resumed = false;
+        }
+        const MAX_BATCH_EVENTS: usize = 64;
+        let mut full = false;
+        loop {
+            if batch.events.len() >= MAX_BATCH_EVENTS {
+                full = true;
+                break;
+            }
+            if let Some(event) = pending_internal.take() {
+                if let Some(event) = main_event_from_internal(shared, event) {
+                    batch.events.push(event);
+                }
+                continue;
+            }
+            if let Some(event) = pending_user.take() {
+                batch.events.push(MainEvent::UserEvent(event));
+                continue;
+            }
+            match internal_rx.try_recv() {
+                Ok(event) => {
+                    if let Some(event) = main_event_from_internal(shared, event) {
+                        batch.events.push(event);
+                    }
+                    continue;
+                }
+                Err(TryRecvError::Empty | TryRecvError::Disconnected) => {}
+            }
+            if user_open {
+                match user_rx.try_recv() {
+                    Ok(event) => {
+                        batch.events.push(MainEvent::UserEvent(event));
+                        continue;
+                    }
+                    Err(TryRecvError::Empty) => {}
+                    Err(TryRecvError::Disconnected) => user_open = false,
+                }
+            }
+            break;
+        }
+        if !full {
+            batch.events.push(MainEvent::AboutToWait);
+        }
+        if !dispatch_batch_to_main::<A, T>(generation, batch).await {
+            alive = false;
+            break;
+        }
+        if shared.exit_requested.load(Ordering::SeqCst) {
+            break;
+        }
+        if full {
+            continue;
+        }
+        let flow = *shared
+            .control_flow
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        match wait_for_events(
+            &mut internal_rx,
+            &mut user_rx,
+            &mut user_open,
+            &mut pending_internal,
+            &mut pending_user,
+            flow,
+        )
+        .await
+        {
+            Some(next_cause) => cause = Some(next_cause),
+            None => {
+                alive = false;
+                break;
+            }
+        }
+    }
+
+    if alive {
+        let batch = MainBatch {
+            events: vec![MainEvent::Exiting],
+        };
+        let _ = dispatch_batch_to_main::<A, T>(generation, batch).await;
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn main_event_from_internal<T>(
+    shared: &Arc<LoopShared>,
+    event: InternalEvent,
+) -> Option<MainEvent<T>> {
+    match event {
+        InternalEvent::WindowEvent { window_id, event } => Some(MainEvent::WindowEvent {
+            window_id,
+            event,
+        }),
+        InternalEvent::RedrawRequested(window_id) => {
+            let window = shared.window(window_id)?;
+            window
+                .redraw_pending
+                .swap(false, Ordering::AcqRel)
+                .then_some(MainEvent::WindowEvent {
+                    window_id,
+                    event: WindowEvent::RedrawRequested,
+                })
+        }
     }
 }
 
@@ -569,6 +1156,13 @@ impl WindowShared {
     }
 }
 
+#[cfg(target_os = "macos")]
+pub(crate) struct ExtraWindowJob {
+    pub(crate) id: WindowId,
+    pub(crate) init: WindowInit,
+    pub(crate) shared: Arc<WindowShared>,
+}
+
 pub(crate) struct LoopShared {
     pub(crate) internal_tx: UnboundedSender<InternalEvent>,
     internal_rx: Mutex<Option<UnboundedReceiver<InternalEvent>>>,
@@ -579,11 +1173,17 @@ pub(crate) struct LoopShared {
     main_claimed: AtomicBool,
     main_attached: AtomicBool,
     next_window_id: AtomicU64,
+    #[cfg(target_os = "macos")]
+    jobs_tx: UnboundedSender<ExtraWindowJob>,
+    #[cfg(target_os = "macos")]
+    jobs_rx: Mutex<Option<UnboundedReceiver<ExtraWindowJob>>>,
 }
 
 impl LoopShared {
     pub(crate) fn new() -> Arc<Self> {
         let (internal_tx, internal_rx) = unbounded_channel();
+        #[cfg(target_os = "macos")]
+        let (jobs_tx, jobs_rx) = unbounded_channel();
         Arc::new(Self {
             internal_tx,
             internal_rx: Mutex::new(Some(internal_rx)),
@@ -594,7 +1194,19 @@ impl LoopShared {
             main_claimed: AtomicBool::new(false),
             main_attached: AtomicBool::new(false),
             next_window_id: AtomicU64::new(2),
+            #[cfg(target_os = "macos")]
+            jobs_tx,
+            #[cfg(target_os = "macos")]
+            jobs_rx: Mutex::new(Some(jobs_rx)),
         })
+    }
+
+    #[cfg(target_os = "macos")]
+    fn take_jobs_rx(&self) -> Option<UnboundedReceiver<ExtraWindowJob>> {
+        self.jobs_rx
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take()
     }
 
     pub(crate) fn begin_run(&self) {
@@ -666,7 +1278,6 @@ impl LoopShared {
         scale: f64,
     ) -> Result<Window, crate::error::OsError> {
         let id = WindowId(self.next_window_id.fetch_add(1, Ordering::SeqCst));
-        let nsh_id = format!("winit-{}", id.0);
         let cache = WindowCache::new(attrs.title.clone());
         let shared = WindowShared::new(
             id,
@@ -714,40 +1325,71 @@ impl LoopShared {
             .insert(id, shared.clone());
         shared.send(WindowControl::Configure(init.clone()));
 
-        let content_shared = shared.clone();
-        let default_size = init
-            .size
-            .unwrap_or_else(|| NshSize::new(px(800.0), px(600.0)));
-        let default_position = init.position.unwrap_or(WindowPosition::Center);
-        let default_mode = if init.fullscreen {
-            WindowMode::FullScreen
-        } else if init.maximized {
-            WindowMode::Maximized
-        } else {
-            WindowMode::Normal
-        };
-        let builder = nsh_core::element::desktop::window()
-            .id(nsh_id)
-            .kind(WindowKind::Normal)
-            .title(init.title.clone())
-            .default_size(default_size)
-            .default_position(default_position)
-            .default_mode(default_mode)
-            .restore_bounds(false)
-            .attributes(nsh_attributes_from_init(&init))
-            .content(move || window_content(content_shared.clone()));
-        let Some(window_ref) = nsh_core::element::desktop::open_window(builder) else {
-            self.remove_window(id);
-            shared.closed.store(true, Ordering::Release);
-            return Err(crate::error::OsError::new(
-                "NSH could not open an extra window",
-            ));
-        };
-        if !init.visible {
-            window_ref.hide();
+        #[cfg(target_os = "macos")]
+        {
+            let job = ExtraWindowJob {
+                id,
+                init,
+                shared: shared.clone(),
+            };
+            if self.jobs_tx.send(job).is_err() {
+                self.remove_window(id);
+                shared.closed.store(true, Ordering::Release);
+                return Err(crate::error::OsError::new(
+                    "NSH could not schedule an extra window",
+                ));
+            }
+            Ok(Window { shared })
         }
-        Ok(Window { shared })
+        #[cfg(not(target_os = "macos"))]
+        {
+            let nsh_id = format!("winit-{}", id.0);
+            if let Err(error) = open_extra_window_on_engine(nsh_id, init, shared.clone()) {
+                self.remove_window(id);
+                shared.closed.store(true, Ordering::Release);
+                return Err(error);
+            }
+            Ok(Window { shared })
+        }
     }
+}
+
+fn open_extra_window_on_engine(
+    nsh_id: String,
+    init: WindowInit,
+    shared: Arc<WindowShared>,
+) -> Result<(), crate::error::OsError> {
+    let content_shared = shared.clone();
+    let default_size = init
+        .size
+        .unwrap_or_else(|| NshSize::new(px(800.0), px(600.0)));
+    let default_position = init.position.unwrap_or(WindowPosition::Center);
+    let default_mode = if init.fullscreen {
+        WindowMode::FullScreen
+    } else if init.maximized {
+        WindowMode::Maximized
+    } else {
+        WindowMode::Normal
+    };
+    let builder = nsh_core::element::desktop::window()
+        .id(nsh_id)
+        .kind(WindowKind::Normal)
+        .title(init.title.clone())
+        .default_size(default_size)
+        .default_position(default_position)
+        .default_mode(default_mode)
+        .restore_bounds(false)
+        .attributes(nsh_attributes_from_init(&init))
+        .content(move || window_content(content_shared.clone()));
+    let Some(window_ref) = nsh_core::element::desktop::open_window(builder) else {
+        return Err(crate::error::OsError::new(
+            "NSH could not open an extra window",
+        ));
+    };
+    if !init.visible {
+        window_ref.hide();
+    }
+    Ok(())
 }
 
 pub(crate) fn base_window_attributes() -> NshWindowAttributes {
@@ -1050,6 +1692,7 @@ async fn window_control_task(
     }
 }
 
+#[cfg(not(target_os = "macos"))]
 pub(crate) fn spawn_pump<A, T>(
     app: SendAppPtr<A>,
     shared: Arc<LoopShared>,
@@ -1074,6 +1717,7 @@ pub(crate) fn spawn_pump<A, T>(
     });
 }
 
+#[cfg(not(target_os = "macos"))]
 async fn pump<A, T>(
     app: &mut A,
     shared: Arc<LoopShared>,
@@ -1163,6 +1807,7 @@ async fn pump<A, T>(
     app.exiting(&active);
 }
 
+#[cfg(not(target_os = "macos"))]
 fn dispatch_internal<A, T>(
     event: InternalEvent,
     app: &mut A,
@@ -1180,19 +1825,7 @@ fn dispatch_internal<A, T>(
             };
             app.window_event(active, window_id, event);
             if let Some(scale) = scale_change {
-                if let Some(window) = shared.window(window_id) {
-                    let initial = window
-                        .pending_scale_writers
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .front()
-                        .map(|(_, initial)| *initial);
-                    if let Some(initial) = initial {
-                        if let Some(slot) = window.take_scale_writer() {
-                            window.finish_scale_writer(slot, initial, scale);
-                        }
-                    }
-                }
+                finish_scale_factor_change(shared, window_id, scale);
             }
         }
         InternalEvent::RedrawRequested(window_id) => {
@@ -1201,6 +1834,22 @@ fn dispatch_internal<A, T>(
             };
             if window.redraw_pending.swap(false, Ordering::AcqRel) {
                 app.window_event(active, window_id, WindowEvent::RedrawRequested);
+            }
+        }
+    }
+}
+
+fn finish_scale_factor_change(shared: &Arc<LoopShared>, window_id: WindowId, scale: f64) {
+    if let Some(window) = shared.window(window_id) {
+        let initial = window
+            .pending_scale_writers
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .front()
+            .map(|(_, initial)| *initial);
+        if let Some(initial) = initial {
+            if let Some(slot) = window.take_scale_writer() {
+                window.finish_scale_writer(slot, initial, scale);
             }
         }
     }

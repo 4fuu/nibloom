@@ -186,8 +186,35 @@ impl MonitorHandle {
     }
 }
 
+#[cfg(target_os = "macos")]
+static DISPLAY_CACHE: std::sync::RwLock<Vec<Display>> = std::sync::RwLock::new(Vec::new());
+
+#[cfg(target_os = "macos")]
+#[derive(Default)]
+struct DisplayProbe;
+
+/// Refreshes the display snapshot while the engine's reactive runtime is
+/// entered. Main-thread callers cannot read NSH's ambient displays.
+#[cfg(target_os = "macos")]
+pub(crate) fn refresh_displays() {
+    if nsh_core::element::try_global::<DisplayProbe>().is_none() {
+        return;
+    }
+    let displays = nsh_core::element::desktop::displays();
+    *DISPLAY_CACHE
+        .write()
+        .unwrap_or_else(|e| e.into_inner()) = displays;
+}
+
 pub(crate) fn all_monitors() -> Vec<MonitorHandle> {
-    nsh_core::element::desktop::displays()
+    #[cfg(target_os = "macos")]
+    let displays = DISPLAY_CACHE
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    #[cfg(not(target_os = "macos"))]
+    let displays = nsh_core::element::desktop::displays();
+    displays
         .into_iter()
         .map(MonitorHandle::from_display)
         .collect()
