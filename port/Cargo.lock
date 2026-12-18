@@ -644,7 +644,7 @@ version = "0.4.0"
 dependencies = [
  "fontdb",
  "nsh-core",
- "nsh-platform-linux",
+ "nsh-platform-macos",
  "skrifa",
  "tiny-skia",
  "unicode-segmentation",
