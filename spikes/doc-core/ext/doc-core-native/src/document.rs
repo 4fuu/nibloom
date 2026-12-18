@@ -35,6 +35,15 @@ pub struct SelectionState {
     pub head: Position,
 }
 
+/// A folded range of lines.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, JsObject)]
+pub struct FoldState {
+    /// First folded line, zero-based.
+    pub start: u32,
+    /// Last folded line, zero-based and inclusive.
+    pub end: u32,
+}
+
 /// A snapshot of the document after an operation.
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct DocState {
@@ -46,6 +55,16 @@ pub struct DocState {
     pub dirty: bool,
     /// The primary selection.
     pub selection: SelectionState,
+    /// Every selection, the primary last (for the Editor view).
+    pub selections: Vec<SelectionState>,
+    /// The Vim mode: `normal`, `visual`, `visualLine`, `visualBlock`, `insert`.
+    pub mode: String,
+    /// The pending keys of an unfinished Vim command.
+    pub pending: String,
+    /// The folded line ranges.
+    pub folded: Vec<FoldState>,
+    /// The last message the host showed.
+    pub message: String,
 }
 
 impl DocState {
@@ -58,6 +77,11 @@ impl DocState {
                 anchor: char_to_position(&doc.text, doc.selection.anchor),
                 head: char_to_position(&doc.text, doc.selection.head),
             },
+            selections: Vec::new(),
+            mode: "normal".to_owned(),
+            pending: String::new(),
+            folded: Vec::new(),
+            message: String::new(),
         }
     }
 }
@@ -264,6 +288,70 @@ impl Document {
         self.history
             .push(Transaction::new(changes, before, after, kind));
         self.revision += 1;
+    }
+
+    /// Records changes already applied to `self.text` with explicit before and
+    /// after selections, and bumps the revision.
+    pub(crate) fn commit_with_selections(
+        &mut self,
+        changes: Vec<Change>,
+        before: Selection,
+        after: Selection,
+        kind: EditKind,
+    ) {
+        let len = self.text.len_chars();
+        self.selection = after.clamped(len);
+        self.history.push(Transaction::new(
+            changes,
+            before,
+            self.selection,
+            kind,
+        ));
+        self.revision += 1;
+    }
+
+    /// Applies Winc-vim's `Host::apply` changes: ordered from the back of the
+    /// text to the front, with starts in the text before the batch. Records
+    /// one history transaction. Returns false if a change does not fit.
+    pub(crate) fn apply_vim_changes(
+        &mut self,
+        mut changes: Vec<Change>,
+        before: usize,
+        after: usize,
+    ) -> bool {
+        if changes.is_empty() {
+            return true;
+        }
+        // Winc-vim gives changes right-to-left; transactions store edits in
+        // application order (left-to-right) with starts adjusted for earlier
+        // insertions in the same batch.
+        changes.sort_by_key(|change| change.start);
+        let mut ordered = Vec::with_capacity(changes.len());
+        let mut delta: isize = 0;
+        for change in changes {
+            let start = change.start.saturating_add_signed(delta);
+            let inserted_len = change.inserted.chars().count();
+            let removed_len = change.removed.chars().count();
+            if start + removed_len > self.text.len_chars() {
+                return false;
+            }
+            let next = Change {
+                start,
+                removed: change.removed,
+                inserted: change.inserted,
+            };
+            next.apply(&mut self.text);
+            delta += inserted_len as isize - removed_len as isize;
+            ordered.push(next);
+        }
+        let len = self.text.len_chars();
+        let before = Selection::point(before);
+        let after = Selection::point(after).clamped(len);
+        self.selection = after;
+        self.history
+            .push(Transaction::new(ordered, before, after, EditKind::Other));
+        self.revision += 1;
+        true
     }
 }
 
