@@ -1,3 +1,5 @@
 .nsh/
 target/
 .amp/portals/*
+spikes/**/.nsh/
+spikes/**/target/

@@ -6,8 +6,9 @@ Winc (fast Rust desktop editor) rebuilt on NSH, the Rust-first native UI framewo
 
 | Path | What it is |
 | --- | --- |
-| `App.tsx`, `src/` | The app's TSX: the shell, the design system in `src/ui`, the features |
+| `app/` | The app's TSX: the entry `app/App.tsx`, the shell, the design system in `app/ui`, the features |
 | `ext/` | The app's Rust: one nshm crate per area, each named in `nsh.json` |
+| `spikes/` | Self-contained apps that prove one technical question each |
 | `assets/icons/` | Kubai line icons as static SVG |
 | `scripts/` | Tooling: the icon export, the Linux screenshot harness |
 | `.agents/` | Orb setup and the NSH coding skills |

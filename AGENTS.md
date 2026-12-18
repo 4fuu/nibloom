@@ -36,15 +36,22 @@ that passes says nothing about how a screen looks.
 
 ## Where things live
 
-- `src/ui/` is the design system: theme tokens, glass surfaces, `Icon`, the
+- `app/` is the root app: its entry is `app/App.tsx`, and `nsh` commands run
+  from the repository root act on it. `nsh test` looks for tests in `app/`
+  only.
+- `app/ui/` is the design system: theme tokens, glass surfaces, `Icon`, the
   styled controls. Features compose these; they do not style controls
   themselves and do not import `nsh/base` controls directly.
-- `src/app/` is the shell: window, layout, command registry, panel registry,
-  settings, module registration.
-- `src/features/<area>/` holds one feature area. Each area registers itself
+- `app/shell/` is the shell: window, layout, command registry, panel registry,
+  settings service, module registration, translations.
+- `app/features/<area>/` holds one feature area. Each area registers itself
   through its own entry module; nothing else imports its internals.
-- `ext/<area>-native/` holds that area's Rust. One crate per area, listed in
-  `nsh.json` under `dependencies`.
+- `ext/<area>-native/` holds that area's Rust: one nshm crate per directory,
+  listed in the app's `nsh.json` under `dependencies`. Only crates listed
+  there are exported to TSX; crates share code with path dependencies.
+- `spikes/<name>/` is a self-contained NSH app with its own `nsh.json` for
+  proving one technical question. Build and test it from its own directory;
+  the root app never imports it.
 - `assets/icons/` holds the Kubai line icons. Regenerate with
   `scripts/export-icons.mjs`.
 
