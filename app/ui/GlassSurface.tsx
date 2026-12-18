@@ -1,12 +1,12 @@
 import type { JSX } from "nsh";
 import { View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
-import { glassClass, glassStyle, type GlassVariant } from "./glass";
+import { glassClass, glassStyle, type GlassKind } from "./glassMaterial";
 import { cn } from "./cn";
 
 export interface GlassProps {
   /** surface: floating panel; overlay: dense popup; interactive: reacts to the pointer. */
-  variant?: GlassVariant;
+  variant?: GlassKind;
   class?: string;
   onPress?: () => void;
   disabled?: boolean;

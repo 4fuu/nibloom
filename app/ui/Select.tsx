@@ -1,7 +1,7 @@
 import { signal, Text, View } from "nsh";
 import { Select as BaseSelect } from "nsh/base";
 import type { Align, Placement, SelectItem } from "nsh/base";
-import { glassPopupClass, glassPopupStyle } from "./glass";
+import { glassPopupClass, glassPopupStyle } from "./glassMaterial";
 import { motion } from "./motion";
 import { Icon } from "./Icon";
 import { cn } from "./cn";

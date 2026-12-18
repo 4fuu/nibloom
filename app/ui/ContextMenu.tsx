@@ -1,6 +1,6 @@
 import type { JSX } from "nsh";
 import { ContextMenu as BaseContextMenu } from "nsh/base";
-import { glassPopupClass, glassPopupStyle } from "./glass";
+import { glassPopupClass, glassPopupStyle } from "./glassMaterial";
 import { motion } from "./motion";
 import { cn } from "./cn";
 

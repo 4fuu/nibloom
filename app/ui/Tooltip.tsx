@@ -1,7 +1,7 @@
 import { Text, type JSX } from "nsh";
 import { Tooltip as BaseTooltip } from "nsh/base";
 import type { Align, Placement } from "nsh/base";
-import { glassClass, glassStyle } from "./glass";
+import { glassClass, glassStyle } from "./glassMaterial";
 import { motion } from "./motion";
 import { cn } from "./cn";
 

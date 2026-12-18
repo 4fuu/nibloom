@@ -1,5 +1,5 @@
 import { View, type JSX } from "nsh";
-import { Glass } from "./Glass";
+import { Glass } from "./GlassSurface";
 import { cn } from "./cn";
 
 export interface StatusBarProps {

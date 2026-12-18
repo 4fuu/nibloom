@@ -16,8 +16,8 @@ export { EmptyState } from "./EmptyState";
 export type { EmptyStateProps } from "./EmptyState";
 export { Field, Input } from "./Input";
 export type { FieldProps, InputProps, InputSize } from "./Input";
-export { Glass } from "./Glass";
-export type { GlassProps } from "./Glass";
+export { Glass } from "./GlassSurface";
+export type { GlassProps } from "./GlassSurface";
 export { Icon } from "./Icon";
 export type { IconName, IconProps } from "./Icon";
 export { IconButton } from "./IconButton";
@@ -50,5 +50,13 @@ export { Tooltip } from "./Tooltip";
 export type { TooltipProps } from "./Tooltip";
 export { cn } from "./cn";
 export { durations, easings, motion, scales } from "./motion";
-export { GLASS_BLUR, GLASS_MATERIAL, GLASS_MATERIAL_INTERACTIVE, glassClass, glassPopupClass, glassPopupStyle, glassStyle } from "./glass";
-export type { GlassVariant } from "./glass";
+export {
+  GLASS_BASE_MATERIAL,
+  GLASS_BLUR_VALUE,
+  GLASS_INTERACTIVE_MATERIAL,
+  glassClass,
+  glassPopupClass,
+  glassPopupStyle,
+  glassStyle,
+} from "./glassMaterial";
+export type { GlassCorner, GlassKind } from "./glassMaterial";

@@ -4,7 +4,7 @@ import { Command as BaseCommand, Dialog as BaseDialog } from "nsh/base";
 import type { CommandEntry, CommandGroup, CommandItem } from "nsh/base";
 import { Icon } from "./Icon";
 import { Kbd } from "./Kbd";
-import { glassClass, glassStyle } from "./glass";
+import { glassClass, glassStyle } from "./glassMaterial";
 import { motion } from "./motion";
 import { cn } from "./cn";
 import { t } from "nsh/i18n";

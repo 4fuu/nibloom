@@ -2,7 +2,7 @@ import { Text, View } from "nsh";
 import type { JSX } from "nsh";
 import { Dialog as BaseDialog } from "nsh/base";
 import { IconButton } from "./IconButton";
-import { glassClass, glassStyle } from "./glass";
+import { glassClass, glassStyle } from "./glassMaterial";
 import { motion } from "./motion";
 import { cn } from "./cn";
 import { t } from "nsh/i18n";

@@ -1,7 +1,7 @@
 import type { JSX } from "nsh";
 import { Popover as BasePopover } from "nsh/base";
 import type { Align, Placement } from "nsh/base";
-import { glassPopupClass, glassPopupStyle } from "./glass";
+import { glassPopupClass, glassPopupStyle } from "./glassMaterial";
 import { motion } from "./motion";
 import { cn } from "./cn";
 

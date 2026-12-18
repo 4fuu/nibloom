@@ -2,7 +2,7 @@ import { keymap, Text, View } from "nsh";
 import type { JSX } from "nsh";
 import { Menu as BaseMenu, MenuItem as BaseMenuItem, MenuSeparator as BaseMenuSeparator, Submenu as BaseSubmenu } from "nsh/base";
 import type { Align, Placement } from "nsh/base";
-import { glassPopupClass, glassPopupStyle } from "./glass";
+import { glassPopupClass, glassPopupStyle } from "./glassMaterial";
 import { Icon } from "./Icon";
 import { cn } from "./cn";
 import { motion } from "./motion";

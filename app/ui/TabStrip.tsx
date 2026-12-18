@@ -1,6 +1,6 @@
 import { Text, type JSX } from "nsh";
 import { Tab, Tabs } from "nsh/base";
-import { Glass } from "./Glass";
+import { Glass } from "./GlassSurface";
 import { Icon, type IconName } from "./Icon";
 import { cn } from "./cn";
 import { motion } from "./motion";

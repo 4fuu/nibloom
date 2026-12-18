@@ -1,5 +1,5 @@
 import { Text, View, type JSX } from "nsh";
-import { Glass } from "./Glass";
+import { Glass } from "./GlassSurface";
 import { IconButton } from "./IconButton";
 import { cn } from "./cn";
 import { t } from "nsh/i18n";
