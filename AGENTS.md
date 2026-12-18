@@ -64,10 +64,16 @@ that passes says nothing about how a screen looks.
 - All positions crossing the Rust and TSX boundary go through the conversion
   helpers in `ext/core-native`; Winc counts Unicode scalars and bytes, NSH
   counts UTF-16 units.
+- An open document is owned by Rust: its text, history, revision and dirty
+  state, one per buffer. NSH's `Editor` is a controlled view of it. No feature
+  calls `EditorRef.setValue`, `edit`, `run("undo")`, `run("redo")`, `canUndo()`
+  or `canRedo()` for document state, and every undo and redo key is bound with
+  `overFocused: true` so it reaches the Rust service. The Editor's own history
+  is dead weight and must never be reachable.
 - Every long operation is cancellable and reports its result to the UI thread
   through the event bridge in `ext/core-native`; nothing polls.
 - Colors come from theme tokens, never from hex values in feature code.
-- Icons come from `src/ui/Icon`; never a text character or an emoji.
+- Icons come from `app/ui/Icon`; never a text character or an emoji.
 
 ## Licensing
 
