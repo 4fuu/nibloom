@@ -10,7 +10,9 @@ geometry, so Winc runs on NSH unmodified. The crate name and version stay
   descriptions from cpui-icons 0.4.0 (Apache-2.0). Checked in so generation
   does not need the crates.io source.
 - `mapping.json`: the semantic mapping from each cpui-icons variant to a Kubai
-  line icon name. Kept in the branch for review.
+  line icon name, or to `{"kubai": "<name>", "layers": ["<key>", ...]}` when
+  only some outline layers of an icon are wanted (the bare `>_` prompt and the
+  bare `i` letter). Kept in the branch for review.
 - `upstream-extents.json`: the ink bounding boxes of the real cpui-icons 0.4.0
   icons, sampled from its `shapes()` and used to normalize the Kubai geometry
   to cpui's icon extents.

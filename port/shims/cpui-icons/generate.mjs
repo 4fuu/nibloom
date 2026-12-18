@@ -8,7 +8,7 @@
 // must contain icons-line/*.json at revision
 // bf69105c8856fa7157192b088a6c6410e08fb282. The icon names, categories and
 // search keywords come from api.json (cpui-icons 0.4.0), and mapping.json maps
-// every cpui-icons name to a Kubai icon.
+// every cpui-icons name to a Kubai icon or to selected outline layers of one.
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -57,8 +57,26 @@ const apiNames = new Set(api.map(x => x.name));
 for (const name of apiNames) {
   if (!(name in mapping)) throw new Error(`mapping.json is missing ${name}`);
 }
-for (const name of Object.keys(mapping)) {
+for (const [name, spec] of Object.entries(mapping)) {
   if (!apiNames.has(name)) throw new Error(`mapping.json has unknown variant ${name}`);
+  if (typeof spec === 'string') {
+    if (!spec) throw new Error(`mapping.json has an empty Kubai name for ${name}`);
+    continue;
+  }
+  if (!spec || typeof spec !== 'object' || Array.isArray(spec)) {
+    throw new Error(`mapping.json: ${name} must be a Kubai name or {kubai, layers}`);
+  }
+  const extra = Object.keys(spec).filter(key => key !== 'kubai' && key !== 'layers');
+  if (extra.length || typeof spec.kubai !== 'string' || !spec.kubai) {
+    throw new Error(`mapping.json: ${name} must be {kubai: string, layers: [string, ...]}`);
+  }
+  if (
+    !Array.isArray(spec.layers) ||
+    spec.layers.length === 0 ||
+    spec.layers.some(layer => typeof layer !== 'string' || !layer)
+  ) {
+    throw new Error(`mapping.json: ${name} must select one or more outline layers`);
+  }
 }
 for (const name of apiNames) {
   const ext = upstreamExtents[name];
@@ -66,7 +84,7 @@ for (const name of apiNames) {
 }
 
 const iconCache = new Map();
-function loadKubaiIcon(name) {
+function loadKubaiData(name) {
   if (!iconCache.has(name)) {
     const file = path.join(iconsLineDir, `${name}.json`);
     if (!fs.existsSync(file)) throw new Error(`mapped Kubai icon missing: ${name}`);
@@ -76,6 +94,28 @@ function loadKubaiIcon(name) {
     iconCache.set(name, data);
   }
   return iconCache.get(name);
+}
+
+function loadKubaiIcon(spec, variant) {
+  if (typeof spec === 'string') return loadKubaiData(spec);
+  const data = loadKubaiData(spec.kubai);
+  const outline = data.w['2'].o;
+  const wanted = new Set(spec.layers);
+  for (const layer of wanted) {
+    if (!outline.some(part => part.key === layer)) {
+      const available = [...new Set(outline.map(part => part.key))].sort().join(', ');
+      throw new Error(
+        `${variant}: Kubai icon ${spec.kubai} has no outline layer ${JSON.stringify(layer)} (available: ${available})`,
+      );
+    }
+  }
+  return {
+    ...data,
+    w: {
+      ...data.w,
+      '2': { ...data.w['2'], o: outline.filter(part => wanted.has(part.key)) },
+    },
+  };
 }
 
 const EPS = 1e-7;
@@ -913,8 +953,15 @@ const failures = [];
 const unnormalized = [];
 
 for (const { name } of api) {
-  const kubaiName = mapping[name];
-  const kubai = loadKubaiIcon(kubaiName);
+  const spec = mapping[name];
+  const kubaiName = typeof spec === 'string' ? spec : `${spec.kubai}[${spec.layers.join(',')}]`;
+  let kubai;
+  try {
+    kubai = loadKubaiIcon(spec, name);
+  } catch (err) {
+    failures.push(err);
+    continue;
+  }
   let shapes;
   let opts;
   try {
