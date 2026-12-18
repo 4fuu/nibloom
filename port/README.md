@@ -33,6 +33,13 @@ available. Events from NSH input handlers and from Winc's own background
 threads reach the pump through channels; frames go the other way to the
 window's canvas.
 
+Winc's entry point marks the thread it runs on as the UI thread, which must
+not wait for a remote host's reply (`winc_backend::remote::forbid_blocking`).
+That flag is per thread, and here the UI thread is the engine thread, so the
+app root (`src/lib.rs`) sets it there too. Without it, work on remote files
+runs inline on the engine thread and the window stops responding until the
+host answers.
+
 ## Running
 
 ```sh
