@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "packages": [
+    {
+      "name": "doc-core-native",
+      "version": "0.1.0",
+      "path": "ext/doc-core-native",
+      "module": "doc-core-native"
+    }
+  ]
+}
