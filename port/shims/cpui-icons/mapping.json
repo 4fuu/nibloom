@@ -59,7 +59,7 @@
   "CollapseDown": "chevrons-down",
   "CollapseLeft": "chevron-first",
   "CollapseRight": "chevron-last",
-  "CollapseUp": "arrow-up-to-line",
+  "CollapseUp": "chevrons-up",
   "Commit": "git-commit",
   "Compare": "split-view",
   "Compass": "compass",
@@ -156,7 +156,10 @@
   "Indent": "indent",
   "Infinity": "infinity",
   "Info": "info",
-  "InfoLetter": "badge-info",
+  "InfoLetter": {
+    "kubai": "info",
+    "layers": ["dot", "stem"]
+  },
   "InlineMath": "variable",
   "Italic": "italic",
   "Key": "key",
@@ -220,7 +223,10 @@
   "PlusCircle": "circle-plus",
   "Power": "power",
   "Printer": "printer",
-  "Prompt": "square-terminal",
+  "Prompt": {
+    "kubai": "terminal",
+    "layers": ["prompt", "cursor"]
+  },
   "Quote": "text-quote",
   "Receipt": "receipt",
   "Redo": "redo",
