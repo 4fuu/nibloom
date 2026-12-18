@@ -1,0 +1,16 @@
+{
+  "name": "Terminal Spike",
+  "id": "dev.wincnsh.terminal-spike",
+  "version": "0.1.0",
+  "build": 1,
+  "nsh": ">=0.10",
+  "features": ["term"],
+  "watch": {
+    "ignore": ["ext/terminal-native/target", "ext/terminal-native/assets/winc-pty"]
+  },
+  "dependencies": {
+    "terminal-native": {
+      "path": "ext/terminal-native"
+    }
+  }
+}

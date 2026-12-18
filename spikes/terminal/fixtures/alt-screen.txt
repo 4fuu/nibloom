@@ -1,0 +1,9 @@
+FIXTURE-LINE-01: the quick brown fox jumps over the lazy dog.
+FIXTURE-LINE-02: pack my box with five dozen liquor jugs.
+FIXTURE-LINE-03: how vexingly quick daft zebras jump.
+FIXTURE-LINE-04: the five boxing wizards jump quickly.
+FIXTURE-LINE-05: sphinx of black quartz, judge my vow.
+FIXTURE-LINE-06: bright vixens jump; dozy fowl quack.
+FIXTURE-LINE-07: jackdaws love my big sphinx of quartz.
+FIXTURE-LINE-08: the jay, pig, fox, zebra, and my wolves quack.
+FIXTURE-LINE-09: FIXTURE-END-MARKER
