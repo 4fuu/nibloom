@@ -8,5 +8,14 @@ publish = false
 name = "winit"
 
 [dependencies]
+bitflags = "2"
+cursor-icon = "1.1"
+dpi = "0.1.1"
+log = "0.4"
 nsh-core = "=0.10.0"
 raw-window-handle = "0.6"
+smol_str = "0.2"
+tokio = { version = "1", default-features = false, features = ["sync", "macros"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+nsh-platform-linux = { version = "=0.10.0", default-features = false, features = ["svg", "net"] }
