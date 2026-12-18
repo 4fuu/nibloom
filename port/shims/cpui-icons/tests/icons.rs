@@ -1,4 +1,6 @@
 use cpui_icons::{Category, IconName, Shape, GRID, MAX_SHAPES};
+use std::collections::HashMap;
+use std::path::Path;
 
 fn shape_points(shape: Shape) -> Vec<(f32, f32)> {
     match shape {
@@ -154,4 +156,92 @@ fn placement_keeps_size_within_a_pixel_and_2_percent() {
             }
         }
     }
+}
+
+fn upstream_extents() -> HashMap<String, f32> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("upstream-extents.json");
+    let text = std::fs::read_to_string(&path).expect("read upstream-extents.json");
+    let mut extents = HashMap::new();
+    for line in text.lines() {
+        let Some(rest) = line.trim().strip_prefix('"') else {
+            continue;
+        };
+        let Some((name, rest)) = rest.split_once("\": {") else {
+            continue;
+        };
+        let Some((_, value)) = rest.split_once("\"larger\": ") else {
+            continue;
+        };
+        let number = value
+            .split(|c: char| c.is_whitespace() || c == ',' || c == '}')
+            .next()
+            .expect("larger value");
+        extents.insert(
+            name.to_string(),
+            number.parse::<f32>().expect("parse larger extent"),
+        );
+    }
+    extents
+}
+
+fn ink_extent(icon: IconName) -> f32 {
+    let mut min_x = f32::INFINITY;
+    let mut min_y = f32::INFINITY;
+    let mut max_x = f32::NEG_INFINITY;
+    let mut max_y = f32::NEG_INFINITY;
+    let mut add = |x: f32, y: f32| {
+        min_x = min_x.min(x);
+        min_y = min_y.min(y);
+        max_x = max_x.max(x);
+        max_y = max_y.max(y);
+    };
+    for &shape in &icon.shapes() {
+        match shape {
+            Shape::Line { from, to } => {
+                add(from.0, from.1);
+                add(to.0, to.1);
+            }
+            Shape::Circle { center, radius } => {
+                add(center.0 - radius, center.1 - radius);
+                add(center.0 + radius, center.1 + radius);
+            }
+            Shape::Arc {
+                center,
+                radius,
+                start,
+                end,
+            } => {
+                let steps = ((end - start) * 4.0).ceil().max(8.0) as usize;
+                for i in 0..=steps {
+                    let a = (start + (end - start) * i as f32 / steps as f32).to_radians();
+                    add(center.0 + radius * a.cos(), center.1 + radius * a.sin());
+                }
+            }
+        }
+    }
+    (max_x - min_x).max(max_y - min_y)
+}
+
+#[test]
+fn ink_extent_matches_upstream_within_two_percent() {
+    let upstream = upstream_extents();
+    assert_eq!(upstream.len(), IconName::ALL.len());
+    let mut worst = (0.0f32, "");
+    for &icon in IconName::ALL {
+        let expected = upstream
+            .get(icon.name())
+            .copied()
+            .unwrap_or_else(|| panic!("{icon:?} missing from upstream-extents.json"));
+        let actual = ink_extent(icon);
+        let ratio = actual / expected;
+        let deviation = (ratio - 1.0).abs();
+        assert!(
+            deviation <= 0.02,
+            "{icon:?}: ink extent {actual:.3} vs upstream {expected:.3} (ratio {ratio:.3})"
+        );
+        if deviation > worst.0 {
+            worst = (deviation, icon.name());
+        }
+    }
+    println!("worst ink-extent deviation: {:.3}% ({})", worst.0 * 100.0, worst.1);
 }

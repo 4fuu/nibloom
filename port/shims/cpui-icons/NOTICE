@@ -3,8 +3,8 @@ https://github.com/DEEIX-AI/cpui
 Copyright 2026 Chenyme (https://github.com/chenyme) and DEEIX AI (https://deeix.com)
 Licensed under the Apache License, Version 2.0 (see LICENSE-CPUI-ICONS).
 
-The icon names, categories, keywords and placement routine in this shim follow
-cpui-icons 0.4.0. Icon geometry is generated from Kubai Icons, which is MIT
+The icon names, categories, keywords, upstream ink extents and placement
+routine in this shim follow cpui-icons 0.4.0. Icon geometry is generated from Kubai Icons, which is MIT
 licensed (licenses/LICENSE-KUBAI-ICONS at the repository root); see
 https://github.com/kubai087/kubai-icons at revision
 bf69105c8856fa7157192b088a6c6410e08fb282.
