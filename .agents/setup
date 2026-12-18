@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Toolchain for building and running the winc-nsh editor (NSH app) in an orb.
+set -euo pipefail
+
+step() { printf '\n== %s (%s)\n' "$1" "$(date +%H:%M:%S)"; }
+
+export DEBIAN_FRONTEND=noninteractive
+
+step "system packages"
+missing=()
+for pkg in libgtk-4-1 libgraphene-1.0-0 libgtk-4-dev clang pkg-config xvfb x11-utils imagemagick; do
+  dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -q 'install ok installed' || missing+=("$pkg")
+done
+if [ ${#missing[@]} -gt 0 ]; then
+  sudo apt-get update -qq
+  sudo apt-get install -y -qq --no-install-recommends "${missing[@]}"
+else
+  echo "all present"
+fi
+
+step "nsh"
+if [ ! -x "$HOME/.local/bin/nsh" ]; then
+  curl -fsSL https://nsh.dev/install.sh | NSH_VERSION=v0.10.0 sh
+else
+  echo "$("$HOME/.local/bin/nsh" --version)"
+fi
+
+step "rust"
+if [ ! -x "$HOME/.cargo/bin/cargo" ]; then
+  curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+else
+  echo "$("$HOME/.cargo/bin/cargo" --version)"
+fi
+
+step "PATH"
+for rc in "$HOME/.bashrc" "$HOME/.profile"; do
+  if ! grep -q '# winc-nsh toolchain' "$rc" 2>/dev/null; then
+    cat >> "$rc" <<'EOF'
+
+# winc-nsh toolchain
+export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+EOF
+  fi
+done
+
+step "verify"
+export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+nsh --version
+cargo --version
+pkg-config --modversion gtk4
+command -v Xvfb
+echo "setup ok"

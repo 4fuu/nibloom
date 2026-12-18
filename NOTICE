@@ -1,0 +1,55 @@
+winc-nsh
+Copyright 2026 the winc-nsh contributors
+
+This product is licensed under the GNU General Public License, version 3 or (at
+your option) any later version. See the LICENSE file for the full license text.
+
+This product is a rewrite of the Winc editor on the Native Shell (NSH) UI
+framework. It links the Winc crates listed below, which are licensed under the
+GNU General Public License, version 3 or (at your option) any later version,
+and therefore the combined work is distributed under the same license.
+
+Third-party components
+
+Winc
+https://github.com/DEEIX-AI/Winc
+Copyright 2026 Chenyme and DEEIX AI
+Licensed under the GNU General Public License, version 3 or (at your option) any
+later version. Pinned at revision d779128b9d745aabc2c32b44199c4da6ad7d21d8.
+Website: https://winc.si
+
+Native Shell (NSH)
+https://github.com/longbridge/nsh
+Copyright Longbridge
+Licensed under the Apache License, Version 2.0. Used as the UI framework and
+runtime; the NSH crates are linked, none of them is modified.
+
+Kubai Icons
+https://github.com/kubai087/kubai-icons
+Licensed under the MIT License (licenses/LICENSE-KUBAI-ICONS). The line-style
+icons in assets/icons/ are exported from the icon definitions at revision
+bf69105c8856fa7157192b088a6c6410e08fb282.
+
+Windows builds that include the terminal helper from the Winc `winc-pty` crate
+carry conpty.dll and OpenConsole.exe from Windows Terminal
+(https://github.com/microsoft/terminal), used under the MIT License:
+
+Copyright (c) Microsoft Corporation. All rights reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
