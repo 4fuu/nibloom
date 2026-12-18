@@ -1,0 +1,24 @@
+[package]
+name = "winc-nsh"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+members = ["shims/cpui-render", "shims/cpui-icons", "shims/winit"]
+resolver = "3"
+
+[dependencies]
+winc-app = { git = "https://github.com/DEEIX-AI/Winc", rev = "d779128b9d745aabc2c32b44199c4da6ad7d21d8" }
+nsh-core = "=0.10.0"
+nsh-base = "=0.10.0"
+env_logger = "0.11"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+nsh-platform-linux = { version = "=0.10.0", default-features = false, features = ["svg", "net"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+nsh-platform-macos = { version = "=0.10.0", default-features = false, features = ["svg"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+nsh-platform-windows = { version = "=0.10.0", default-features = false, features = ["svg", "net"] }
