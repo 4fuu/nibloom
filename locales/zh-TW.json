@@ -1,0 +1,206 @@
+{
+  "ui": {
+    "close": "關閉",
+    "back": "返回",
+    "split": {
+      "resize": "調整窗格大小"
+    }
+  },
+  "shell": {
+    "palette": {
+      "title": "命令面板",
+      "search": "搜尋命令",
+      "placeholder": "輸入命令…",
+      "empty": "沒有符合的命令",
+      "hintNavigate": "選擇",
+      "hintSelect": "執行",
+      "hintClose": "關閉",
+      "keyUp": "↑",
+      "keyDown": "↓",
+      "keyEnter": "↵",
+      "keyEscape": "Esc"
+    },
+    "editor": {
+      "welcomeTab": "歡迎",
+      "welcomeTitle": "歡迎使用 Winc",
+      "welcomeBody": "開啟資料夾開始編輯。編輯區保持不透明，圍繞它的介面以玻璃材質浮在上方。"
+    },
+    "status": {
+      "ready": "就緒",
+      "encoding": "UTF-8",
+      "position": "第 1 行，第 1 欄",
+      "branch": "main"
+    },
+    "sidebar": {
+      "panels": "側邊欄面板"
+    },
+    "commands": {
+      "openPalette": "命令面板",
+      "openReview": "開啟介面檢視",
+      "backToEditor": "返回編輯器",
+      "toggleBottom": "切換底部面板",
+      "toggleSidebar": "切換側邊欄",
+      "themeLight": "切換到淺色主題",
+      "themeDark": "切換到深色主題",
+      "themeSystem": "跟隨系統外觀"
+    },
+    "settings": {
+      "appearance": {
+        "title": "外觀",
+        "theme": "主題",
+        "themeSystem": "跟隨系統",
+        "themeLight": "淺色",
+        "themeDark": "深色"
+      },
+      "language": {
+        "title": "語言",
+        "language": "介面語言",
+        "system": "跟隨系統",
+        "en": "English",
+        "zhCN": "简体中文",
+        "zhTW": "繁體中文"
+      },
+      "modules": {
+        "title": "模組",
+        "example": "範例"
+      }
+    },
+    "tabs": {
+      "label": "編輯區標籤"
+    }
+  },
+  "example": {
+    "title": "範例",
+    "sidebar": {
+      "title": "範例",
+      "description": "這個面板、它的命令、設定和任務都來自範例模組。"
+    },
+    "bottom": {
+      "title": "範例輸出",
+      "body": "範例模組提供了這個底部面板。"
+    },
+    "commands": {
+      "ping": "範例：執行快速任務",
+      "toggle": "範例：切換面板"
+    },
+    "settings": {
+      "greeting": {
+        "title": "問候語",
+        "description": "範例模組顯示的訊息",
+        "default": "來自範例模組的問候"
+      }
+    },
+    "job": {
+      "running": "範例任務",
+      "done": "範例任務已完成",
+      "states": {
+        "running": "執行中",
+        "done": "已完成",
+        "cancelled": "已取消",
+        "failed": "失敗"
+      }
+    }
+  },
+  "review": {
+    "title": "介面基礎檢視",
+    "subtitle": "目前主題下，所有控制項和表面都位於動態內容之上。",
+    "back": "返回編輯器",
+    "sections": {
+      "surfaces": "表面",
+      "buttons": "按鈕",
+      "controls": "控制項",
+      "overlays": "浮層",
+      "data": "資料與版面",
+      "motion": "動效"
+    },
+    "surface": {
+      "editorTitle": "動態內容",
+      "editorBody": "色帶和文字在浮動玻璃表面後方移動。",
+      "glassCardTitle": "玻璃卡片",
+      "glassCardBody": "同一種材質：常規玻璃，回退為 24 點模糊和 160% 飽和度。"
+    },
+    "buttons": {
+      "primary": "主要",
+      "secondary": "次要",
+      "ghost": "幽靈",
+      "danger": "危險",
+      "disabled": "停用",
+      "selected": "已選取",
+      "busy": "忙碌",
+      "small": "小",
+      "medium": "中",
+      "large": "大",
+      "iconButton": "圖示按鈕",
+      "withIcon": "含圖示",
+      "tooltip": "提示"
+    },
+    "controls": {
+      "fieldLabel": "名稱",
+      "fieldPlaceholder": "輸入內容…",
+      "fieldHelp": "顯示在輸入框下方",
+      "fieldErrorTitle": "無效欄位",
+      "fieldError": "請輸入名稱",
+      "selectLabel": "主題",
+      "selectPlaceholder": "選擇主題",
+      "optionLight": "淺色",
+      "optionDark": "深色",
+      "optionSystem": "跟隨系統",
+      "switchLabel": "通知",
+      "checkboxLabel": "顯示隱藏檔案",
+      "checkboxMixedLabel": "部分選取",
+      "badgeNeutral": "中性",
+      "badgePrimary": "主要",
+      "badgeSuccess": "成功",
+      "badgeWarning": "警告",
+      "badgeDanger": "危險",
+      "kbd": "快捷鍵",
+      "kbdLabel": "⌘K"
+    },
+    "overlays": {
+      "menu": "開啟選單",
+      "menuNew": "新增檔案",
+      "menuSave": "儲存",
+      "menuShare": "分享",
+      "menuCopyPath": "複製路徑",
+      "contextMenuHint": "在此列上按右鍵",
+      "dialog": "開啟對話框",
+      "popover": "開啟彈出框",
+      "palette": "開啟命令面板",
+      "tooltip": "顯示提示"
+    },
+    "dialog": {
+      "title": "範例對話框",
+      "description": "包含表單和操作的玻璃對話框。",
+      "nameLabel": "名稱",
+      "namePlaceholder": "文件名稱",
+      "cancel": "取消",
+      "save": "儲存"
+    },
+    "popover": {
+      "title": "彈出框",
+      "body": "錨定在觸發元素上的浮動玻璃內容。"
+    },
+    "data": {
+      "progress": "進度",
+      "progressLabel": "正在上傳…",
+      "scrollbar": "可捲動清單",
+      "item": "項目 %{n}",
+      "splitLeft": "左側窗格",
+      "splitRight": "右側窗格",
+      "emptyTitle": "這裡還沒有內容",
+      "emptyBody": "開啟的檔案會顯示在這裡。",
+      "emptyAction": "開啟資料夾"
+    },
+    "states": {
+      "rest": "靜止",
+      "hover": "懸停",
+      "pressed": "按下",
+      "focus": "聚焦",
+      "disabled": "停用",
+      "selected": "已選取"
+    },
+    "hints": {
+      "interaction": "將指標移到控制項上或按下控制項以查看懸停與按下回饋；按 Tab 顯示焦點環。"
+    }
+  }
+}

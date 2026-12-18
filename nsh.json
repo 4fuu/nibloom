@@ -4,5 +4,7 @@
   "version": "0.1.0",
   "build": 1,
   "nsh": ">=0.10",
-  "entry": "app/App.tsx"
+  "entry": "app/App.tsx",
+  "theme": "theme.json",
+  "appearance": "system"
 }
