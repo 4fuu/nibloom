@@ -56,12 +56,13 @@
 //! events are mapped only for `PointerType::Touch`, because NSH also reports
 //! mouse pointers to views that listen to `on_touch`.
 //!
-//! NSH's `on_composition_change` only exists on `Input` views, not on a
-//! generic view/canvas, and attaching a focused native input would steal
-//! character keys from `on_key_down`. This backend therefore reports
-//! `Ime::Enabled` / `Ime::Disabled` from `Window::set_ime_allowed` but has no
-//! `Ime::Preedit` / `Ime::Commit` stream; composition cannot be delivered to
-//! the canvas.
+//! NSH's `on_composition_change` exists only on native `Input` views. Each
+//! window therefore carries a transparent `Input` overlay positioned at the
+//! winit IME cursor area and focused while IME is allowed (`ime.rs`). The
+//! overlay receives composition and committed text; while it is focused, a
+//! window-scoped keymap forwards named keys and modified character keys to
+//! the winit panel as synthetic key events, and lets unmodified characters
+//! reach the input method.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -810,6 +811,9 @@ pub(crate) enum WindowControl {
     SetCursor,
     SetCursorVisible,
     Focus,
+    SetImeAllowed(bool),
+    SetImeCursorArea { x: f32, y: f32, width: f32, height: f32 },
+    FocusIme,
     RequestAttention { critical: bool },
     Close,
 }
@@ -910,6 +914,7 @@ pub(crate) struct WindowShared {
     pub(crate) redraw_pending: AtomicBool,
     pub(crate) closed: AtomicBool,
     pub(crate) input: Mutex<InputState>,
+    pub(crate) ime: Mutex<crate::ime::ImeState>,
     pending_scale_writers: Mutex<VecDeque<(Arc<Mutex<dpi::PhysicalSize<u32>>>, dpi::PhysicalSize<u32>)>>,
 }
 
@@ -931,6 +936,7 @@ impl WindowShared {
             redraw_pending: AtomicBool::new(false),
             closed: AtomicBool::new(false),
             input: Mutex::new(InputState::default()),
+            ime: Mutex::new(crate::ime::ImeState::default()),
             pending_scale_writers: Mutex::new(VecDeque::new()),
         })
     }
@@ -1016,6 +1022,7 @@ impl WindowShared {
             1.0
         };
         let mut events = Vec::new();
+        let mut focus_ime = false;
         {
             let mut cache = self.cache();
             let old_scale = cache.scale_factor;
@@ -1095,6 +1102,9 @@ impl WindowShared {
             if cache.reported_focus != Some(state.focused) {
                 cache.reported_focus = Some(state.focused);
                 cache.focused = state.focused;
+                if state.focused {
+                    focus_ime = cache.ime_allowed;
+                }
                 events.push(WindowEvent::Focused(state.focused));
             }
 
@@ -1125,6 +1135,9 @@ impl WindowShared {
         }
         for event in events {
             self.emit_window_event(event);
+        }
+        if focus_ime {
+            self.send(WindowControl::FocusIme);
         }
     }
 
@@ -1453,13 +1466,26 @@ fn window_content(shared: Arc<WindowShared>) -> AnyElement {
     let window_ref = nsh_core::element::desktop::current_window();
     let painter = signal_with(Painter::new(), SignalEquals::Never);
     let cursor = signal(NshCursor::Default);
+    let ime_signals = crate::ime::ImeSignals::new();
+    let ime_ref = element_ref();
+    let ime_handles = crate::ime::register_keymap(shared.clone());
 
     let task_shared = shared.clone();
     let task_window = window_ref.clone();
     let task_painter = painter;
     let task_cursor = cursor;
+    let task_ime_signals = ime_signals;
+    let task_ime_ref = ime_ref;
     nsh_core::element::spawn(async move {
-        window_control_task(task_shared, task_window, task_painter, task_cursor).await;
+        window_control_task(
+            task_shared,
+            task_window,
+            task_painter,
+            task_cursor,
+            task_ime_signals,
+            task_ime_ref,
+        )
+        .await;
     });
 
     let state_shared = shared.clone();
@@ -1513,7 +1539,13 @@ fn window_content(shared: Arc<WindowShared>) -> AnyElement {
         .on_file_drag_enter(move |event: &FileDragEvent| file_enter.handle_file_drag_enter(event))
         .on_file_drag_leave(move |_event: &()| file_leave.handle_file_drag_leave())
         .on_file_drop(move |event: &FileDropEvent| file_drop.handle_file_drop(event))
-        .child(canvas(painter).size_full().flex_1());
+        .child(canvas(painter).size_full().flex_1())
+        .child(crate::ime::overlay(
+            shared.clone(),
+            ime_signals,
+            ime_ref,
+            ime_handles,
+        ));
     root_view.into_element()
 }
 
@@ -1569,6 +1601,8 @@ async fn window_control_task(
     window_ref: NshWindowRef,
     painter_signal: Signal<Painter>,
     cursor_signal: Signal<NshCursor>,
+    ime_signals: crate::ime::ImeSignals,
+    ime_ref: ElementRef,
 ) {
     let Some(mut rx) = shared.take_control_rx() else {
         return;
@@ -1680,6 +1714,30 @@ async fn window_control_task(
             }
             WindowControl::Focus => {
                 window_ref.focus();
+            }
+            WindowControl::SetImeAllowed(allowed) => {
+                shared.clear_ime_overlay(&ime_signals);
+                shared.reset_ime_composition();
+                if allowed {
+                    crate::ime::focus_overlay(&ime_ref, &shared);
+                } else {
+                    ime_ref.blur();
+                }
+            }
+            WindowControl::SetImeCursorArea {
+                x,
+                y,
+                width,
+                height,
+            } => {
+                ime_signals.set_area(x, y, width, height);
+            }
+            WindowControl::FocusIme => {
+                if !shared.ime_focused() {
+                    shared.clear_ime_overlay(&ime_signals);
+                    shared.reset_ime_composition();
+                    crate::ime::focus_overlay(&ime_ref, &shared);
+                }
             }
             WindowControl::RequestAttention { critical } => {
                 window_ref.request_attention(critical);

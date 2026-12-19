@@ -370,6 +370,51 @@ impl WindowShared {
         }
     }
 
+    pub(crate) fn emit_ime_key(
+        &self,
+        key: crate::ime::SyntheticKey,
+        mods: crate::ime::BindingMods,
+    ) {
+        use crate::ime::SyntheticLogical;
+
+        let physical = PhysicalKey::Code(key.code);
+        let logical = match key.logical {
+            SyntheticLogical::Char(c) => {
+                let c = if mods.shift {
+                    crate::ime::shifted_char(c)
+                } else {
+                    c
+                };
+                Key::Character(SmolStr::new(c.to_string()))
+            }
+            SyntheticLogical::Named(named) => Key::Named(named),
+        };
+        let nsh_mods = mods.nsh();
+        let key_without = key_without_modifiers(&logical, physical, mods.shift);
+        let text_all = text_with_all_modifiers(&logical, nsh_mods);
+        let text = key_text(&logical);
+        let location = location_of(Some(key.code));
+        self.emit_modifiers(nsh_mods, None, None);
+        for state in [ElementState::Pressed, ElementState::Released] {
+            let key_event = KeyEvent::new(
+                physical,
+                logical.clone(),
+                text.clone(),
+                location,
+                state,
+                false,
+                text_all.clone(),
+                key_without.clone(),
+            );
+            self.emit_window_event(WindowEvent::KeyboardInput {
+                device_id: DeviceId::dummy(),
+                event: key_event,
+                is_synthetic: false,
+            });
+        }
+        self.emit_modifiers(NshModifiers::default(), None, None);
+    }
+
     pub(crate) fn handle_key(&self, event: &NshKeyEvent, state: ElementState) {
         let physical = match KeyCode::from_dom_code(&event.code) {
             Some(code) => PhysicalKey::Code(code),
@@ -422,6 +467,9 @@ impl WindowShared {
             state: ElementState::Pressed,
             button: MouseButton::Left,
         });
+        if self.cache().ime_allowed {
+            self.send(crate::nsh::WindowControl::FocusIme);
+        }
     }
 
     pub(crate) fn handle_context_menu(&self, event: &ContextMenuEvent) {
@@ -440,6 +488,9 @@ impl WindowShared {
             state: ElementState::Pressed,
             button: MouseButton::Right,
         });
+        if self.cache().ime_allowed {
+            self.send(crate::nsh::WindowControl::FocusIme);
+        }
     }
 
     pub(crate) fn handle_mouse_up(&self, event: &MouseEvent) {

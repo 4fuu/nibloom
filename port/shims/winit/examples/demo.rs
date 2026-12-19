@@ -6,7 +6,7 @@
 use nsh_core::prelude::*;
 use nsh_core::Color as NshColor;
 use winit::application::ApplicationHandler;
-use winit::dpi::{LogicalSize, PhysicalPosition};
+use winit::dpi::{LogicalPosition, LogicalSize, PhysicalPosition};
 use winit::event::{ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, EventLoop};
 use winit::keyboard::{Key, NamedKey};
@@ -23,6 +23,7 @@ struct Demo {
     cursor: Option<PhysicalPosition<f64>>,
     last_key: String,
     last_mouse: String,
+    last_ime: String,
 }
 
 impl ApplicationHandler for Demo {
@@ -53,6 +54,12 @@ impl ApplicationHandler for Demo {
                 );
                 self.last_key = "none yet".to_owned();
                 self.last_mouse = "none yet".to_owned();
+                self.last_ime = "none yet".to_owned();
+                window.set_ime_allowed(true);
+                window.set_ime_cursor_area(
+                    LogicalPosition::new(72.0, 280.0),
+                    LogicalSize::new(300.0, 24.0),
+                );
                 window.request_redraw();
                 self.window = Some(window);
             }
@@ -126,7 +133,11 @@ impl ApplicationHandler for Demo {
                 self.last_mouse = format!("wheel {delta:?}");
                 self.request_redraw();
             }
-            WindowEvent::Ime(ime) => println!("ime: {ime:?}"),
+            WindowEvent::Ime(ime) => {
+                println!("ime: {ime:?}");
+                self.last_ime = format!("{ime:?}");
+                self.request_redraw();
+            }
             other => println!("event: {other:?}"),
         }
     }
@@ -153,6 +164,7 @@ impl Demo {
         let info = format!("window: {width:.0} x {height:.0} points, scale {scale:.2}");
         let key = format!("last key: {}", self.last_key);
         let mouse = format!("last mouse: {}", self.last_mouse);
+        let ime = format!("ime: {}", self.last_ime);
         let mut painter = Painter::new()
             .fill_color(NshColor::rgba(18, 22, 30, 255))
             .fill_rect(px(0.0), px(0.0), px(width), px(height))
@@ -173,7 +185,13 @@ impl Demo {
             .fill_color(NshColor::rgba(205, 220, 240, 255))
             .fill_text(&info, px(72.0), px(170.0))
             .fill_text(&key, px(72.0), px(200.0))
-            .fill_text(&mouse, px(72.0), px(230.0));
+            .fill_text(&mouse, px(72.0), px(230.0))
+            .fill_text(&ime, px(72.0), px(260.0))
+            .fill_text(
+                "Type text (IME commits), keys, controls; Esc closes.",
+                px(72.0),
+                px(300.0),
+            );
         if let Some(position) = self.cursor {
             let x = (position.x / scale) as f32;
             let y = (position.y / scale) as f32;
