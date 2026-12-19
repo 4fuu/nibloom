@@ -13,6 +13,8 @@
 //! of the recorded operations is only materialized when a frame captures
 //! pixels.
 
+#[cfg(target_os = "linux")]
+mod canvas_fonts;
 mod color;
 mod cpu;
 mod effects;
@@ -62,3 +64,15 @@ pub use text::{
 };
 pub use vector::{FillRule, LineCap, LineJoin, Path, PathList, StrokeStyle};
 pub use wallpaper::{Wallpaper, WallpaperFit};
+
+/// The bundled font files embedded in the executable, in default stack order,
+/// with their names and contents for registration before the first NSH render.
+pub fn bundled_font_data() -> &'static [(&'static str, &'static [u8])] {
+    fonts_cpu::bundled_font_data()
+}
+
+/// The embedded fonts followed by the configured font files recorded by the
+/// first `FontSystem::new`, for `Root::font`.
+pub fn startup_font_data() -> Vec<std::sync::Arc<[u8]>> {
+    fonts_cpu::startup_font_data()
+}

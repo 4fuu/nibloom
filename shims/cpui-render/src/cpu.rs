@@ -617,23 +617,34 @@ fn draw_text(
         0.0
     };
     let mut pen = x;
-    let italic_shear = if chain.synthetic_italic {
-        // cpui slants upright faces by ten degrees when the font lacks italic.
-        10.0f32.to_radians().tan()
-    } else {
-        0.0
-    };
-    let bold_widen = (chain.embolden_em * em).max(0.0);
     let chars: Vec<char> = text.chars().collect();
     for (index, c) in chars.iter().copied().enumerate() {
-        let advance = chain.advance_em(c).unwrap_or(0.0) * em;
+        let glyph = chain.resolve_glyph(c);
+        let advance = glyph
+            .and_then(|(face, _)| {
+                crate::fonts_cpu::advance_em(face.id, c, face.wght).map(|mut advance| {
+                    if !c.is_whitespace() {
+                        advance += face.advance_extra_em;
+                    }
+                    advance
+                })
+            })
+            .unwrap_or(0.0)
+            * em;
         if !c.is_whitespace()
             && !c.is_control()
             && pen + em * 2.0 >= 0.0
             && pen - em * 2.0 <= width
         {
-            if let Some((id, _)) = chain.resolve_char(c) {
-                if let Some(commands) = crate::fonts_cpu::outline_em(id, c) {
+            if let Some((face, _)) = glyph {
+                if let Some(commands) = crate::fonts_cpu::outline_em(face.id, c, face.wght) {
+                    let italic_shear = if face.synthetic_italic {
+                        // cpui slants upright faces by ten degrees when the font lacks italic.
+                        10.0f32.to_radians().tan()
+                    } else {
+                        0.0
+                    };
+                    let bold_widen = (face.embolden_em * em).max(0.0);
                     let mut pb = SkPathBuilder::new();
                     for command in commands.iter() {
                         match *command {

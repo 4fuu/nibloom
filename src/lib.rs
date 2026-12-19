@@ -11,3 +11,9 @@ pub fn App() -> impl IntoElement {
     winc_backend::remote::forbid_blocking();
     winit::nsh::root()
 }
+
+/// The embedded fonts and configured font files recorded by the first
+/// `FontSystem::new`, for `Root::font`.
+pub fn startup_font_data() -> Vec<std::sync::Arc<[u8]>> {
+    cpui_render::startup_font_data()
+}

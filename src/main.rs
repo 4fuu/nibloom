@@ -18,9 +18,13 @@ use nsh_platform_windows as platform;
 fn main() -> impl std::process::Termination {
     env_logger::init();
     winit::nsh::start(
-        Box::new(|| {
+        Box::new(move || {
+            let mut root = platform::Root::of::<winc_nsh::App>();
+            for data in winc_nsh::startup_font_data() {
+                root = root.font(data);
+            }
             let _ = platform::run_app(
-                platform::AppSource::Rust(platform::Root::of::<winc_nsh::App>()),
+                platform::AppSource::Rust(root),
                 platform::AppOptions {
                     title: "Winc".to_owned(),
                     #[cfg(any(target_os = "linux", target_os = "windows"))]

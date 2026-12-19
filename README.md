@@ -17,6 +17,12 @@ cargo check --workspace --all-targets --locked
 cargo test --workspace --locked
 ```
 
+## Choose fonts and language
+
+Open Settings with the gear in the bottom-right corner. General offers Simplified Chinese, Traditional Chinese and English. Choose interface fonts under Appearance and code fonts under Editor. Each accepts font family names or font file paths, in fallback order. Terminal follows the editor unless you select a separate font.
+
+Winc tries your choices first. The **System Default** option restores the bundled fonts: Inter Variable and Noto Sans SC for the interface, Maple Mono CN for code, and Maple Mono NF CN for the terminal. No system installation is required. Include the [font licenses](assets/fonts/README.md) when distributing the executable.
+
 ## How it works
 
 `winc-app` is a git dependency pinned to one Winc revision

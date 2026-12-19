@@ -645,6 +645,7 @@ dependencies = [
  "fontdb",
  "nsh-core",
  "nsh-platform-macos",
+ "pangocairo",
  "skrifa",
  "tiny-skia",
  "unicode-segmentation",
@@ -4755,6 +4756,7 @@ dependencies = [
 name = "winc-nsh"
 version = "0.1.0"
 dependencies = [
+ "cpui-render",
  "env_logger",
  "nsh-base",
  "nsh-core",
