@@ -49,10 +49,6 @@ fn mono_set(specs: Vec<FontSpec>) -> FontSet {
 
 #[test]
 fn bundled_fonts_are_listed_and_pass_check() {
-    let Some(dir) = assets_fonts() else {
-        eprintln!("skipping bundled font assertions: assets/fonts is absent");
-        return;
-    };
     let families = installed_fonts();
     for name in [
         "Inter Variable",
@@ -68,26 +64,24 @@ fn bundled_fonts_are_listed_and_pass_check() {
         let expected_mono = name.starts_with("Maple Mono");
         assert_eq!(family.monospaced, expected_mono, "{name}");
     }
-    for file in [
-        "Inter.ttf",
-        "NotoSansSC.ttf",
-        "MapleMono-CN-Regular.ttf",
-        "MapleMono-NF-CN-Regular.ttf",
-    ] {
-        assert_eq!(
-            FontSpec::Path(dir.join(file)).check(),
-            Ok(()),
-            "{file} path check"
-        );
+    if let Some(dir) = assets_fonts() {
+        for file in [
+            "Inter.ttf",
+            "NotoSansSC.ttf",
+            "MapleMono-CN-Regular.ttf",
+            "MapleMono-NF-CN-Regular.ttf",
+        ] {
+            assert_eq!(
+                FontSpec::Path(dir.join(file)).check(),
+                Ok(()),
+                "{file} path check"
+            );
+        }
     }
 }
 
 #[test]
 fn variable_noto_renders_at_regular_weight_400() {
-    let Some(_dir) = assets_fonts() else {
-        eprintln!("skipping bundled font assertions: assets/fonts is absent");
-        return;
-    };
     let set = ui_set(vec![FontSpec::Name("Noto Sans SC".to_owned())]);
     let (_, regular) = render_ink(&set, Font::ui(64.0), "永");
     let (_, thin) = render_ink(
@@ -104,10 +98,6 @@ fn variable_noto_renders_at_regular_weight_400() {
 
 #[test]
 fn default_font_stacks_match_the_bundled_fonts() {
-    let Some(_dir) = assets_fonts() else {
-        eprintln!("skipping bundled font assertions: assets/fonts is absent");
-        return;
-    };
     let default = FontSystem::new(&FontSet::default()).unwrap();
     let explicit_ui = FontSystem::new(&ui_set(vec![
         FontSpec::Name("Inter Variable".to_owned()),
@@ -151,10 +141,6 @@ fn default_font_stacks_match_the_bundled_fonts() {
 
 #[test]
 fn terminal_follows_editor_then_uses_nf_fallback() {
-    let Some(_dir) = assets_fonts() else {
-        eprintln!("skipping bundled font assertions: assets/fonts is absent");
-        return;
-    };
     let mut set = FontSet::default();
     set.mono = vec![FontSpec::Name("Maple Mono CN".to_owned())];
     let terminal_kind = set.add(FontStack::monospaced(Vec::new()));
@@ -177,10 +163,6 @@ fn terminal_follows_editor_then_uses_nf_fallback() {
 
 #[test]
 fn user_fonts_and_fallbacks_keep_priority() {
-    let Some(dir) = assets_fonts() else {
-        eprintln!("skipping bundled font assertions: assets/fonts is absent");
-        return;
-    };
     let user = FontSystem::new(&ui_set(vec![
         FontSpec::Name("DejaVu Sans".to_owned()),
         FontSpec::Name("Noto Sans SC".to_owned()),
@@ -198,25 +180,46 @@ fn user_fonts_and_fallbacks_keep_priority() {
         default.measure(Font::ui(16.0), "Hello").to_bits()
     );
 
-    let inter_path = FontSpec::Path(dir.join("Inter.ttf"));
-    assert_eq!(inter_path.check(), Ok(()));
-    let path_system = FontSystem::new(&ui_set(vec![inter_path])).unwrap();
-    let name_system = FontSystem::new(&ui_set(vec![FontSpec::Name(
-        "Inter Variable".to_owned(),
-    )]))
-    .unwrap();
-    assert_eq!(
-        path_system.measure(Font::ui(16.0), "Hello").to_bits(),
-        name_system.measure(Font::ui(16.0), "Hello").to_bits()
+    if let Some(dir) = assets_fonts() {
+        let inter_path = FontSpec::Path(dir.join("Inter.ttf"));
+        assert_eq!(inter_path.check(), Ok(()));
+        let path_system = FontSystem::new(&ui_set(vec![inter_path])).unwrap();
+        let name_system = FontSystem::new(&ui_set(vec![FontSpec::Name(
+            "Inter Variable".to_owned(),
+        )]))
+        .unwrap();
+        assert_eq!(
+            path_system.measure(Font::ui(16.0), "Hello").to_bits(),
+            name_system.measure(Font::ui(16.0), "Hello").to_bits()
+        );
+    }
+}
+
+#[test]
+fn explicit_terminal_and_ui_fallbacks_use_builtins() {
+    let mut set = FontSet::default();
+    let terminal = set.add(FontStack::monospaced(vec![FontSpec::Name(
+        "DejaVu Sans".to_owned(),
+    )]));
+    let (_, nerd_ink) = render_ink(&set, Font::new(terminal, 32.0), "\u{f120}");
+    assert!(
+        nerd_ink > 0,
+        "an explicit terminal font should fall back to NF CN symbols"
+    );
+
+    let (_, cjk_ink) = render_ink(
+        &ui_set(vec![FontSpec::Name("DejaVu Sans".to_owned())]),
+        Font::ui(32.0),
+        "中文",
+    );
+    assert!(
+        cjk_ink > 0,
+        "a user UI font should fall back to embedded Noto Sans SC"
     );
 }
 
 #[test]
 fn set_fonts_changes_offscreen_rendering_immediately() {
-    let Some(_dir) = assets_fonts() else {
-        eprintln!("skipping bundled font assertions: assets/fonts is absent");
-        return;
-    };
     let mut renderer =
         Renderer::offscreen_with(320.0, 120.0, 1.0, Color::hex(0xffffff), &FontSet::default())
             .unwrap();

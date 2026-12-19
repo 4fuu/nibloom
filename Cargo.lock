@@ -4765,7 +4765,6 @@ dependencies = [
  "nsh-platform-windows",
  "winc-app",
  "winc-backend",
- "winc-config",
  "winit",
 ]
 

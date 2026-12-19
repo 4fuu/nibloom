@@ -5,12 +5,12 @@
 //! synchronous `Snapshot` cannot wait for NSH's asynchronous `Painter::render`,
 //! and Winc's own unit tests call text measurement without an engine, so the
 //! offscreen path rasterizes through `fontdb` and `skrifa` into `tiny-skia`.
-//! The fonts are the system's fonts and the bundled fonts under `assets/fonts`,
-//! resolved by family, weight and style, including variable-font weight axes.
+//! The fonts are the system's fonts and the embedded bundled fonts, resolved
+//! by family, weight and style, including variable-font weight axes.
 
 use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use fontdb::{Database, Family, ID, Query, Source, Stretch, Style, Weight};
@@ -19,79 +19,38 @@ use skrifa::outline::{DrawSettings, OutlinePen};
 use skrifa::raw::types::{NameId, Tag};
 use skrifa::{FontRef, MetadataProvider};
 
-use crate::{FontError, FontFamily, FontSpec, GenericFamily};
+use crate::{FontError, FontFamily, FontSet, FontSpec, GenericFamily};
 
-/// The bundled desktop fonts, in default stack order.
-pub(crate) const BUNDLED_FONT_FILES: [&str; 4] = [
-    "Inter.ttf",
-    "NotoSansSC.ttf",
-    "MapleMono-CN-Regular.ttf",
-    "MapleMono-NF-CN-Regular.ttf",
+/// The bundled desktop fonts, embedded in the executable in default stack order.
+pub(crate) const BUNDLED_FONTS: [(&str, &[u8]); 4] = [
+    ("Inter.ttf", include_bytes!("../../../assets/fonts/Inter.ttf")),
+    (
+        "NotoSansSC.ttf",
+        include_bytes!("../../../assets/fonts/NotoSansSC.ttf"),
+    ),
+    (
+        "MapleMono-CN-Regular.ttf",
+        include_bytes!("../../../assets/fonts/MapleMono-CN-Regular.ttf"),
+    ),
+    (
+        "MapleMono-NF-CN-Regular.ttf",
+        include_bytes!("../../../assets/fonts/MapleMono-NF-CN-Regular.ttf"),
+    ),
 ];
+
+pub(crate) fn bundled_font_data() -> &'static [(&'static str, &'static [u8])] {
+    &BUNDLED_FONTS
+}
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn bundled_dirs() -> Vec<PathBuf> {
-    let mut dirs = Vec::new();
-    if let Ok(exe) = std::env::current_exe() {
-        let mut dir = exe.parent().map(Path::to_path_buf);
-        for _ in 0..8 {
-            let Some(current) = dir else {
-                break;
-            };
-            dirs.push(current.join("assets").join("fonts"));
-            #[cfg(target_os = "macos")]
-            dirs.push(
-                current
-                    .join("..")
-                    .join("Resources")
-                    .join("assets")
-                    .join("fonts"),
-            );
-            dir = current.parent().map(Path::to_path_buf);
-        }
-    }
-    if let Ok(cwd) = std::env::current_dir() {
-        dirs.push(cwd.join("assets").join("fonts"));
-    }
-    let mut seen = HashSet::new();
-    dirs.retain(|dir| seen.insert(dir.clone()));
-    dirs
-}
-
-fn bundled_font_dir() -> Option<PathBuf> {
-    bundled_dirs().into_iter().find(|dir| {
-        BUNDLED_FONT_FILES
-            .iter()
-            .any(|name| dir.join(name).is_file())
-    })
-}
-
-pub(crate) fn bundled_font_paths() -> Vec<PathBuf> {
-    let Some(dir) = bundled_font_dir() else {
-        return Vec::new();
-    };
-    BUNDLED_FONT_FILES
-        .iter()
-        .map(|name| dir.join(name))
-        .filter(|path| path.is_file())
-        .collect()
-}
-
-pub(crate) fn bundled_font_data() -> Vec<(PathBuf, Vec<u8>)> {
-    bundled_font_paths()
-        .into_iter()
-        .filter_map(|path| std::fs::read(&path).ok().map(|bytes| (path, bytes)))
-        .collect()
-}
-
 static DB: LazyLock<Mutex<Database>> = LazyLock::new(|| {
     let mut db = Database::new();
     db.load_system_fonts();
-    for path in bundled_font_paths() {
-        let _ = load_path_ids(&mut db, &path);
+    for (_, bytes) in BUNDLED_FONTS {
+        db.load_font_data(bytes.to_vec());
     }
     Mutex::new(db)
 });
@@ -155,6 +114,11 @@ static NSH_REGISTERED: LazyLock<Mutex<HashSet<NshFontKey>>> = LazyLock::new(Defa
 static NSH_PENDING: LazyLock<Mutex<HashSet<NshFontKey>>> = LazyLock::new(Default::default);
 static NSH_FAILED: LazyLock<Mutex<HashSet<NshFontKey>>> = LazyLock::new(Default::default);
 static NSH_GENERATION: AtomicU64 = AtomicU64::new(0);
+
+static FONTS_INITIALIZED: AtomicBool = AtomicBool::new(false);
+static STARTUP_RECORDED: AtomicBool = AtomicBool::new(false);
+static STARTUP_PATHS: LazyLock<Mutex<Vec<PathBuf>>> = LazyLock::new(Default::default);
+static STARTUP_BYTES: LazyLock<Mutex<Vec<&'static [u8]>>> = LazyLock::new(Default::default);
 
 /// Metrics of a face in em units, y-down (descent positive).
 #[derive(Debug, Clone, Copy)]
@@ -711,22 +675,107 @@ impl CpuChain {
     }
 }
 
-/// Loads `paths` into the CPU database and records them as registered with
-/// NSH, for callers that also pass the same files to `Root::font`.
-pub(crate) fn preload_fonts(paths: &[PathBuf]) {
+fn font_specs_of(set: &FontSet) -> impl Iterator<Item = &FontSpec> {
+    set.ui
+        .iter()
+        .chain(&set.mono)
+        .chain(set.stacks.iter().flat_map(|stack| stack.fonts.iter()))
+}
+
+fn record_startup_fonts(set: &FontSet) {
+    if STARTUP_RECORDED.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let mut paths = Vec::new();
+    let mut bytes: Vec<&'static [u8]> = Vec::new();
+    for spec in font_specs_of(set) {
+        match spec {
+            FontSpec::Path(path) if !paths.contains(path) => paths.push(path.clone()),
+            FontSpec::Bytes(data)
+                if !bytes
+                    .iter()
+                    .any(|seen: &&[u8]| std::ptr::eq(*seen, *data)) =>
+            {
+                bytes.push(*data);
+            }
+            _ => {}
+        }
+    }
+    *lock(&STARTUP_PATHS) = paths;
+    *lock(&STARTUP_BYTES) = bytes;
+}
+
+/// Prepares embedded and configured fonts on the first `FontSystem::new`:
+/// batch-registers the Linux canvas fonts, registers bundled CoreText fonts on
+/// macOS, and records the configured files for `Root::font`.
+pub(crate) fn initialize_fonts(set: &FontSet) {
+    if FONTS_INITIALIZED.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    record_startup_fonts(set);
+    let mut paths = Vec::new();
+    let mut bytes_specs: Vec<&'static [u8]> = Vec::new();
+    for spec in font_specs_of(set) {
+        match spec {
+            FontSpec::Path(path) if path.is_file() && !paths.contains(path) => {
+                paths.push(path.clone());
+            }
+            FontSpec::Bytes(bytes)
+                if !bytes_specs
+                    .iter()
+                    .any(|seen| std::ptr::eq(*seen, *bytes)) =>
+            {
+                bytes_specs.push(*bytes);
+            }
+            _ => {}
+        }
+    }
     #[cfg(target_os = "linux")]
     {
         crate::canvas_fonts::bind_canvas_thread();
-        crate::canvas_fonts::add_paths(paths);
-    }
-    let mut db = lock(&DB);
-    let mut registered = lock(&NSH_REGISTERED);
-    for path in paths {
-        let ids = load_path_ids(&mut db, path);
-        if !ids.is_empty() {
-            registered.insert(NshFontKey::Path(path.clone()));
+        crate::canvas_fonts::add_bundled_and_paths(&BUNDLED_FONTS, &paths);
+        for data in bytes_specs {
+            let _ = crate::canvas_fonts::add_bytes(data);
         }
     }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = (&paths, &bytes_specs);
+        crate::text::register_bundled_core_text();
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let mut db = lock(&DB);
+        let mut registered = lock(&NSH_REGISTERED);
+        for path in &paths {
+            let ids = load_path_ids(&mut db, path);
+            if !ids.is_empty() {
+                registered.insert(NshFontKey::Path(path.clone()));
+            }
+        }
+    }
+}
+
+/// The embedded fonts followed by the configured font files recorded by the
+/// first `FontSystem::new`, for `Root::font`.
+pub(crate) fn startup_font_data() -> Vec<Arc<[u8]>> {
+    let mut fonts = Vec::new();
+    for (_, bytes) in BUNDLED_FONTS {
+        fonts.push(Arc::<[u8]>::from(bytes));
+    }
+    for path in lock(&STARTUP_PATHS).iter() {
+        if !path.is_file() {
+            continue;
+        }
+        match std::fs::read(path) {
+            Ok(data) => fonts.push(Arc::from(data)),
+            Err(error) => eprintln!("winc: cannot read font {}: {error}", path.display()),
+        }
+    }
+    for bytes in lock(&STARTUP_BYTES).iter() {
+        fonts.push(Arc::from(*bytes));
+    }
+    fonts
 }
 
 pub(crate) fn ensure_nsh_registered(spec: &FontSpec) {
@@ -735,52 +784,100 @@ pub(crate) fn ensure_nsh_registered(spec: &FontSpec) {
         FontSpec::Bytes(bytes) => NshFontKey::Bytes(bytes.as_ptr() as usize, bytes.len()),
         _ => return,
     };
-    if !crate::text::nsh_runtime_available() {
-        return;
-    }
-    {
-        if lock(&NSH_REGISTERED).contains(&key)
-            || lock(&NSH_FAILED).contains(&key)
-            || !lock(&NSH_PENDING).insert(key.clone())
+    #[cfg(target_os = "linux")]
+    if let FontSpec::Path(path) = spec {
+        if crate::canvas_fonts::configured()
+            && !crate::canvas_fonts::contains_path(path)
+            && path.is_file()
         {
+            crate::canvas_fonts::add_path(path);
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        if lock(&NSH_REGISTERED).contains(&key) || lock(&NSH_FAILED).contains(&key) {
             return;
         }
-    }
-    let data = match spec {
-        FontSpec::Path(path) => match std::fs::read(path) {
-            Ok(data) => data,
-            Err(_) => {
-                lock(&NSH_PENDING).remove(&key);
-                return;
-            }
-        },
-        FontSpec::Bytes(bytes) => bytes.to_vec(),
-        _ => unreachable!(),
-    };
-    #[cfg(target_os = "linux")]
-    match spec {
-        FontSpec::Path(path) => crate::canvas_fonts::add_path(path),
-        FontSpec::Bytes(_) => {
-            let _ = crate::canvas_fonts::add_bytes(&data);
-        }
-        _ => {}
-    }
-    let answer = nsh_core::element::register_font(data);
-    let pending_key = key.clone();
-    nsh_core::element::spawn(async move {
-        match answer.await {
-            Ok(_) => {
-                lock(&NSH_PENDING).remove(&pending_key);
-                lock(&NSH_REGISTERED).insert(pending_key);
+        let data = match spec {
+            FontSpec::Path(path) => match std::fs::read(path) {
+                Ok(data) => data,
+                Err(_) => {
+                    lock(&NSH_FAILED).insert(key);
+                    return;
+                }
+            },
+            FontSpec::Bytes(bytes) => bytes.to_vec(),
+            _ => unreachable!(),
+        };
+        match crate::text::register_core_text_font(&data) {
+            Ok(()) => {
+                lock(&NSH_REGISTERED).insert(key);
                 NSH_GENERATION.fetch_add(1, Ordering::Release);
+                if crate::text::nsh_runtime_available() {
+                    let answer = nsh_core::element::register_font(data);
+                    nsh_core::element::spawn(async move {
+                        if let Err(error) = answer.await {
+                            eprintln!("cpui-render: cannot register font with NSH: {error}");
+                        }
+                    });
+                }
             }
             Err(error) => {
                 eprintln!("cpui-render: cannot register font with NSH: {error}");
-                lock(&NSH_PENDING).remove(&pending_key);
-                lock(&NSH_FAILED).insert(pending_key);
+                lock(&NSH_FAILED).insert(key);
             }
         }
-    });
+        return;
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        if !crate::text::nsh_runtime_available() {
+            return;
+        }
+        {
+            if lock(&NSH_REGISTERED).contains(&key)
+                || lock(&NSH_FAILED).contains(&key)
+                || !lock(&NSH_PENDING).insert(key.clone())
+            {
+                return;
+            }
+        }
+        let data = match spec {
+            FontSpec::Path(path) => match std::fs::read(path) {
+                Ok(data) => data,
+                Err(_) => {
+                    lock(&NSH_PENDING).remove(&key);
+                    return;
+                }
+            },
+            FontSpec::Bytes(bytes) => bytes.to_vec(),
+            _ => unreachable!(),
+        };
+        #[cfg(target_os = "linux")]
+        match spec {
+            FontSpec::Path(path) => crate::canvas_fonts::add_path(path),
+            FontSpec::Bytes(_) => {
+                let _ = crate::canvas_fonts::add_bytes(&data);
+            }
+            _ => {}
+        }
+        let answer = nsh_core::element::register_font(data);
+        let pending_key = key.clone();
+        nsh_core::element::spawn(async move {
+            match answer.await {
+                Ok(_) => {
+                    lock(&NSH_PENDING).remove(&pending_key);
+                    lock(&NSH_REGISTERED).insert(pending_key);
+                    NSH_GENERATION.fetch_add(1, Ordering::Release);
+                }
+                Err(error) => {
+                    eprintln!("cpui-render: cannot register font with NSH: {error}");
+                    lock(&NSH_PENDING).remove(&pending_key);
+                    lock(&NSH_FAILED).insert(pending_key);
+                }
+            }
+        });
+    }
 }
 
 pub(crate) fn ensure_specs_registered(specs: &[FontSpec]) {
@@ -793,6 +890,11 @@ pub(crate) fn spec_is_nsh_visible(spec: &FontSpec) -> bool {
     match spec {
         FontSpec::Name(_) | FontSpec::Generic(_) => true,
         FontSpec::Path(path) => {
+            // A missing path is skipped by the CSS family list, as are Winc's
+            // optional preferred_mono files when they are not installed.
+            if !path.is_file() {
+                return true;
+            }
             #[cfg(target_os = "linux")]
             if crate::canvas_fonts::configured() && crate::canvas_fonts::contains_path(path) {
                 return true;
@@ -944,4 +1046,17 @@ pub(crate) fn family_name_of_spec(spec: &FontSpec) -> Option<String> {
     let (id, _) = base_for_spec(&mut db, spec, false)?;
     let info = db.face(id)?;
     info.families.first().map(|(name, _)| name.clone())
+}
+
+/// The CSS weight that keeps a specified font file's face: its family name
+/// may also exist on the system with other weights, which Pango would pick
+/// from the requested weight alone. Variable fonts follow the request.
+pub(crate) fn css_weight_of_spec(spec: &FontSpec, weight: u16, italic: bool) -> Option<u16> {
+    let mut db = lock(&DB);
+    let (base, pool) = base_for_spec(&mut db, spec, italic)?;
+    if wght_axis_of(&db, base).is_some() {
+        return Some(weight);
+    }
+    let face = select_weight(&db, base, weight, italic, pool.as_deref())?;
+    db.face(face.id).map(|info| info.weight.0)
 }

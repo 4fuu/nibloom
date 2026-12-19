@@ -17,13 +17,11 @@ use nsh_platform_windows as platform;
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 fn main() -> impl std::process::Termination {
     env_logger::init();
-    let startup_fonts = winc_nsh::startup_fonts();
-    winc_nsh::preload_startup_fonts(&startup_fonts);
     winit::nsh::start(
         Box::new(move || {
             let mut root = platform::Root::of::<winc_nsh::App>();
-            for (_path, bytes) in startup_fonts {
-                root = root.font(bytes);
+            for data in winc_nsh::startup_font_data() {
+                root = root.font(data);
             }
             let _ = platform::run_app(
                 platform::AppSource::Rust(root),

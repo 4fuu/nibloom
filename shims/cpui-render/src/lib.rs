@@ -65,16 +65,14 @@ pub use text::{
 pub use vector::{FillRule, LineCap, LineJoin, Path, PathList, StrokeStyle};
 pub use wallpaper::{Wallpaper, WallpaperFit};
 
-/// The bundled font files found beside the app or in `assets/fonts`, in
-/// default stack order, with their contents for registration before the first
-/// NSH render.
-pub fn bundled_font_data() -> Vec<(std::path::PathBuf, Vec<u8>)> {
+/// The bundled font files embedded in the executable, in default stack order,
+/// with their names and contents for registration before the first NSH render.
+pub fn bundled_font_data() -> &'static [(&'static str, &'static [u8])] {
     fonts_cpu::bundled_font_data()
 }
 
-/// Loads `paths` into the CPU font database before the first measurement and
-/// records them as registered with NSH. Call it for the files passed to
-/// `Root::font`, before starting NSH.
-pub fn preload_fonts(paths: &[std::path::PathBuf]) {
-    fonts_cpu::preload_fonts(paths);
+/// The embedded fonts followed by the configured font files recorded by the
+/// first `FontSystem::new`, for `Root::font`.
+pub fn startup_font_data() -> Vec<std::sync::Arc<[u8]>> {
+    fonts_cpu::startup_font_data()
 }

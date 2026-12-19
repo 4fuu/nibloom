@@ -680,13 +680,41 @@ pub(crate) fn nsh_available() -> bool {
     nsh_runtime_available()
 }
 
+#[cfg(target_os = "macos")]
+thread_local! {
+    static CORE_TEXT: RefCell<Option<nsh_platform_macos::CoreTextEngine>> =
+        const { RefCell::new(None) };
+}
+
+/// Registers font data synchronously with the thread's CoreText engine,
+/// which also clears its cached faces and bumps NSH's registration counter.
+#[cfg(target_os = "macos")]
+pub(crate) fn register_core_text_font(data: &[u8]) -> Result<(), String> {
+    CORE_TEXT.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        let engine = slot.get_or_insert_with(nsh_platform_macos::CoreTextEngine::default);
+        <nsh_platform_macos::CoreTextEngine as nsh_core::TextEngine>::register_font(engine, data)
+    })
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn register_bundled_core_text() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static DONE: AtomicBool = AtomicBool::new(false);
+    if DONE.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    for (name, bytes) in crate::fonts_cpu::BUNDLED_FONTS {
+        if let Err(error) = register_core_text_font(bytes) {
+            eprintln!("cpui-render: cannot register bundled font {name} with CoreText: {error}");
+        }
+    }
+}
+
 /// Measures through NSH's text engine. Only call when [`nsh_available`].
 #[cfg(target_os = "macos")]
 pub(crate) fn nsh_text_metrics(font_css: &str, text: &str) -> nsh_core::canvas::TextMetrics {
-    thread_local! {
-        static CORE_TEXT: std::cell::RefCell<Option<nsh_platform_macos::CoreTextEngine>> =
-            const { std::cell::RefCell::new(None) };
-    }
+    register_bundled_core_text();
     CORE_TEXT.with(|slot| {
         let mut slot = slot.borrow_mut();
         let engine = slot.get_or_insert_with(nsh_platform_macos::CoreTextEngine::default);
@@ -729,90 +757,113 @@ fn font_key(font: Font) -> FontKey {
 const DEFAULT_UI_FONTS: [&str; 2] = ["Inter Variable", "Noto Sans SC"];
 const DEFAULT_EDITOR_FONT: &str = "Maple Mono CN";
 const DEFAULT_TERMINAL_FONT: &str = "Maple Mono NF CN";
+/// macOS CoreText reports fractional advances; scaling up would select a
+/// different optical size (`opsz`) for variable fonts such as Inter.
+#[cfg(target_os = "macos")]
+const NSH_MEASURE_SCALE: f32 = 1.0;
+#[cfg(not(target_os = "macos"))]
 const NSH_MEASURE_SCALE: f32 = 16.0;
 
-fn default_specs(names: &[&str]) -> Vec<FontSpec> {
-    names
-        .iter()
-        .map(|name| FontSpec::Name((*name).to_owned()))
-        .collect()
+fn push_unique(specs: &mut Vec<FontSpec>, spec: FontSpec) {
+    if !specs.contains(&spec) {
+        specs.push(spec);
+    }
 }
 
-fn is_preferred_mono(spec: &FontSpec) -> bool {
-    let FontSpec::Path(path) = spec else {
-        return false;
-    };
-    let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
-        return false;
-    };
-    if !matches!(name, "JetBrainsMono-Regular.ttf" | "JetBrainsMono[wght].ttf") {
-        return false;
+fn append_defaults(specs: &mut Vec<FontSpec>, names: &[&str]) {
+    for name in names {
+        push_unique(specs, FontSpec::Name((*name).to_owned()));
     }
-    let parent = path
-        .parent()
-        .and_then(|parent| parent.file_name())
-        .and_then(|name| name.to_str());
-    let grandparent = path
-        .parent()
-        .and_then(|parent| parent.parent())
-        .and_then(|parent| parent.file_name())
-        .and_then(|name| name.to_str());
-    parent == Some("Fonts") && grandparent == Some("Library")
 }
 
-/// Splits Winc's configured editor fonts from the macOS JetBrains paths its
-/// `preferred_mono` appends; those paths are fallbacks, not a user choice.
-fn split_mono(set: &FontSet) -> (Vec<FontSpec>, Vec<FontSpec>) {
-    let mut user = Vec::new();
-    let mut preferred = Vec::new();
-    for spec in &set.mono {
-        if is_preferred_mono(spec) {
-            preferred.push(spec.clone());
-        } else {
-            user.push(spec.clone());
-        }
+/// Winc's `preferred_mono` list for `home` on macOS; Winc appends this exact
+/// trailing group after the configured editor fonts.
+fn preferred_mono_paths(home: Option<&std::path::Path>) -> Vec<FontSpec> {
+    let home = home.map(|home| home.join("Library/Fonts"));
+    let dirs = home.into_iter().chain([PathBuf::from("/Library/Fonts")]);
+    dirs.flat_map(|dir| {
+        ["JetBrainsMono-Regular.ttf", "JetBrainsMono[wght].ttf"]
+            .map(|file| FontSpec::Path(dir.join(file)))
+    })
+    .collect()
+}
+
+fn upstream_preferred_mono() -> Vec<FontSpec> {
+    if !cfg!(target_os = "macos") {
+        return Vec::new();
     }
-    (user, preferred)
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    preferred_mono_paths(home.as_deref())
+}
+
+/// Splits off only Winc's exact trailing `preferred_mono` suffix; a
+/// user-specified path that merely has the same file name stays a choice.
+fn split_mono(set: &FontSet, preferred: &[FontSpec]) -> (Vec<FontSpec>, Vec<FontSpec>) {
+    if !preferred.is_empty()
+        && set.mono.len() >= preferred.len()
+        && &set.mono[set.mono.len() - preferred.len()..] == preferred
+    {
+        (
+            set.mono[..set.mono.len() - preferred.len()].to_vec(),
+            preferred.to_vec(),
+        )
+    } else {
+        (set.mono.clone(), Vec::new())
+    }
 }
 
 fn ui_specs(set: &FontSet) -> Vec<FontSpec> {
-    if set.ui.is_empty() {
-        default_specs(&DEFAULT_UI_FONTS)
-    } else {
-        set.ui.clone()
-    }
-}
-
-fn editor_specs(set: &FontSet) -> Vec<FontSpec> {
-    let (user, preferred) = split_mono(set);
-    let mut specs = if user.is_empty() {
-        default_specs(&[DEFAULT_EDITOR_FONT])
-    } else {
-        user
-    };
-    specs.extend(preferred);
+    let mut specs = set.ui.clone();
+    append_defaults(&mut specs, &DEFAULT_UI_FONTS);
     specs
 }
 
-fn custom_specs(set: &FontSet, stack: &FontStack) -> Vec<FontSpec> {
+fn editor_specs_with(set: &FontSet, preferred: &[FontSpec]) -> Vec<FontSpec> {
+    let (user, stripped) = split_mono(set, preferred);
+    let mut specs = user;
+    append_defaults(&mut specs, &[DEFAULT_EDITOR_FONT]);
+    for spec in stripped {
+        push_unique(&mut specs, spec);
+    }
+    specs
+}
+
+fn editor_specs(set: &FontSet) -> Vec<FontSpec> {
+    editor_specs_with(set, &upstream_preferred_mono())
+}
+
+fn custom_specs_with(set: &FontSet, stack: &FontStack, preferred: &[FontSpec]) -> Vec<FontSpec> {
     if stack.monospaced {
-        let (user, _preferred) = split_mono(set);
-        let mut specs = if stack.fonts.is_empty() {
-            user
+        if stack.fonts.is_empty() {
+            let (user, _preferred) = split_mono(set, preferred);
+            let mut specs = user;
+            push_unique(
+                &mut specs,
+                FontSpec::Name(DEFAULT_TERMINAL_FONT.to_owned()),
+            );
+            specs
         } else {
             let mut specs = stack.fonts.clone();
-            specs.extend(editor_specs(set));
+            for spec in editor_specs_with(set, preferred) {
+                push_unique(&mut specs, spec);
+            }
+            push_unique(
+                &mut specs,
+                FontSpec::Name(DEFAULT_TERMINAL_FONT.to_owned()),
+            );
             specs
-        };
-        if stack.fonts.is_empty() {
-            specs.push(FontSpec::Name(DEFAULT_TERMINAL_FONT.to_owned()));
         }
-        specs
     } else {
         let mut specs = stack.fonts.clone();
-        specs.extend(ui_specs(set));
+        for spec in ui_specs(set) {
+            push_unique(&mut specs, spec);
+        }
         specs
     }
+}
+
+fn custom_specs(set: &FontSet, stack: &FontStack) -> Vec<FontSpec> {
+    custom_specs_with(set, stack, &upstream_preferred_mono())
 }
 
 struct ResolvedKind {
@@ -882,14 +933,27 @@ fn quote_family(name: &str) -> String {
     format!("\"{escaped}\"")
 }
 
-fn family_list_css(resolved: &ResolvedKind, default_generic: GenericFamily) -> String {
+fn family_list_css(
+    resolved: &ResolvedKind,
+    default_generic: GenericFamily,
+    weight: u16,
+    italic: bool,
+) -> (String, u16) {
     let mut families = Vec::new();
+    let mut css_weight = weight;
     for spec in &resolved.specs {
         let family = match spec {
             FontSpec::Name(name) => quote_family(name),
             FontSpec::Generic(generic) => generic.css_name().to_string(),
             FontSpec::Path(_) | FontSpec::Bytes(_) => {
                 if let Some(name) = fonts_cpu::family_name_of_spec(spec) {
+                    if families.is_empty() {
+                        if let Some(face_weight) =
+                            fonts_cpu::css_weight_of_spec(spec, weight, italic)
+                        {
+                            css_weight = face_weight;
+                        }
+                    }
                     quote_family(&name)
                 } else {
                     continue;
@@ -904,7 +968,7 @@ fn family_list_css(resolved: &ResolvedKind, default_generic: GenericFamily) -> S
     if !families.iter().any(|f| f == &fallback) {
         families.push(fallback);
     }
-    families.join(", ")
+    (families.join(", "), css_weight)
 }
 
 struct FontSystemInner {
@@ -954,7 +1018,8 @@ impl FontSystemInner {
             return Arc::clone(css);
         }
         let (resolved, weight) = self.resolved(font);
-        let families = family_list_css(&resolved, resolved.generic);
+        let (families, css_weight) =
+            family_list_css(&resolved, resolved.generic, weight, font.italic);
         let size = (font.size * scale).max(0.01);
         let mut css = String::new();
         if font.italic {
@@ -963,7 +1028,7 @@ impl FontSystemInner {
         if font.tabular_nums {
             css.push_str("tabular-nums ");
         }
-        css.push_str(&format!("{weight} {size}px {families}"));
+        css.push_str(&format!("{css_weight} {size}px {families}"));
         let css: Arc<str> = css.into();
         if self.css_cache.len() > 1024 {
             self.css_cache.clear();
@@ -1172,6 +1237,7 @@ fn register_fonts_in(set: &FontSet) {
 impl FontSystem {
     /// Loads the fonts and weights in `fonts`.
     pub fn new(fonts: &FontSet) -> Result<FontSystem, Error> {
+        fonts_cpu::initialize_fonts(fonts);
         register_fonts_in(fonts);
         let resolved = resolve_kind(fonts, FontKind::Ui);
         let weight = effective_weight(&resolved, Font::ui(16.0));
@@ -1528,7 +1594,12 @@ mod tests {
         ];
         assert_eq!(
             names(&user_ui, FontKind::Ui),
-            ["User Sans", "Fallback Sans"]
+            [
+                "User Sans",
+                "Fallback Sans",
+                "Inter Variable",
+                "Noto Sans SC",
+            ]
         );
 
         let mut user_editor = FontSet::default();
@@ -1538,7 +1609,7 @@ mod tests {
         ];
         assert_eq!(
             names(&user_editor, FontKind::Mono),
-            ["Editor Mono", "Editor Fallback"]
+            ["Editor Mono", "Editor Fallback", "Maple Mono CN"]
         );
         let terminal = user_editor.add(FontStack::monospaced(Vec::new()));
         assert_eq!(
@@ -1551,49 +1622,113 @@ mod tests {
             "Terminal Choice".to_owned(),
         )]));
         assert_eq!(
-            names(&user_terminal, kind)[0],
-            "Terminal Choice"
+            names(&user_terminal, kind),
+            ["Terminal Choice", "Maple Mono CN", "Maple Mono NF CN"]
+        );
+
+        let mut explicit_terminal = FontSet::default();
+        explicit_terminal.mono = vec![FontSpec::Name("Editor Mono".to_owned())];
+        let kind = explicit_terminal.add(FontStack::monospaced(vec![FontSpec::Name(
+            "Terminal Choice".to_owned(),
+        )]));
+        assert_eq!(
+            names(&explicit_terminal, kind),
+            [
+                "Terminal Choice",
+                "Editor Mono",
+                "Maple Mono CN",
+                "Maple Mono NF CN",
+            ]
+        );
+
+        let mut repeated = FontSet::default();
+        repeated.ui = vec![
+            FontSpec::Name("Inter Variable".to_owned()),
+            FontSpec::Name("Inter Variable".to_owned()),
+        ];
+        assert_eq!(
+            names(&repeated, FontKind::Ui),
+            ["Inter Variable", "Inter Variable", "Noto Sans SC"]
         );
     }
 
     #[test]
-    fn preferred_mono_paths_are_not_an_editor_choice() {
-        let mut set = FontSet::default();
-        set.mono = vec![
-            FontSpec::Path(PathBuf::from(
-                "/Library/Fonts/JetBrainsMono-Regular.ttf",
-            )),
-            FontSpec::Path(PathBuf::from(
-                "/Users/test/Library/Fonts/JetBrainsMono[wght].ttf",
-            )),
-        ];
+    fn preferred_mono_paths_only_strip_the_exact_upstream_suffix() {
+        let preferred = preferred_mono_paths(Some(std::path::Path::new("/Users/test")));
         assert_eq!(
-            names(&set, FontKind::Mono),
+            spec_names(&preferred),
             [
-                "Maple Mono CN",
-                "/Library/Fonts/JetBrainsMono-Regular.ttf",
+                "/Users/test/Library/Fonts/JetBrainsMono-Regular.ttf",
                 "/Users/test/Library/Fonts/JetBrainsMono[wght].ttf",
+                "/Library/Fonts/JetBrainsMono-Regular.ttf",
+                "/Library/Fonts/JetBrainsMono[wght].ttf",
             ]
         );
-        let terminal = set.add(FontStack::monospaced(Vec::new()));
-        assert_eq!(names(&set, terminal), ["Maple Mono NF CN"]);
 
-        let mut user = FontSet::default();
-        user.mono = vec![
-            FontSpec::Name("Editor Choice".to_owned()),
-            FontSpec::Path(PathBuf::from(
-                "/Library/Fonts/JetBrainsMono-Regular.ttf",
-            )),
-        ];
-        let terminal = user.add(FontStack::monospaced(Vec::new()));
+        let mut set = FontSet::default();
+        set.mono = vec![FontSpec::Name("Editor Choice".to_owned())];
+        set.mono.extend(preferred.clone());
+        let (user, stripped) = split_mono(&set, &preferred);
+        assert_eq!(spec_names(&user), ["Editor Choice"]);
+        assert_eq!(stripped, preferred);
+        let terminal = FontStack::monospaced(Vec::new());
         assert_eq!(
-            names(&user, terminal),
+            spec_names(&custom_specs_with(&set, &terminal, &preferred)),
             ["Editor Choice", "Maple Mono NF CN"]
         );
         assert_eq!(
-            names(&user, FontKind::Mono),
-            ["Editor Choice", "/Library/Fonts/JetBrainsMono-Regular.ttf"]
+            spec_names(&editor_specs_with(&set, &preferred)),
+            [
+                "Editor Choice",
+                "Maple Mono CN",
+                "/Users/test/Library/Fonts/JetBrainsMono-Regular.ttf",
+                "/Users/test/Library/Fonts/JetBrainsMono[wght].ttf",
+                "/Library/Fonts/JetBrainsMono-Regular.ttf",
+                "/Library/Fonts/JetBrainsMono[wght].ttf",
+            ]
         );
+
+        let path = FontSpec::Path(PathBuf::from(
+            "/Library/Fonts/JetBrainsMono-Regular.ttf",
+        ));
+        let mut user = FontSet::default();
+        user.mono = vec![path.clone()];
+        let (kept, stripped) = split_mono(&user, &preferred);
+        assert_eq!(kept, [path.clone()]);
+        assert!(stripped.is_empty());
+        assert_eq!(
+            names(&user, FontKind::Mono),
+            [
+                "/Library/Fonts/JetBrainsMono-Regular.ttf",
+                "Maple Mono CN",
+            ]
+        );
+        let terminal = user.add(FontStack::monospaced(Vec::new()));
+        assert_eq!(
+            names(&user, terminal),
+            [
+                "/Library/Fonts/JetBrainsMono-Regular.ttf",
+                "Maple Mono NF CN",
+            ]
+        );
+
+        #[cfg(not(target_os = "macos"))]
+        assert!(upstream_preferred_mono().is_empty());
+
+        let user_pair = preferred_mono_paths(None);
+        assert_eq!(
+            spec_names(&user_pair),
+            [
+                "/Library/Fonts/JetBrainsMono-Regular.ttf",
+                "/Library/Fonts/JetBrainsMono[wght].ttf",
+            ]
+        );
+        let mut duplicate = FontSet::default();
+        duplicate.mono = user_pair.clone();
+        duplicate.mono.extend(user_pair.clone());
+        let (kept, stripped) = split_mono(&duplicate, &user_pair);
+        assert_eq!(kept, user_pair);
+        assert_eq!(stripped.len(), 2);
     }
 
     #[test]
@@ -1630,8 +1765,33 @@ mod tests {
         let user_system = FontSystem::new(&user).unwrap();
         assert_eq!(
             user_system.css_font(Font::ui(13.0), 1.0).as_ref(),
-            "400 13px \"User Sans\", \"Noto Sans SC\", system-ui"
+            "400 13px \"User Sans\", \"Noto Sans SC\", \"Inter Variable\", system-ui"
         );
+    }
+
+    #[test]
+    fn missing_font_paths_are_skipped_not_blocking_nsh() {
+        let path = PathBuf::from("/nonexistent/winc-missing-font.ttf");
+        assert!(!path.exists());
+        assert!(fonts_cpu::spec_is_nsh_visible(&FontSpec::Path(path)));
+    }
+
+    #[test]
+    fn specified_static_font_path_keeps_its_face_weight_in_css() {
+        let candidates = [
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+            "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf",
+        ];
+        let Some(path) = candidates.iter().map(PathBuf::from).find(|path| path.is_file())
+        else {
+            eprintln!("skipping static font path weight assertion: DejaVuSans-Bold.ttf is absent");
+            return;
+        };
+        let mut set = FontSet::default();
+        set.ui = vec![FontSpec::Path(path)];
+        let system = FontSystem::new(&set).unwrap();
+        let css = system.css_font(Font::ui(16.0), 1.0);
+        assert!(css.starts_with("700 16px \"DejaVu Sans\""), "{css}");
     }
 
     #[test]

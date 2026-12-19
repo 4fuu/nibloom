@@ -112,6 +112,23 @@ pub(crate) fn add_paths(paths: &[PathBuf]) {
     }
 }
 
+/// Materializes the embedded and user fonts together, then adds them to the
+/// canvas font map in one configuration rebuild.
+pub(crate) fn add_bundled_and_paths(bundled: &[(&str, &[u8])], paths: &[PathBuf]) {
+    let mut all = Vec::with_capacity(bundled.len() + paths.len());
+    for (_, data) in bundled {
+        if let Some(path) = materialize(data) {
+            all.push(path);
+        }
+    }
+    for path in paths {
+        if path.is_file() {
+            all.push(path.clone());
+        }
+    }
+    add_paths(&all);
+}
+
 /// Whether the default font map has been given the app's fonts.
 pub(crate) fn configured() -> bool {
     CONFIGURED.load(Ordering::Acquire)
@@ -129,30 +146,28 @@ pub(crate) fn add_path(path: &Path) {
     add_paths(&[path.to_path_buf()]);
 }
 
-/// Materializes `data` so Fontconfig can load it and adds it to the canvas
-/// font map. Returns the file written.
-pub(crate) fn add_bytes(data: &[u8]) -> Option<PathBuf> {
+/// Writes `data` to NSH's content-addressed user cache path, reusing the
+/// file NSH itself would create for the same bytes.
+fn materialize(data: &[u8]) -> Option<PathBuf> {
     let mut hasher = DefaultHasher::new();
     data.hash(&mut hasher);
-    let dir = cache_dir()?.join("winc-nsh").join("fonts");
-    std::fs::create_dir_all(&dir).ok()?;
+    let dir = pangocairo::glib::user_cache_dir().join("nsh").join("fonts");
     let path = dir.join(format!("{:016x}.ttf", hasher.finish()));
-    if !path.is_file() {
+    if !path.exists() {
+        std::fs::create_dir_all(&dir).ok()?;
         let tmp = path.with_extension(format!("{}.tmp", std::process::id()));
         std::fs::write(&tmp, data).ok()?;
         std::fs::rename(&tmp, &path).ok()?;
     }
-    add_path(&path);
     Some(path)
 }
 
-fn cache_dir() -> Option<PathBuf> {
-    if let Some(dir) = std::env::var_os("XDG_CACHE_HOME").filter(|dir| !dir.is_empty()) {
-        return Some(PathBuf::from(dir));
-    }
-    std::env::var_os("HOME")
-        .filter(|home| !home.is_empty())
-        .map(|home| PathBuf::from(home).join(".cache"))
+/// Materializes `data` so Fontconfig can load it and adds it to the canvas
+/// font map. Returns the file written.
+pub(crate) fn add_bytes(data: &[u8]) -> Option<PathBuf> {
+    let path = materialize(data)?;
+    add_path(&path);
+    Some(path)
 }
 
 fn apply(paths: &[PathBuf]) {
@@ -182,9 +197,8 @@ fn apply(paths: &[PathBuf]) {
             .unwrap_or_else(PoisonError::into_inner)
             .replace(FontConfig(FcConfigReference(config.0)));
         drop(previous);
-        if std::thread::current().id() == canvas_thread() {
-            apply_canvas(config.0);
-        } else {
+        apply_canvas(config.0);
+        if std::thread::current().id() != canvas_thread() {
             let config = FontConfig(FcConfigReference(config.0));
             pangocairo::glib::MainContext::default().invoke(move || config.apply_canvas());
         }
@@ -317,34 +331,17 @@ fn pango_weight(weight: u16) -> pango::Weight {
 mod tests {
     use super::*;
 
-    fn asset_dir() -> Option<PathBuf> {
-        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .parent()?
-            .parent()?
-            .join("assets")
-            .join("fonts");
-        ["Inter.ttf", "NotoSansSC.ttf", "MapleMono-CN-Regular.ttf", "MapleMono-NF-CN-Regular.ttf"]
-            .iter()
-            .all(|name| dir.join(name).is_file())
-            .then_some(dir)
-    }
-
     #[test]
     fn default_pango_map_gets_bundled_families() {
-        let Some(dir) = asset_dir() else {
-            eprintln!("skipping canvas font map assertion: assets/fonts is absent");
-            return;
-        };
-        let paths: Vec<PathBuf> = [
-            "Inter.ttf",
-            "NotoSansSC.ttf",
-            "MapleMono-CN-Regular.ttf",
-            "MapleMono-NF-CN-Regular.ttf",
-        ]
-        .iter()
-        .map(|name| dir.join(name))
-        .collect();
-        add_paths(&paths);
+        let bundled = crate::fonts_cpu::bundled_font_data();
+        add_bundled_and_paths(bundled, &[]);
+        // Another test in this process may have registered the paths and
+        // claimed the canvas thread first; apply the map on this thread too.
+        let paths: Vec<PathBuf> = bundled
+            .iter()
+            .filter_map(|(_, data)| materialize(data))
+            .collect();
+        apply(&paths);
 
         let mut families: Vec<String> = Vec::new();
         unsafe {
