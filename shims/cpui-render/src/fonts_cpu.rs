@@ -5,27 +5,94 @@
 //! synchronous `Snapshot` cannot wait for NSH's asynchronous `Painter::render`,
 //! and Winc's own unit tests call text measurement without an engine, so the
 //! offscreen path rasterizes through `fontdb` and `skrifa` into `tiny-skia`.
-//! The fonts are the system's fonts, resolved by family, weight and style.
+//! The fonts are the system's fonts and the bundled fonts under `assets/fonts`,
+//! resolved by family, weight and style, including variable-font weight axes.
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use fontdb::{Database, Family, ID, Query, Source, Stretch, Style, Weight};
-use skrifa::instance::{LocationRef, Size};
+use skrifa::instance::{Location, LocationRef, Size};
 use skrifa::outline::{DrawSettings, OutlinePen};
-use skrifa::raw::types::NameId;
+use skrifa::raw::types::{NameId, Tag};
 use skrifa::{FontRef, MetadataProvider};
 
 use crate::{FontError, FontFamily, FontSpec, GenericFamily};
+
+/// The bundled desktop fonts, in default stack order.
+pub(crate) const BUNDLED_FONT_FILES: [&str; 4] = [
+    "Inter.ttf",
+    "NotoSansSC.ttf",
+    "MapleMono-CN-Regular.ttf",
+    "MapleMono-NF-CN-Regular.ttf",
+];
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+fn bundled_dirs() -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    if let Ok(exe) = std::env::current_exe() {
+        let mut dir = exe.parent().map(Path::to_path_buf);
+        for _ in 0..8 {
+            let Some(current) = dir else {
+                break;
+            };
+            dirs.push(current.join("assets").join("fonts"));
+            #[cfg(target_os = "macos")]
+            dirs.push(
+                current
+                    .join("..")
+                    .join("Resources")
+                    .join("assets")
+                    .join("fonts"),
+            );
+            dir = current.parent().map(Path::to_path_buf);
+        }
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        dirs.push(cwd.join("assets").join("fonts"));
+    }
+    let mut seen = HashSet::new();
+    dirs.retain(|dir| seen.insert(dir.clone()));
+    dirs
+}
+
+fn bundled_font_dir() -> Option<PathBuf> {
+    bundled_dirs().into_iter().find(|dir| {
+        BUNDLED_FONT_FILES
+            .iter()
+            .any(|name| dir.join(name).is_file())
+    })
+}
+
+pub(crate) fn bundled_font_paths() -> Vec<PathBuf> {
+    let Some(dir) = bundled_font_dir() else {
+        return Vec::new();
+    };
+    BUNDLED_FONT_FILES
+        .iter()
+        .map(|name| dir.join(name))
+        .filter(|path| path.is_file())
+        .collect()
+}
+
+pub(crate) fn bundled_font_data() -> Vec<(PathBuf, Vec<u8>)> {
+    bundled_font_paths()
+        .into_iter()
+        .filter_map(|path| std::fs::read(&path).ok().map(|bytes| (path, bytes)))
+        .collect()
+}
+
 static DB: LazyLock<Mutex<Database>> = LazyLock::new(|| {
     let mut db = Database::new();
     db.load_system_fonts();
+    for path in bundled_font_paths() {
+        let _ = load_path_ids(&mut db, &path);
+    }
     Mutex::new(db)
 });
 
@@ -57,12 +124,37 @@ fn generic_candidates(generic: GenericFamily) -> &'static [&'static str] {
 
 static LOADED_PATHS: LazyLock<Mutex<HashMap<PathBuf, Vec<ID>>>> = LazyLock::new(Default::default);
 static LOADED_BYTES: LazyLock<Mutex<HashMap<(usize, usize), Vec<ID>>>> = LazyLock::new(Default::default);
-static EM_CACHE: LazyLock<Mutex<HashMap<ID, Option<EmMetrics>>>> = LazyLock::new(Default::default);
-static ADVANCE_CACHE: LazyLock<Mutex<HashMap<(ID, char), Option<f32>>>> = LazyLock::new(Default::default);
-static OUTLINE_CACHE: LazyLock<Mutex<HashMap<(ID, char), Option<Arc<[zeno::Command]>>>>>
-    = LazyLock::new(Default::default);
-static CHAR_FACE_CACHE: LazyLock<Mutex<HashMap<char, Option<(ID, u16)>>>> = LazyLock::new(Default::default);
+type VariationKey = Option<u32>;
+fn variation_key(wght: Option<f32>) -> VariationKey {
+    wght.map(f32::to_bits)
+}
+static EM_CACHE: LazyLock<Mutex<HashMap<(ID, VariationKey), Option<EmMetrics>>>> =
+    LazyLock::new(Default::default);
+static ADVANCE_CACHE: LazyLock<Mutex<HashMap<(ID, VariationKey, char), Option<f32>>>> =
+    LazyLock::new(Default::default);
+static OUTLINE_CACHE: LazyLock<Mutex<HashMap<(ID, VariationKey, char), Option<Arc<[zeno::Command]>>>>> =
+    LazyLock::new(Default::default);
+static CHAR_FACE_CACHE: LazyLock<Mutex<HashMap<char, Option<(ID, u16, bool)>>>> =
+    LazyLock::new(Default::default);
+static AXIS_CACHE: LazyLock<Mutex<HashMap<ID, Option<WghtAxis>>>> = LazyLock::new(Default::default);
 static INSTALLED_CACHE: LazyLock<Mutex<Option<&'static [FontFamily]>>> = LazyLock::new(Default::default);
+
+#[derive(Debug, Clone, Copy)]
+struct WghtAxis {
+    min: f32,
+    max: f32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+enum NshFontKey {
+    Path(PathBuf),
+    Bytes(usize, usize),
+}
+
+static NSH_REGISTERED: LazyLock<Mutex<HashSet<NshFontKey>>> = LazyLock::new(Default::default);
+static NSH_PENDING: LazyLock<Mutex<HashSet<NshFontKey>>> = LazyLock::new(Default::default);
+static NSH_FAILED: LazyLock<Mutex<HashSet<NshFontKey>>> = LazyLock::new(Default::default);
+static NSH_GENERATION: AtomicU64 = AtomicU64::new(0);
 
 /// Metrics of a face in em units, y-down (descent positive).
 #[derive(Debug, Clone, Copy)]
@@ -73,21 +165,34 @@ pub(crate) struct EmMetrics {
     pub cap_height: Option<f32>,
 }
 
+/// One CPU face of a chain, with its variation coordinate and synthetic
+/// weight/italic adjustments.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct CpuFace {
+    pub id: ID,
+    pub wght: Option<f32>,
+    pub embolden_em: f32,
+    pub advance_extra_em: f32,
+    pub synthetic_italic: bool,
+}
+
 /// The CPU faces for one font: ordered candidates, the requested style, and
 /// the synthetic weight/italic adjustments cpui applies when the font lacks a
 /// face.
 #[derive(Debug, Clone)]
 pub(crate) struct CpuChain {
-    pub ids: Vec<ID>,
-    pub weight: u16,
+    pub faces: Vec<CpuFace>,
     pub italic: bool,
-    /// Stroke widening as a share of the em (cpui's `Face::embolden`).
-    pub embolden_em: f32,
-    /// Extra advance added to non-whitespace glyphs as a share of the em when
-    /// the weight could not be reached by a sibling face.
-    pub advance_extra_em: f32,
-    /// Whether italic text slants the upright face.
-    pub synthetic_italic: bool,
+}
+
+impl CpuChain {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.faces.is_empty()
+    }
+
+    pub(crate) fn first(&self) -> Option<CpuFace> {
+        self.faces.first().copied()
+    }
 }
 
 fn style_of(italic: bool) -> Style {
@@ -187,14 +292,6 @@ fn quantized_weight(weight: u16) -> f32 {
     (((weight + 50) / 100) * 100).clamp(100, 900) as f32
 }
 
-#[derive(Debug, Clone, Copy)]
-struct WeightedFace {
-    id: ID,
-    embolden_em: f32,
-    advance_extra_em: f32,
-    synthetic_italic: bool,
-}
-
 fn same_family(a: &fontdb::FaceInfo, b: &fontdb::FaceInfo) -> bool {
     let Some((a, _)) = a.families.first() else {
         return false;
@@ -207,7 +304,7 @@ fn same_family(a: &fontdb::FaceInfo, b: &fontdb::FaceInfo) -> bool {
 /// Picks the face cpui's `Face::open_at` would open from `base`: the sibling
 /// weight lying between the base face and the requested weight, without
 /// overshooting, else the base face with synthetic widening for what it lacks.
-fn select_weight(db: &Database, base: ID, weight: u16, italic: bool, pool: Option<&[ID]>) -> Option<WeightedFace> {
+fn select_weight(db: &Database, base: ID, weight: u16, italic: bool, pool: Option<&[ID]>) -> Option<CpuFace> {
     let base_info = db.face(base)?;
     let own = f32::from(base_info.weight.0);
     let want = quantized_weight(weight);
@@ -279,8 +376,9 @@ fn select_weight(db: &Database, base: ID, weight: u16, italic: bool, pool: Optio
         .face(chosen)
         .is_some_and(|info| info.style != Style::Normal);
     let synthetic_italic = italic && !chosen_italic;
-    Some(WeightedFace {
+    Some(CpuFace {
         id: chosen,
+        wght: None,
         embolden_em,
         advance_extra_em,
         synthetic_italic,
@@ -318,13 +416,56 @@ fn base_for_spec(
     }
 }
 
+fn wght_axis_of(db: &Database, id: ID) -> Option<WghtAxis> {
+    if let Some(cached) = lock(&AXIS_CACHE).get(&id) {
+        return *cached;
+    }
+    let axis = db
+        .with_face_data(id, |data, index| {
+            let font = FontRef::from_index(data, index).ok()?;
+            let axis = font.axes().get_by_tag(Tag::new(b"wght"))?;
+            Some(WghtAxis {
+                min: axis.min_value(),
+                max: axis.max_value(),
+            })
+        })
+        .flatten();
+    lock(&AXIS_CACHE).insert(id, axis);
+    axis
+}
+
 fn resolve_face(
     db: &mut Database,
     spec: &FontSpec,
     weight: u16,
     italic: bool,
-) -> Option<WeightedFace> {
+) -> Option<CpuFace> {
     let (base, pool) = base_for_spec(db, spec, italic)?;
+    if let Some(axis) = wght_axis_of(db, base) {
+        let base_info = db.face(base)?;
+        let want = quantized_weight(weight);
+        let target = want.clamp(axis.min, axis.max);
+        let missing = if want > axis.max {
+            (want - axis.max).max(0.0)
+        } else {
+            0.0
+        };
+        let embolden_em = missing / 300.0 * BOLD_RATIO;
+        let advance_extra_em = if missing > 0.0 {
+            let step = ((want - 400.0) / 100.0).max(0.0);
+            step * BOLD_RATIO / 3.0
+        } else {
+            0.0
+        };
+        let base_italic = base_info.style != Style::Normal;
+        return Some(CpuFace {
+            id: base,
+            wght: Some(target),
+            embolden_em,
+            advance_extra_em,
+            synthetic_italic: italic && !base_italic,
+        });
+    }
     select_weight(db, base, weight, italic, pool.as_deref())
 }
 
@@ -335,46 +476,33 @@ pub(crate) fn resolve_chain(
     weight: u16,
     italic: bool,
 ) -> CpuChain {
-    let mut ids = Vec::new();
-    let mut embolden_em = 0.0f32;
-    let mut advance_extra_em = 0.0f32;
-    let mut synthetic_italic = italic;
+    let mut faces = Vec::new();
     let mut db = lock(&DB);
     for spec in specs {
         if let Some(found) = resolve_face(&mut db, spec, weight, italic) {
-            if ids.is_empty() {
-                embolden_em = found.embolden_em;
-                advance_extra_em = found.advance_extra_em;
-                synthetic_italic = found.synthetic_italic;
-            }
-            if !ids.contains(&found.id) {
-                ids.push(found.id);
+            if !faces.iter().any(|face: &CpuFace| face.id == found.id && face.wght == found.wght) {
+                faces.push(found);
             }
         }
     }
-    if ids.is_empty() {
+    if faces.is_empty() {
         if let Some(found) = resolve_face(&mut db, &FontSpec::Generic(default_generic), weight, italic) {
-            embolden_em = found.embolden_em;
-            advance_extra_em = found.advance_extra_em;
-            synthetic_italic = found.synthetic_italic;
-            ids.push(found.id);
+            faces.push(found);
         }
     }
-    if ids.is_empty() {
+    if faces.is_empty() {
         // Any font is better than none, as cpui falls back to platform fonts.
         if let Some(info) = db.faces().next() {
-            ids.push(info.id);
-            synthetic_italic = italic && info.style == Style::Normal;
+            faces.push(CpuFace {
+                id: info.id,
+                wght: None,
+                embolden_em: 0.0,
+                advance_extra_em: 0.0,
+                synthetic_italic: italic && info.style == Style::Normal,
+            });
         }
     }
-    CpuChain {
-        ids,
-        weight,
-        italic,
-        embolden_em,
-        advance_extra_em,
-        synthetic_italic,
-    }
+    CpuChain { faces, italic }
 }
 
 pub(crate) fn with_face<R>(id: ID, f: impl FnOnce(FontRef<'_>, u32) -> Option<R>) -> Option<R> {
@@ -386,12 +514,30 @@ pub(crate) fn with_face<R>(id: ID, f: impl FnOnce(FontRef<'_>, u32) -> Option<R>
     .flatten()
 }
 
-pub(crate) fn em_metrics(id: ID) -> Option<EmMetrics> {
-    if let Some(cached) = lock(&EM_CACHE).get(&id) {
+fn with_face_at<R>(
+    id: ID,
+    wght: Option<f32>,
+    f: impl FnOnce(FontRef<'_>, LocationRef<'_>) -> Option<R>,
+) -> Option<R> {
+    let db = lock(&DB);
+    db.with_face_data(id, |data, index| {
+        let font = FontRef::from_index(data, index).ok()?;
+        let location = match wght {
+            Some(weight) => font.axes().location([("wght", weight)]),
+            None => Location::default(),
+        };
+        f(font, LocationRef::from(&location))
+    })
+    .flatten()
+}
+
+pub(crate) fn em_metrics(id: ID, wght: Option<f32>) -> Option<EmMetrics> {
+    let key = (id, variation_key(wght));
+    if let Some(cached) = lock(&EM_CACHE).get(&key) {
         return *cached;
     }
-    let computed = with_face(id, |font, _| {
-        let m = font.metrics(Size::unscaled(), LocationRef::default());
+    let computed = with_face_at(id, wght, |font, location| {
+        let m = font.metrics(Size::unscaled(), location);
         let upem = f32::from(m.units_per_em.max(1));
         (upem > 0.0).then(|| EmMetrics {
             ascent: m.ascent / upem,
@@ -400,23 +546,23 @@ pub(crate) fn em_metrics(id: ID) -> Option<EmMetrics> {
             cap_height: m.cap_height.map(|v| v / upem),
         })
     });
-    lock(&EM_CACHE).insert(id, computed);
+    lock(&EM_CACHE).insert(key, computed);
     computed
 }
 
-pub(crate) fn advance_em(id: ID, c: char) -> Option<f32> {
-    let key = (id, c);
+pub(crate) fn advance_em(id: ID, c: char, wght: Option<f32>) -> Option<f32> {
+    let key = (id, variation_key(wght), c);
     if let Some(cached) = lock(&ADVANCE_CACHE).get(&key) {
         return *cached;
     }
-    let computed = with_face(id, |font, _| {
+    let computed = with_face_at(id, wght, |font, location| {
         let gid = font.charmap().map(c)?;
         if gid.to_u32() == 0 {
             return None;
         }
-        let m = font.metrics(Size::unscaled(), LocationRef::default());
+        let m = font.metrics(Size::unscaled(), location);
         let upem = f32::from(m.units_per_em.max(1));
-        let gm = font.glyph_metrics(Size::unscaled(), LocationRef::default());
+        let gm = font.glyph_metrics(Size::unscaled(), location);
         gm.advance_width(gid).map(|a| a / upem)
     });
     lock(&ADVANCE_CACHE).insert(key, computed);
@@ -433,28 +579,25 @@ pub(crate) fn glyph_id(id: ID, c: char) -> Option<u16> {
 }
 
 /// Returns the outline of `c` in em units, y pointing down, as zeno commands.
-pub(crate) fn outline_em(id: ID, c: char) -> Option<Arc<[zeno::Command]>> {
-    let key = (id, c);
+pub(crate) fn outline_em(id: ID, c: char, wght: Option<f32>) -> Option<Arc<[zeno::Command]>> {
+    let key = (id, variation_key(wght), c);
     if let Some(cached) = lock(&OUTLINE_CACHE).get(&key) {
         return cached.clone();
     }
-    let computed = with_face(id, |font, _| {
+    let computed = with_face_at(id, wght, |font, location| {
         let gid = font.charmap().map(c)?;
         if gid.to_u32() == 0 {
             return None;
         }
         let glyph = font.outline_glyphs().get(gid)?;
-        let m = font.metrics(Size::unscaled(), LocationRef::default());
+        let m = font.metrics(Size::unscaled(), location);
         let upem = f32::from(m.units_per_em.max(1));
         let mut pen = ZenoPen {
             commands: Vec::new(),
             upem,
         };
         glyph
-            .draw(
-                DrawSettings::unhinted(Size::unscaled(), LocationRef::default()),
-                &mut pen,
-            )
+            .draw(DrawSettings::unhinted(Size::unscaled(), location), &mut pen)
             .ok()?;
         Some(Arc::<[zeno::Command]>::from(pen.commands))
     });
@@ -507,39 +650,164 @@ impl OutlinePen for ZenoPen {
 impl CpuChain {
     /// Resolves `c` to the first candidate face that has a glyph for it, with a
     /// system-wide fallback scan for characters none of the listed faces carry.
-    pub(crate) fn resolve_char(&self, c: char) -> Option<(ID, u16)> {
-        for &id in &self.ids {
-            if let Some(gid) = glyph_id(id, c) {
-                return Some((id, gid));
+    pub(crate) fn resolve_glyph(&self, c: char) -> Option<(CpuFace, u16)> {
+        for &face in &self.faces {
+            if let Some(gid) = glyph_id(face.id, c) {
+                return Some((face, gid));
             }
         }
         if let Some(cached) = lock(&CHAR_FACE_CACHE).get(&c) {
-            return *cached;
+            return cached.map(|(id, gid, normal)| {
+                (
+                    CpuFace {
+                        id,
+                        wght: None,
+                        embolden_em: 0.0,
+                        advance_extra_em: 0.0,
+                        synthetic_italic: self.italic && normal,
+                    },
+                    gid,
+                )
+            });
         }
         let db = lock(&DB);
         let found = db.faces().find_map(|info| {
             db.with_face_data(info.id, |data, index| {
                 let font = FontRef::from_index(data, index).ok()?;
                 let gid = font.charmap().map(c)?;
-                (gid.to_u32() != 0).then_some((info.id, gid.to_u32() as u16))
+                (gid.to_u32() != 0).then_some((
+                    info.id,
+                    gid.to_u32() as u16,
+                    info.style == Style::Normal,
+                ))
             })
             .flatten()
         });
         drop(db);
         lock(&CHAR_FACE_CACHE).insert(c, found);
-        found
+        found.map(|(id, gid, normal)| {
+            (
+                CpuFace {
+                    id,
+                    wght: None,
+                    embolden_em: 0.0,
+                    advance_extra_em: 0.0,
+                    synthetic_italic: self.italic && normal,
+                },
+                gid,
+            )
+        })
     }
 
     /// The advance of `c` in em units from the face used for it, including
     /// cpui's synthetic weight widening for non-whitespace characters.
     pub(crate) fn advance_em(&self, c: char) -> Option<f32> {
-        let (id, _) = self.resolve_char(c)?;
-        let mut advance = advance_em(id, c)?;
+        let (face, _) = self.resolve_glyph(c)?;
+        let mut advance = advance_em(face.id, c, face.wght)?;
         if !c.is_whitespace() {
-            advance += self.advance_extra_em;
+            advance += face.advance_extra_em;
         }
         Some(advance)
     }
+}
+
+/// Loads `paths` into the CPU database and records them as registered with
+/// NSH, for callers that also pass the same files to `Root::font`.
+pub(crate) fn preload_fonts(paths: &[PathBuf]) {
+    #[cfg(target_os = "linux")]
+    {
+        crate::canvas_fonts::bind_canvas_thread();
+        crate::canvas_fonts::add_paths(paths);
+    }
+    let mut db = lock(&DB);
+    let mut registered = lock(&NSH_REGISTERED);
+    for path in paths {
+        let ids = load_path_ids(&mut db, path);
+        if !ids.is_empty() {
+            registered.insert(NshFontKey::Path(path.clone()));
+        }
+    }
+}
+
+pub(crate) fn ensure_nsh_registered(spec: &FontSpec) {
+    let key = match spec {
+        FontSpec::Path(path) => NshFontKey::Path(path.clone()),
+        FontSpec::Bytes(bytes) => NshFontKey::Bytes(bytes.as_ptr() as usize, bytes.len()),
+        _ => return,
+    };
+    if !crate::text::nsh_runtime_available() {
+        return;
+    }
+    {
+        if lock(&NSH_REGISTERED).contains(&key)
+            || lock(&NSH_FAILED).contains(&key)
+            || !lock(&NSH_PENDING).insert(key.clone())
+        {
+            return;
+        }
+    }
+    let data = match spec {
+        FontSpec::Path(path) => match std::fs::read(path) {
+            Ok(data) => data,
+            Err(_) => {
+                lock(&NSH_PENDING).remove(&key);
+                return;
+            }
+        },
+        FontSpec::Bytes(bytes) => bytes.to_vec(),
+        _ => unreachable!(),
+    };
+    #[cfg(target_os = "linux")]
+    match spec {
+        FontSpec::Path(path) => crate::canvas_fonts::add_path(path),
+        FontSpec::Bytes(_) => {
+            let _ = crate::canvas_fonts::add_bytes(&data);
+        }
+        _ => {}
+    }
+    let answer = nsh_core::element::register_font(data);
+    let pending_key = key.clone();
+    nsh_core::element::spawn(async move {
+        match answer.await {
+            Ok(_) => {
+                lock(&NSH_PENDING).remove(&pending_key);
+                lock(&NSH_REGISTERED).insert(pending_key);
+                NSH_GENERATION.fetch_add(1, Ordering::Release);
+            }
+            Err(error) => {
+                eprintln!("cpui-render: cannot register font with NSH: {error}");
+                lock(&NSH_PENDING).remove(&pending_key);
+                lock(&NSH_FAILED).insert(pending_key);
+            }
+        }
+    });
+}
+
+pub(crate) fn ensure_specs_registered(specs: &[FontSpec]) {
+    for spec in specs {
+        ensure_nsh_registered(spec);
+    }
+}
+
+pub(crate) fn spec_is_nsh_visible(spec: &FontSpec) -> bool {
+    match spec {
+        FontSpec::Name(_) | FontSpec::Generic(_) => true,
+        FontSpec::Path(path) => {
+            #[cfg(target_os = "linux")]
+            if crate::canvas_fonts::configured() && crate::canvas_fonts::contains_path(path) {
+                return true;
+            }
+            lock(&NSH_REGISTERED).contains(&NshFontKey::Path(path.clone()))
+        }
+        FontSpec::Bytes(bytes) => lock(&NSH_REGISTERED).contains(&NshFontKey::Bytes(
+            bytes.as_ptr() as usize,
+            bytes.len(),
+        )),
+    }
+}
+
+pub(crate) fn nsh_generation() -> u64 {
+    NSH_GENERATION.load(Ordering::Acquire)
 }
 
 pub(crate) fn check_spec(spec: &FontSpec) -> Result<(), FontError> {
@@ -672,9 +940,8 @@ pub(crate) fn face_path(id: ID) -> Option<PathBuf> {
 /// The primary family name of a spec that names a font file or bytes, so the
 /// NSH font CSS can refer to it by family.
 pub(crate) fn family_name_of_spec(spec: &FontSpec) -> Option<String> {
-    let chain = resolve_chain(std::slice::from_ref(spec), GenericFamily::SansSerif, 400, false);
-    let id = *chain.ids.first()?;
-    let db = lock(&DB);
+    let mut db = lock(&DB);
+    let (id, _) = base_for_spec(&mut db, spec, false)?;
     let info = db.face(id)?;
     info.families.first().map(|(name, _)| name.clone())
 }

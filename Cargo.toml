@@ -11,6 +11,8 @@ resolver = "3"
 [dependencies]
 winc-app = { git = "https://github.com/DEEIX-AI/Winc", rev = "d779128b9d745aabc2c32b44199c4da6ad7d21d8" }
 winc-backend = { git = "https://github.com/DEEIX-AI/Winc", rev = "d779128b9d745aabc2c32b44199c4da6ad7d21d8" }
+winc-config = { git = "https://github.com/DEEIX-AI/Winc", rev = "d779128b9d745aabc2c32b44199c4da6ad7d21d8" }
+cpui-render = "=0.4.0"
 winit = { path = "shims/winit" }
 nsh-core = "=0.10.0"
 nsh-base = "=0.10.0"
