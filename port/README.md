@@ -77,14 +77,14 @@ layout would type (AltGr, Option) is taken as a shortcut.
 
 ## Known limitations
 
-Linux and Windows:
-
-- The window cannot be moved or resized with Winc's own title bar and frame.
-  Winc asks winit to start a window drag or resize, and NSH has no public API
-  for either, so the shim returns `NotSupported` and Winc ignores it. Maximize
-  and fullscreen still work.
-- The window icon is a no-op: the taskbar and window show no Winc icon, and
-  changing the icon in Settings has no visible effect.
+- Window drag and resize work on Linux: the shim asks the window's GTK
+  toplevel to start a native move or resize (`nsh_platform_linux::native_view`
+  and the re-exported `gtk4`), which the window manager drives. Checked under
+  bare Xvfb and under Openbox. The other platforms use a pointer-driven
+  emulation of the same calls, which has not been run.
+- The window icon is a no-op on every platform, because NSH 0.10 has no
+  per-window icon: the taskbar and window show no Winc icon, and changing the
+  icon in Settings has no visible effect.
 - Always on Top is disabled, because Winc turns the toggle off when winit
   reports no window handle.
 - Files cannot be dragged out of the window. Dragging a file in from another
