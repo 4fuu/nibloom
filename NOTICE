@@ -24,6 +24,31 @@ Copyright Longbridge
 Licensed under the Apache License, Version 2.0. Used as the UI framework and
 runtime; the NSH crates are linked, none of them is modified.
 
+Bundled fonts
+The desktop app bundles unmodified font files under assets/fonts/, each
+licensed under the SIL Open Font License, Version 1.1. Sources, revisions,
+checksums, and verification data are recorded in assets/fonts/README.md; the
+upstream license texts are in assets/fonts/.
+
+Inter (assets/fonts/Inter.ttf)
+https://github.com/rsms/inter
+Copyright 2016 The Inter Project Authors
+Release 4.1, bundled as Inter Variable (InterVariable.ttf). License text:
+assets/fonts/Inter-OFL.txt.
+
+Noto Sans SC (assets/fonts/NotoSansSC.ttf)
+https://github.com/google/fonts/blob/2894aab31764f10f29c421bdfd2340d3b382d384/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf
+Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name
+'Source'. Version 2.004-H2, from Noto CJK 2.004. License text:
+assets/fonts/NotoSansSC-OFL.txt.
+
+Maple Mono CN and Maple Mono NF CN
+(assets/fonts/MapleMono-CN-Regular.ttf, assets/fonts/MapleMono-NF-CN-Regular.ttf)
+https://github.com/subframe7536/maple-font
+Copyright 2022 The Maple Mono Project Authors
+Release 7.9, regular static builds; Maple Mono NF CN includes Nerd Fonts 3.4.0
+symbols. License text: assets/fonts/MapleMono-OFL.txt.
+
 Kubai Icons
 https://github.com/kubai087/kubai-icons
 Licensed under the MIT License (licenses/LICENSE-KUBAI-ICONS). The line-style
