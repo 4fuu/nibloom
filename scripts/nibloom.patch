@@ -48,6 +48,20 @@ index ee832c402..38ba4f27b 100644
 -            eprintln!("winc: {reason}");
 +            eprintln!("nibloom: {reason}");
              self.link.shared.fail_on_exit();
+diff --git a/crates/winc-app/src/app/lifecycle/window.rs b/crates/winc-app/src/app/lifecycle/window.rs
+index cc4d10151..0bda24f31 100644
+--- a/crates/winc-app/src/app/lifecycle/window.rs
++++ b/crates/winc-app/src/app/lifecycle/window.rs
+@@ -839,2 +839,4 @@ pub struct WindowState {
+     pub(in crate::app) handle: Option<Arc<Window>>,
++    #[cfg(windows)]
++    pub(in crate::app) picker_pending: bool,
+     /// 是否由应用绘制标题栏和窗口按钮（见 `lifecycle::title_bar`）。
+@@ -900,2 +902,4 @@ impl Default for WindowState {
+             handle: None,
++            #[cfg(windows)]
++            picker_pending: false,
+             controls: false,
 diff --git a/crates/winc-app/src/app/lsp/manifest.rs b/crates/winc-app/src/app/lsp/manifest.rs
 index c346c0151..9e715f112 100644
 --- a/crates/winc-app/src/app/lsp/manifest.rs
@@ -173,6 +187,50 @@ index b7b509207..bdc993cde 100644
 -        eprintln!("winc: 无法清理终端输出：{error}");
 +        eprintln!("nibloom: 无法清理终端输出：{error}");
      }
+diff --git a/crates/winc-app/src/app/workspace/files/pick.rs b/crates/winc-app/src/app/workspace/files/pick.rs
+index 1aed63546..2d93cec45 100644
+--- a/crates/winc-app/src/app/workspace/files/pick.rs
++++ b/crates/winc-app/src/app/workspace/files/pick.rs
+@@ -413,5 +413,7 @@ impl App {
+             };
+-            // 对话框标题不带省略号；打开前先在界面线程防重入并禁用主窗口，避免重复弹窗竞态。
++            use winit::raw_window_handle::HasWindowHandle;
+             let mut dialog = rfd::FileDialog::new().set_title(title.trim_end_matches('…'));
+-            let main = if let Some(window) = self.window.handle.as_deref() {
++            let main = if let Some(window) = self.window.handle.as_deref()
++                && window.window_handle().is_ok()
++            {
+                 let Some(main) = crate::windows::begin_file_dialog(window) else {
+@@ -421,2 +423,6 @@ impl App {
+             } else {
++                // NSH does not expose an HWND. Run rfd without an owner, once per window.
++                if self.window.picker_pending {
++                    return;
++                }
+                 None
+@@ -452,2 +458,3 @@ impl App {
+             // 对话框在常驻的后台 STA 线程上运行，事件循环正常运行且不反复卸载 COM。
++            let pending = kind.clone();
+             let dispatched = crate::windows::run_file_dialog(move || {
+@@ -492,4 +499,6 @@ impl App {
+             });
+-            if !dispatched && let Some(window) = self.window.handle.as_deref() {
+-                crate::windows::restore_after_file_dialog(window);
++            self.window.picker_pending = dispatched;
++            if !dispatched {
++                self.on_picked(pending, None);
++                self.notify(NoticeKind::Error, t!("workspace-picker-start-failed"));
+             }
+@@ -527,4 +536,7 @@ impl App {
+         #[cfg(windows)]
+-        if let Some(window) = self.window.handle.as_deref() {
+-            crate::windows::restore_after_file_dialog(window);
++        {
++            self.window.picker_pending = false;
++            if let Some(window) = self.window.handle.as_deref() {
++                crate::windows::restore_after_file_dialog(window);
++            }
+         }
 diff --git a/crates/winc-app/src/app/workspace/session.rs b/crates/winc-app/src/app/workspace/session.rs
 index 7e9d0df9d..7dc44a3d0 100644
 --- a/crates/winc-app/src/app/workspace/session.rs
@@ -748,6 +806,30 @@ index 52d3e7365..b14119e7e 100644
 -            .map(|dir| dir.join("winc"))
 +            .map(|dir| dir.join("nibloom"))
      }
+diff --git a/crates/winc-i18n/locales/en-US/workspace.ftl b/crates/winc-i18n/locales/en-US/workspace.ftl
+index 06205705e..3e3fd608c 100644
+--- a/crates/winc-i18n/locales/en-US/workspace.ftl
++++ b/crates/winc-i18n/locales/en-US/workspace.ftl
+@@ -629,2 +629,3 @@ workspace-picker-unavailable = No file chooser is available. Install xdg-desktop
+ workspace-picker-failed = Couldn’t open the file chooser: { $error }
++workspace-picker-start-failed = Couldn’t start the Windows file chooser. Restart Nibloom and try again.
+ workspace-open-folder-failed = Couldn’t open folder “{ $name }”: { $error }
+diff --git a/crates/winc-i18n/locales/zh-CN/workspace.ftl b/crates/winc-i18n/locales/zh-CN/workspace.ftl
+index 9e0eec537..91c328a2a 100644
+--- a/crates/winc-i18n/locales/zh-CN/workspace.ftl
++++ b/crates/winc-i18n/locales/zh-CN/workspace.ftl
+@@ -532,2 +532,3 @@ workspace-picker-unavailable = 系统中无可用的文件选择面板。请安
+ workspace-picker-failed = 无法打开选择面板：{ $error }
++workspace-picker-start-failed = 无法启动 Windows 文件选择器，请重启 Nibloom 后重试。
+ workspace-open-folder-failed = 无法打开目录「{ $name }」：{ $error }
+diff --git a/crates/winc-i18n/locales/zh-Hant/workspace.ftl b/crates/winc-i18n/locales/zh-Hant/workspace.ftl
+index 5425d3cba..b9bf317dd 100644
+--- a/crates/winc-i18n/locales/zh-Hant/workspace.ftl
++++ b/crates/winc-i18n/locales/zh-Hant/workspace.ftl
+@@ -532,2 +532,3 @@ workspace-picker-unavailable = 系統中無可用的檔案選擇面板。請安
+ workspace-picker-failed = 無法開啟選擇面板：{ $error }
++workspace-picker-start-failed = 無法啟動 Windows 檔案選擇器，請重新啟動 Nibloom 後再試。
+ workspace-open-folder-failed = 無法開啟目錄「{ $name }」：{ $error }
 diff --git a/crates/winc-pty/Cargo.toml b/crates/winc-pty/Cargo.toml
 index 87994a48b..b4608ba69 100644
 --- a/crates/winc-pty/Cargo.toml

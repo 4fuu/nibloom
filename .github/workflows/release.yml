@@ -68,6 +68,10 @@ jobs:
           path: dist/*
           if-no-files-found: error
           compression-level: 0
+      - name: Open and cancel native file and folder dialogs
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/test-windows-pickers.ps1 -Exe target/release/nibloom.exe
 
   draft:
     needs: [prepare, build]
