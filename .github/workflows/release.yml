@@ -19,7 +19,6 @@ jobs:
           today=$(TZ=Asia/Hong_Kong date '+%Y.%-m%d')
           [[ $version == "$today".* && ${version##*.} =~ ^[0-9]+$ ]]
           test "$version" = "$(cargo metadata --locked --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "winc-nsh").version')"
-          test -s "releases/v$version.md"
           existing=$(git ls-remote --tags origin "refs/tags/v$version")
           test -z "$existing"
           echo "tag=v$version" >> "$GITHUB_OUTPUT"
@@ -61,7 +60,7 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
-  publish:
+  draft:
     needs: [prepare, build]
     runs-on: ubuntu-24.04
     permissions:
@@ -74,11 +73,10 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-      - name: Create release, then add notes and publish
+      - name: Stage archives and checksums in an unpublished draft
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.prepare.outputs.tag }}
         run: |
           (cd dist && sha256sum winc-nsh-"$TAG"-{linux-x64.tar.gz,macos-arm64.zip,windows-x64.zip} > SHA256SUMS)
-          gh release create "$TAG" --target "$GITHUB_SHA" --draft --title "Winc on NSH ${TAG#v}" --notes '' dist/*
-          gh release edit "$TAG" --notes-file "releases/$TAG.md" --draft=false
+          gh release create "$TAG" --target "$GITHUB_SHA" --draft --title "Winc on NSH ${TAG#v}" dist/*

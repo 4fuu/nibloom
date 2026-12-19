@@ -1,24 +1,31 @@
 # Releasing Winc on NSH
 
-Run [Release](https://github.com/4fuu/winc-nsh/actions/workflows/release.yml) manually from `main`. The workflow builds the selected commit on three native runners. Only the final job can write to the repository. It creates a GitHub Release draft with the archives and checksums, then adds the version's notes and publishes it. GitHub creates the tag at that commit.
+The [Release workflow](https://github.com/4fuu/winc-nsh/actions/workflows/release.yml) stops at an unpublished GitHub draft with three archives and `SHA256SUMS`. The agent handling this release must inspect that draft, write its release notes and publish it. A green workflow means the draft is ready, not that the release is live.
 
 ## Prepare the release
 
 Use `YYYY.MDD.REVISION` in Asia/Hong_Kong time. Omit the month's leading zero, keep both day digits and start each day at revision zero. For example, the first two releases on September 3 are `2026.903.0` and `2026.903.1`. The port's version is independent of upstream Winc.
 
 1. Set the same calendar version in `Cargo.toml` and `nsh.json`, increment the NSH build number for a new build, and refresh the workspace entry in `Cargo.lock`.
-2. Write `releases/vX.Y.Z.md` in English. Include changes users will notice, download and launch instructions, signing status, and known limitations. Check the licenses and notices when changing bundled assets or dependencies.
-3. Run `cargo check --workspace --all-targets --locked` and `cargo test --workspace --locked`. Launch `cargo run --locked -- README.md` and check the editor, settings and terminal. Push the reviewed changes to `main`.
+2. Check licenses and notices for changed assets or dependencies. Run `cargo check --workspace --all-targets --locked` and `cargo test --workspace --locked`. Launch `cargo run --locked -- README.md` and check the editor, settings and terminal. Push the reviewed changes to `main`.
+3. Check `gh release list` for an existing draft before running `gh workflow run release.yml --ref main`. Resume an existing draft only if its target matches the intended commit. Rerun failed jobs for transient build failures.
 
-## Publish and verify
+## Verify the draft
 
-Run `gh workflow run release.yml --ref main` once. The workflow derives the tag from the manifests and refuses an existing tag. Each package uses the repository's Cargo entry point and the matching `winc-pty` helper. The macOS bundle uses an ad hoc signature. Windows binaries are unsigned.
-
-Check the workflow result and open `gh release view vX.Y.Z --web`. Confirm the release points to the workflow commit, the notes match the version file, and all three downloads are present. From an empty directory, run:
+Set `tag` to the intended tag, including `v`. Compare the draft's target with the workflow SHA. In an empty directory, download the actual files and check their hashes:
 
 ```sh
-gh release download vX.Y.Z --repo 4fuu/winc-nsh
+gh release view "$tag" -R 4fuu/winc-nsh --json isDraft,targetCommitish,assets
+gh release download "$tag" -R 4fuu/winc-nsh
 sha256sum -c SHA256SUMS
 ```
 
-Extract each archive on its target machine and open a file. If a build fails, no release is created. Rerun failed jobs for a temporary failure. If publication stops after draft creation, verify the draft's commit and files before finishing it with `gh release edit vX.Y.Z --notes-file releases/vX.Y.Z.md --draft=false`. Never move a published tag or replace published binaries. Ship fixes under a new version.
+Inspect all three archives for the editor, `winc-pty`, licenses and notices. Check Windows for `conpty.dll` and `OpenConsole.exe`. Launch the packaged editor with a file on each available platform. Distinguish a successful build from a tested desktop session.
+
+## Write the notes on GitHub, then publish
+
+After verifying the draft, compare its commit with the previous published tag. Read the relevant changes and test results. For the first release, describe what users can do with the shipped editor and where it differs from upstream Winc.
+
+Write the notes yourself in English for people installing or upgrading. Lead with the most useful change and how to try it. Include migration steps when needed, the actual downloads and architectures, launch instructions, signing status, and limitations or workarounds that affect this version. Omit internal work and commit lists. Do not use GitHub-generated notes, a workflow, or a prewritten repository file to supply the release body.
+
+From the repository, pass your text to `gh release edit "$tag" --notes-file -` on stdin. Read it back with `gh release view "$tag" --json body,isDraft,assets,targetCommitish`. Only after checking the saved text and files, run `gh release edit "$tag" --draft=false`. Verify the public page, tag commit and downloads. Never move a published tag or replace published binaries. Ship fixes under a new version.
