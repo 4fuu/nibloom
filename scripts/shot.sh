@@ -11,7 +11,7 @@ out="$root/.amp/in/artifacts/$name.png"
 xvfb-run -a -s '-screen 0 1600x1000x24' bash -eu -s -- "$out" "$@" <<'EOF'
 out=$1
 shift
-"${CARGO_TARGET_DIR:-target}/debug/winc-nsh" --new-instance "$@" &
+"${CARGO_TARGET_DIR:-target}/debug/nibloom" --new-instance "$@" &
 app=$!
 trap 'kill "$app" 2>/dev/null || true' EXIT
 for _ in {1..100}; do

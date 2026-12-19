@@ -219,7 +219,7 @@ fn main() {
             title: "winit on NSH demo".to_owned(),
             size: (900, 600),
             #[cfg(any(target_os = "linux", target_os = "windows"))]
-            app_id: "dev.wincnsh.winit-demo".to_owned(),
+            app_id: "dev.nibloom.app.winit-demo".to_owned(),
             ..Default::default()
         };
         let _ = platform::run_app(

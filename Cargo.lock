@@ -298,6 +298,12 @@ checksum = "a3a647dce9631f152a99ec16cfc09267ae55fe280d5dc288964027d458076323"
 
 [[package]]
 name = "base64"
+version = "0.22.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
+
+[[package]]
+name = "base64"
 version = "0.23.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
@@ -501,6 +507,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6bcc41d6ea6a5a81790848dd0b869637a838ca83a3947105d9d9e415cb25f915"
 dependencies = [
  "find-msvc-tools",
+ "jobserver",
+ "libc",
  "shlex",
 ]
 
@@ -519,6 +527,12 @@ name = "cfg-if"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
+
+[[package]]
+name = "cfg_aliases"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
 
 [[package]]
 name = "chardetng"
@@ -583,6 +597,15 @@ name = "const-oid"
 version = "0.10.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
+
+[[package]]
+name = "constant_time_eq"
+version = "0.6.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "144e7f1de087984240b7816d47f698b414979faa6f40839c5b86d6bd47db57b7"
+dependencies = [
+ "rustversion",
+]
 
 [[package]]
 name = "core-foundation"
@@ -737,7 +760,23 @@ dependencies = [
  "cpufeatures 0.2.17",
  "curve25519-dalek-derive",
  "digest 0.10.7",
- "fiat-crypto",
+ "fiat-crypto 0.2.9",
+ "rustc_version",
+ "subtle",
+ "zeroize",
+]
+
+[[package]]
+name = "curve25519-dalek"
+version = "5.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "94c1aa5a9b7626ed65ac0cf5ea9d4f1547af89017fbac20bd4de40022fff516f"
+dependencies = [
+ "cfg-if",
+ "cpufeatures 0.3.2",
+ "curve25519-dalek-derive",
+ "digest 0.11.3",
+ "fiat-crypto 0.3.0",
  "rustc_version",
  "subtle",
  "zeroize",
@@ -842,7 +881,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "115531babc129696a58c64a4fef0a8bf9e9698629fb97e9e40767d235cfbcd53"
 dependencies = [
  "pkcs8",
- "signature",
+ "signature 2.2.0",
+]
+
+[[package]]
+name = "ed25519"
+version = "3.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "29fcf32e6c73d1079f83ab4d782de2d81620346a5f38c6237a86a22f8368980a"
+dependencies = [
+ "signature 3.0.0",
 ]
 
 [[package]]
@@ -851,10 +899,23 @@ version = "2.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "70e796c081cee67dc755e1a36a0a172b897fab85fc3f6bc48307991f64e4eca9"
 dependencies = [
- "curve25519-dalek",
- "ed25519",
+ "curve25519-dalek 4.1.3",
+ "ed25519 2.2.3",
  "serde",
  "sha2 0.10.9",
+ "subtle",
+ "zeroize",
+]
+
+[[package]]
+name = "ed25519-dalek"
+version = "3.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6ebaa1a2bf1290ab3bfe5a7b771d050ebffab2711c19a81691c683a5144a25de"
+dependencies = [
+ "curve25519-dalek 5.1.0",
+ "ed25519 3.0.0",
+ "sha2 0.11.3",
  "subtle",
  "zeroize",
 ]
@@ -1039,12 +1100,28 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "28dea519a9695b9977216879a3ebfddf92f1c08c05d984f8996aecd6ecdc811d"
 
 [[package]]
+name = "fiat-crypto"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "64cd1e32ddd350061ae6edb1b082d7c54915b5c672c389143b9a63403a109f24"
+
+[[package]]
 name = "field-offset"
 version = "0.3.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3b0a5cff589680ff103df1735af675a35ebc6c8cf4e380414febcd1d08c7e26a"
 dependencies = [
  "memoffset",
+]
+
+[[package]]
+name = "filetime"
+version = "0.2.30"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e1255e7a9f1902190d4c10a75f2f7f495d3d3ce13e9ba26e6c48683a0f4dbed7"
+dependencies = [
+ "cfg-if",
+ "libc",
 ]
 
 [[package]]
@@ -1355,13 +1432,27 @@ dependencies = [
 
 [[package]]
 name = "getrandom"
+version = "0.3.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "899def5c37c4fd7b2664648c28120ecec138e4d395b459e5ca34f9cce2dd77fd"
+dependencies = [
+ "cfg-if",
+ "libc",
+ "r-efi 5.3.0",
+ "wasip2",
+]
+
+[[package]]
+name = "getrandom"
 version = "0.4.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5f75376cdd048a779756122d303fbc591883b726d51683b0d6f681990d188f3f"
 dependencies = [
  "cfg-if",
+ "js-sys",
  "libc",
- "r-efi",
+ "r-efi 7.2.0",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -2119,6 +2210,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "jobserver"
+version = "0.1.36"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a1cd2b3c7d559deea925c21c9ec750b70fccb124d77d9d66bdaad54796a61be2"
+dependencies = [
+ "getrandom 0.4.4",
+ "libc",
+]
+
+[[package]]
 name = "js-sys"
 version = "0.3.107"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2336,6 +2437,36 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
 
 [[package]]
+name = "nibloom"
+version = "2026.1220.0"
+dependencies = [
+ "cpui-render",
+ "env_logger",
+ "nsh-base",
+ "nsh-core",
+ "nsh-platform-linux",
+ "nsh-platform-macos",
+ "nsh-platform-windows",
+ "winc-app",
+ "winc-backend",
+ "winc-config",
+ "winit",
+ "winresource",
+]
+
+[[package]]
+name = "nix"
+version = "0.32.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77730ed34f01f4990cb2ea67fec715ecebc6fab9a6396cf83c5529b13f581bdc"
+dependencies = [
+ "bitflags 2.13.2",
+ "cfg-if",
+ "cfg_aliases",
+ "libc",
+]
+
+[[package]]
 name = "nohash-hasher"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2431,6 +2562,7 @@ dependencies = [
  "libc",
  "log",
  "nsh-macros",
+ "nsh-updater",
  "ordered-float",
  "percent-encoding",
  "resvg",
@@ -2483,6 +2615,21 @@ dependencies = [
  "skrifa",
  "syn 2.0.119",
  "wuff",
+]
+
+[[package]]
+name = "nsh-package"
+version = "0.10.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7c710d737f614acb39e14c3ddc0526c0cc491471e456f0c1e9d1307293a7298e"
+dependencies = [
+ "base64 0.22.1",
+ "ed25519-dalek 3.0.0",
+ "getrandom 0.3.4",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "thiserror",
 ]
 
 [[package]]
@@ -2581,6 +2728,27 @@ dependencies = [
  "windows",
  "windows-core",
  "windows-numerics",
+]
+
+[[package]]
+name = "nsh-updater"
+version = "0.10.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ead79b100d931ac19e5f5fd4a0b5e95b2ef9494c99d2bccf1736c4fa7539d4bd"
+dependencies = [
+ "base64 0.22.1",
+ "ed25519-dalek 3.0.0",
+ "flate2",
+ "log",
+ "nsh-package",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tar",
+ "thiserror",
+ "zip",
+ "zstd",
 ]
 
 [[package]]
@@ -3108,6 +3276,12 @@ dependencies = [
 
 [[package]]
 name = "r-efi"
+version = "5.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "69cdb34c158ceb288df11e18b4bd39de994f6657d83847bdffdbd7f346754b0f"
+
+[[package]]
+name = "r-efi"
 version = "7.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
@@ -3543,7 +3717,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b8050abb251097357e24aff63ba2c52a6309ecb7d23a5474023df960a02694d8"
 dependencies = [
  "annotate-snippets",
- "base64",
+ "base64 0.23.1",
  "encoding_rs_io",
  "granit-parser",
  "nohash-hasher",
@@ -3661,6 +3835,12 @@ checksum = "77549399552de45a898a580c1b41d445bf730df867cc44e6c0233bbc4b8329de"
 dependencies = [
  "rand_core",
 ]
+
+[[package]]
+name = "signature"
+version = "3.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "28d567dcbaf0049cb8ac2608a76cd95ff9e4412e1899d389ee400918ca7537f5"
 
 [[package]]
 name = "simd-adler32"
@@ -3903,6 +4083,16 @@ dependencies = [
  "serde",
  "slotmap",
  "smallvec",
+]
+
+[[package]]
+name = "tar"
+version = "0.4.47"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "371538b942cd836601a670383ddda29bd103594ebfeec5b0aa66e3de8365287c"
+dependencies = [
+ "filetime",
+ "libc",
 ]
 
 [[package]]
@@ -4201,6 +4391,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "typed-path"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9ce898823d8cd0f028662d2f349694b1af0a5cc9be83f1d213a00d3147445e1e"
+
+[[package]]
 name = "typenum"
 version = "1.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4307,7 +4503,7 @@ version = "3.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ac5cecf619ca81f66a96482db09687c9f7465af65f4300a8c30cca05bd5a59d"
 dependencies = [
- "base64",
+ "base64 0.23.1",
  "flate2",
  "log",
  "percent-encoding",
@@ -4325,7 +4521,7 @@ version = "0.7.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cab9375d563e483ef4fa1268fbd7c0fefc0e39598920872e1e7eff4f05210b57"
 dependencies = [
- "base64",
+ "base64 0.23.1",
  "http",
  "httparse",
  "log",
@@ -4349,7 +4545,7 @@ version = "0.48.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "977d0a4abdef933f424a99fe09f95576e089b90aebc6f016a3bc813762493e91"
 dependencies = [
- "base64",
+ "base64 0.23.1",
  "data-url",
  "fontdb",
  "harfrust",
@@ -4451,6 +4647,15 @@ name = "wasi"
 version = "0.11.1+wasi-snapshot-preview1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ccf3ec651a847eb01de73ccad15eb7d99f80485de043efb2f370cd654f4ea44b"
+
+[[package]]
+name = "wasip2"
+version = "1.0.4+wasi-0.2.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b67efb37e106e55ce722a510d6b5f9c17f083e5fc79afc2badeb12cc313d9487"
+dependencies = [
+ "wit-bindgen",
+]
 
 [[package]]
 name = "wasm-bindgen"
@@ -4625,14 +4830,13 @@ dependencies = [
 
 [[package]]
 name = "winc-app"
-version = "0.0.0"
-source = "git+https://github.com/DEEIX-AI/Winc?rev=d779128b9d745aabc2c32b44199c4da6ad7d21d8#d779128b9d745aabc2c32b44199c4da6ad7d21d8"
+version = "2026.1220.0"
 dependencies = [
  "arboard",
  "block2",
  "cpui-icons",
  "cpui-render",
- "ed25519-dalek",
+ "ed25519-dalek 2.2.0",
  "libc",
  "notify",
  "objc2",
@@ -4642,6 +4846,7 @@ dependencies = [
  "ropey",
  "roxmltree 0.20.0",
  "security-framework 2.11.1",
+ "serde_json",
  "sha2 0.10.9",
  "tempfile",
  "unicode-segmentation",
@@ -4672,7 +4877,6 @@ dependencies = [
 [[package]]
 name = "winc-backend"
 version = "0.0.0"
-source = "git+https://github.com/DEEIX-AI/Winc?rev=d779128b9d745aabc2c32b44199c4da6ad7d21d8#d779128b9d745aabc2c32b44199c4da6ad7d21d8"
 dependencies = [
  "libc",
  "windows-sys 0.59.0",
@@ -4681,7 +4885,6 @@ dependencies = [
 [[package]]
 name = "winc-config"
 version = "0.0.0"
-source = "git+https://github.com/DEEIX-AI/Winc?rev=d779128b9d745aabc2c32b44199c4da6ad7d21d8#d779128b9d745aabc2c32b44199c4da6ad7d21d8"
 dependencies = [
  "regex",
  "winc-backend",
@@ -4692,7 +4895,6 @@ dependencies = [
 [[package]]
 name = "winc-core"
 version = "0.0.0"
-source = "git+https://github.com/DEEIX-AI/Winc?rev=d779128b9d745aabc2c32b44199c4da6ad7d21d8#d779128b9d745aabc2c32b44199c4da6ad7d21d8"
 dependencies = [
  "ropey",
  "unicode-segmentation",
@@ -4703,7 +4905,6 @@ dependencies = [
 [[package]]
 name = "winc-editor"
 version = "0.0.0"
-source = "git+https://github.com/DEEIX-AI/Winc?rev=d779128b9d745aabc2c32b44199c4da6ad7d21d8#d779128b9d745aabc2c32b44199c4da6ad7d21d8"
 dependencies = [
  "chardetng",
  "encoding_rs",
@@ -4728,12 +4929,10 @@ dependencies = [
 [[package]]
 name = "winc-emoji"
 version = "0.0.0"
-source = "git+https://github.com/DEEIX-AI/Winc?rev=d779128b9d745aabc2c32b44199c4da6ad7d21d8#d779128b9d745aabc2c32b44199c4da6ad7d21d8"
 
 [[package]]
 name = "winc-i18n"
 version = "0.0.0"
-source = "git+https://github.com/DEEIX-AI/Winc?rev=d779128b9d745aabc2c32b44199c4da6ad7d21d8#d779128b9d745aabc2c32b44199c4da6ad7d21d8"
 dependencies = [
  "fluent-bundle",
  "sys-locale",
@@ -4743,7 +4942,6 @@ dependencies = [
 [[package]]
 name = "winc-lsp"
 version = "0.0.0"
-source = "git+https://github.com/DEEIX-AI/Winc?rev=d779128b9d745aabc2c32b44199c4da6ad7d21d8#d779128b9d745aabc2c32b44199c4da6ad7d21d8"
 dependencies = [
  "globset",
  "libc",
@@ -4753,25 +4951,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "winc-nsh"
-version = "2026.1219.0"
-dependencies = [
- "cpui-render",
- "env_logger",
- "nsh-base",
- "nsh-core",
- "nsh-platform-linux",
- "nsh-platform-macos",
- "nsh-platform-windows",
- "winc-app",
- "winc-backend",
- "winit",
-]
-
-[[package]]
 name = "winc-preview"
 version = "0.0.0"
-source = "git+https://github.com/DEEIX-AI/Winc?rev=d779128b9d745aabc2c32b44199c4da6ad7d21d8#d779128b9d745aabc2c32b44199c4da6ad7d21d8"
 dependencies = [
  "chardetng",
  "encoding_rs",
@@ -4795,7 +4976,6 @@ dependencies = [
 [[package]]
 name = "winc-pty"
 version = "0.0.0"
-source = "git+https://github.com/DEEIX-AI/Winc?rev=d779128b9d745aabc2c32b44199c4da6ad7d21d8#d779128b9d745aabc2c32b44199c4da6ad7d21d8"
 dependencies = [
  "libc",
  "unicode-width",
@@ -4808,7 +4988,6 @@ dependencies = [
 [[package]]
 name = "winc-search"
 version = "0.0.0"
-source = "git+https://github.com/DEEIX-AI/Winc?rev=d779128b9d745aabc2c32b44199c4da6ad7d21d8#d779128b9d745aabc2c32b44199c4da6ad7d21d8"
 dependencies = [
  "chardetng",
  "encoding_rs",
@@ -4823,7 +5002,6 @@ dependencies = [
 [[package]]
 name = "winc-syntax"
 version = "0.0.0"
-source = "git+https://github.com/DEEIX-AI/Winc?rev=d779128b9d745aabc2c32b44199c4da6ad7d21d8#d779128b9d745aabc2c32b44199c4da6ad7d21d8"
 dependencies = [
  "limn-hl",
  "memchr",
@@ -4835,7 +5013,6 @@ dependencies = [
 [[package]]
 name = "winc-typeset"
 version = "0.0.0"
-source = "git+https://github.com/DEEIX-AI/Winc?rev=d779128b9d745aabc2c32b44199c4da6ad7d21d8#d779128b9d745aabc2c32b44199c4da6ad7d21d8"
 dependencies = [
  "cpui-render",
  "icu_segmenter",
@@ -4849,12 +5026,10 @@ dependencies = [
 [[package]]
 name = "winc-version"
 version = "0.0.0"
-source = "git+https://github.com/DEEIX-AI/Winc?rev=d779128b9d745aabc2c32b44199c4da6ad7d21d8#d779128b9d745aabc2c32b44199c4da6ad7d21d8"
 
 [[package]]
 name = "winc-vim"
 version = "0.0.0"
-source = "git+https://github.com/DEEIX-AI/Winc?rev=d779128b9d745aabc2c32b44199c4da6ad7d21d8#d779128b9d745aabc2c32b44199c4da6ad7d21d8"
 dependencies = [
  "winc-core",
 ]
@@ -5117,6 +5292,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "winresource"
+version = "0.1.34"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a2bc6d36480b829272a5bdabf08e6dca8004761c1da7e35efef800540c66221b"
+dependencies = [
+ "version_check",
+]
+
+[[package]]
 name = "winx"
 version = "0.36.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5125,6 +5309,12 @@ dependencies = [
  "bitflags 2.13.2",
  "windows-sys 0.101.0",
 ]
+
+[[package]]
+name = "wit-bindgen"
+version = "0.57.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 
 [[package]]
 name = "wl-clipboard-rs"
@@ -5351,6 +5541,20 @@ name = "zeroize"
 version = "1.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa"
+dependencies = [
+ "zeroize_derive",
+]
+
+[[package]]
+name = "zeroize_derive"
+version = "1.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3c50655cbb0fe3fc43170059e702f1ce5e19b84cec58dc87b037a09935c2f328"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
 
 [[package]]
 name = "zerotrie"
@@ -5388,6 +5592,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "zip"
+version = "9.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9fffaf455379727f22cc7e9c3cbb53957829e61d7d92d8462d626e7f9114d304"
+dependencies = [
+ "constant_time_eq",
+ "crc32fast",
+ "flate2",
+ "getrandom 0.4.4",
+ "indexmap",
+ "libc",
+ "memchr",
+ "nix",
+ "typed-path",
+ "windows-sys 0.101.0",
+ "zeroize",
+ "zopfli",
+]
+
+[[package]]
 name = "zlib-rs"
 version = "0.6.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5398,6 +5622,46 @@ name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
+
+[[package]]
+name = "zopfli"
+version = "0.8.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aaf7fc5d30c28483d93805c4a5e12b05bbb52407fa67c5f8bd552374cd01fb11"
+dependencies = [
+ "bumpalo",
+ "crc32fast",
+ "log",
+ "simd-adler32",
+]
+
+[[package]]
+name = "zstd"
+version = "0.14.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "465cb081cac3a28a84ef547702dba1fe0f4a9f22e4e57a0b675ceee028c2af80"
+dependencies = [
+ "zstd-safe",
+]
+
+[[package]]
+name = "zstd-safe"
+version = "8.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9b09bddd92c53b91833f4df03e0ea07e02d8367cfcd15a3b9acda94fc273f793"
+dependencies = [
+ "zstd-sys",
+]
+
+[[package]]
+name = "zstd-sys"
+version = "2.2.0+zstd.1.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c3f4089cda6dda4dc43c43dd9f8964140064fd2f752f3da46c3a483c3c175160"
+dependencies = [
+ "cc",
+ "pkg-config",
+]
 
 [[package]]
 name = "zune-core"

@@ -96,7 +96,7 @@ impl Wallpaper {
         }
         let png = nsh_core::image::rgba_png(self.width, self.height, &self.rgba);
         let hash = fnv(&self.rgba) ^ (u64::from(self.width) << 32) ^ u64::from(self.height);
-        let dir = std::env::temp_dir().join("winc-nsh-cpui-render");
+        let dir = std::env::temp_dir().join("nibloom-cpui-render");
         let _ = std::fs::create_dir_all(&dir);
         let path = dir.join(format!("wallpaper-{hash:016x}.png"));
         if !path.is_file() {

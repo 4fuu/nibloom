@@ -5,7 +5,7 @@ set -euo pipefail
 export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 
 if [ ! -x "$HOME/.local/bin/nsh" ] || [ ! -x "$HOME/.cargo/bin/cargo" ]; then
-  echo "winc-nsh: toolchain missing, run .agents/setup" >&2
+  echo "nibloom: toolchain missing, run .agents/setup" >&2
   exit 1
 fi
 

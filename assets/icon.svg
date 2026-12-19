@@ -1,0 +1,207 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>Nibloom</title>
+  <desc>Periwinkle petals folded around an ivory fountain pen nib on a porcelain tile.</desc>
+  <defs>
+    <filter id="ambient" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="25"/>
+    </filter>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="12"/>
+    </filter>
+    <filter id="crease" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="5"/>
+    </filter>
+    <path id="tile" d="M324 100H700C765 100 802 106 837 128C865 145 885 167 900 199C919 238 924 267 924 324V700C924 765 918 802 896 837C879 865 857 885 825 900C786 919 757 924 700 924H324C259 924 222 918 187 896C159 879 139 857 124 825C105 786 100 757 100 700V324C100 259 106 222 128 187C145 159 167 139 199 124C238 105 267 100 324 100Z"/>
+    <clipPath id="rim"><use xlink:href="#tile"/></clipPath>
+    <linearGradient id="glaze" x2="36%" y2="100%">
+      <stop stop-color="#f6f6f7"/>
+      <stop offset="1" stop-color="#ecebec"/>
+    </linearGradient>
+    <linearGradient id="bevel" x2="38%" y2="100%">
+      <stop stop-color="#fff"/>
+      <stop offset=".42" stop-color="#fff"/>
+      <stop offset=".8" stop-color="#ecebec"/>
+      <stop offset="1" stop-color="#bbbabb"/>
+    </linearGradient>
+
+    <!-- Rear folds -->
+    <linearGradient id="spire" x1="52%" y1="6%" x2="82%" y2="88%">
+      <stop stop-color="#404875"/>
+      <stop offset=".5" stop-color="#757fa4"/>
+      <stop offset=".64" stop-color="#827ea2"/>
+      <stop offset=".82" stop-color="#514e7e"/>
+      <stop offset="1" stop-color="#282647"/>
+    </linearGradient>
+    <linearGradient id="cup" x1="11%" y1="58%" x2="100%" y2="40%">
+      <stop stop-color="#292649"/>
+      <stop offset=".34" stop-color="#5c5b8a"/>
+      <stop offset=".65" stop-color="#b5b3da"/>
+      <stop offset=".83" stop-color="#c7c6eb"/>
+      <stop offset="1" stop-color="#8e96c6"/>
+    </linearGradient>
+    <linearGradient id="base" x1="44%" y1="43%" x2="68%" y2="100%">
+      <stop stop-color="#171b39"/>
+      <stop offset=".54" stop-color="#2b345f"/>
+      <stop offset="1" stop-color="#54618e"/>
+    </linearGradient>
+
+    <!-- The nib has a warm reflected underside and a polished central ridge. -->
+    <path id="nib" d="M363 639L445 428L547 324Q552 318 564 316C627 302 683 280 721 252C726 248 725 238 740 239C754 239 755 258 744 265C737 269 732 285 724 308C709 350 702 405 700 443Q700 450 695 456L626 549L453 633L385 678Z"/>
+    <clipPath id="metal"><use xlink:href="#nib"/></clipPath>
+    <linearGradient id="ivory" x1="490" y1="377" x2="645" y2="511" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fffdf2"/>
+      <stop offset=".49" stop-color="#f6f1e6"/>
+      <stop offset=".5" stop-color="#fffdf3"/>
+      <stop offset=".52" stop-color="#f3eee3"/>
+      <stop offset=".87" stop-color="#dfd7c9"/>
+      <stop offset="1" stop-color="#fff4d7"/>
+    </linearGradient>
+    <linearGradient id="shoulder" x1="464" y1="455" x2="526" y2="465" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#716869"/>
+      <stop offset=".45" stop-color="#e8e3db"/>
+      <stop offset=".87" stop-color="#fffdf3"/>
+      <stop offset="1" stop-color="#eee2cc"/>
+    </linearGradient>
+    <linearGradient id="channel" x2="0" y2="100%">
+      <stop stop-color="#b6976c"/>
+      <stop offset=".54" stop-color="#987e5e"/>
+      <stop offset="1" stop-color="#42352e"/>
+    </linearGradient>
+    <linearGradient id="flank" x1="557" y1="490" x2="590" y2="563" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#f7f0e1"/>
+      <stop offset=".57" stop-color="#cdc1b3"/>
+      <stop offset="1" stop-color="#827988"/>
+    </linearGradient>
+    <linearGradient id="slit" x2="80%" y2="0" y1="100%">
+      <stop stop-color="#b9aa96"/>
+      <stop offset=".36" stop-color="#96816e"/>
+      <stop offset="1" stop-color="#cfbeab"/>
+    </linearGradient>
+
+    <!-- Sunlit left petal -->
+    <linearGradient id="wing" x1="32%" y1="27%" x2="70%" y2="52%">
+      <stop stop-color="#9da8d4"/>
+      <stop offset=".42" stop-color="#a7bce1"/>
+      <stop offset=".74" stop-color="#d6cee7"/>
+      <stop offset="1" stop-color="#9faada"/>
+    </linearGradient>
+    <linearGradient id="crest" x1="74%" y1="0" x2="60%" y2="100%">
+      <stop stop-color="#7581b0"/>
+      <stop offset=".46" stop-color="#9daed6"/>
+      <stop offset="1" stop-color="#b4c7e7"/>
+    </linearGradient>
+    <linearGradient id="prism" x1="72%" y1="15%" x2="35%" y2="74%">
+      <stop stop-color="#b2afd6"/>
+      <stop offset=".45" stop-color="#949ed3"/>
+      <stop offset=".64" stop-color="#c1c2e9"/>
+      <stop offset="1" stop-color="#dfd3eb"/>
+    </linearGradient>
+    <linearGradient id="lavender" x1="352" y1="527" x2="392" y2="650" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#c2c4e4"/>
+      <stop offset=".35" stop-color="#9da9d4"/>
+      <stop offset=".88" stop-color="#7684bb"/>
+      <stop offset="1" stop-color="#9dadda"/>
+    </linearGradient>
+    <linearGradient id="return" x1="47%" y1="0" x2="22%" y2="95%">
+      <stop stop-color="#45548c"/>
+      <stop offset=".3" stop-color="#626fa7"/>
+      <stop offset=".35" stop-color="#91a5ce"/>
+      <stop offset="1" stop-color="#6479a7"/>
+    </linearGradient>
+
+    <!-- Shaded right petal -->
+    <linearGradient id="outer" x1="38%" y1="20%" x2="65%" y2="65%">
+      <stop stop-color="#50577e"/>
+      <stop offset=".3" stop-color="#6c7090"/>
+      <stop offset=".51" stop-color="#716a90"/>
+      <stop offset=".81" stop-color="#515e82"/>
+      <stop offset="1" stop-color="#726e90"/>
+    </linearGradient>
+    <linearGradient id="indigo" x1="48%" y1="84%" x2="69%" y2="19%">
+      <stop stop-color="#4d5e93"/>
+      <stop offset=".6" stop-color="#706c9f"/>
+      <stop offset=".83" stop-color="#646498"/>
+      <stop offset=".88" stop-color="#505482"/>
+      <stop offset="1" stop-color="#4a4f78"/>
+    </linearGradient>
+    <linearGradient id="blue" x1="412" y1="607" x2="470" y2="730" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#919cd0"/>
+      <stop offset=".24" stop-color="#707cb5"/>
+      <stop offset=".82" stop-color="#566ea1"/>
+      <stop offset="1" stop-color="#445480"/>
+    </linearGradient>
+    <linearGradient id="heel">
+      <stop stop-color="#171b40" stop-opacity=".5"/>
+      <stop offset=".5" stop-color="#2f2b62" stop-opacity=".3"/>
+      <stop offset="1" stop-color="#2f2b62" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <g id="porcelain">
+    <use xlink:href="#tile" y="24" fill="#1a1920" opacity=".3" filter="url(#ambient)"/>
+    <use xlink:href="#tile" y="9" fill="#353238" opacity=".12" filter="url(#soft)"/>
+    <use xlink:href="#tile" fill="url(#glaze)"/>
+    <g clip-path="url(#rim)" fill="none">
+      <use xlink:href="#tile" stroke="url(#bevel)" stroke-width="42" filter="url(#soft)"/>
+      <use xlink:href="#tile" stroke="#a5a3a6" stroke-width="2" opacity=".18"/>
+    </g>
+  </g>
+
+  <g id="bloom" stroke-linejoin="round">
+    <g id="cast-shadow">
+      <path fill="#312a29" opacity=".31" filter="url(#ambient)" d="M318 818L292 567L500 314L536 428L766 304L729 530L795 591L704 634L607 748L528 807L399 788Z"/>
+      <path fill="#302d39" opacity=".3" filter="url(#soft)" d="M311 783L328 705L575 496L713 489L665 615L603 725L511 790L393 770Z"/>
+    </g>
+    <g id="back-petals">
+      <path fill="url(#spire)" d="M472 264Q474 249 480 260C499 299 512 327 516 366L455 428Z"/>
+      <path fill="url(#cup)" d="M614 499Q684 476 774 506Q780 509 774 514L600 555Z"/>
+      <path fill="url(#base)" d="M288 771L356 563L567 551L600 654L506 765Q498 774 490 773L364 756Z"/>
+      <path fill="#161834" d="M288 771L371 634L405 666Z"/>
+    </g>
+
+    <g id="pen">
+      <use xlink:href="#nib" fill="url(#ivory)" stroke="#c7b9a8" stroke-width="2"/>
+      <g clip-path="url(#metal)">
+        <path fill="url(#channel)" opacity=".83" filter="url(#crease)" d="M367 655L477 348L563 302C530 369 560 434 520 495L389 681Z"/>
+        <path fill="url(#shoulder)" d="M354 636L416 394L567 299C537 331 531 377 526 437L497 516L381 661Z"/>
+        <path fill="url(#flank)" stroke="#fffbee" stroke-width="2.5" d="M380 676L508 527L585 487Q685 465 702 446L710 523L427 699Z"/>
+        <path fill="#fff9ee" opacity=".2" d="M508 528L585 488L570 557Z"/>
+        <path fill="#3a3341" opacity=".5" filter="url(#soft)" d="M461 367L478 479L443 587L380 689L330 625Z"/>
+        <path fill="#332d54" opacity=".46" filter="url(#soft)" d="M380 667L443 610L524 561L722 512L685 570L400 709Z"/>
+      </g>
+      <path fill="none" stroke="#fffef3" stroke-width="2" d="M520 351L547 324Q552 318 564 316C627 302 683 280 721 252C726 248 725 238 741 239"/>
+      <path fill="none" stroke="#fffcf1" stroke-width="1.7" d="M512 513L746 243"/>
+      <g fill="url(#slit)">
+        <path id="split" d="M613 393L744 241L746 242L616 396Z"/>
+        <circle cx="615" cy="395" r="15" fill="#fffdf4"/>
+        <circle id="vent" cx="614.5" cy="393.5" r="14"/>
+      </g>
+    </g>
+
+    <g id="left-petal">
+      <path fill="url(#wing)" d="M292 677L263 578Q261 573 264 566L300 475Q302 469 308 464L398 388Q454 338 471 259Q474 253 476 258Q483 373 456 506L429 584L288 771L278 757Z"/>
+      <path fill="url(#crest)" d="M416 370Q453 329 471 259Q474 253 476 258L474 352L426 435Z"/>
+      <path fill="url(#return)" d="M262 573L316 538L292 677Z"/>
+      <path fill="url(#prism)" d="M315 539L426 435L475 350Q472 427 456 506Z"/>
+      <path fill="url(#lavender)" d="M316 538L457 504L430 584L288 771L277 757Z"/>
+      <path fill="#586194" opacity=".18" filter="url(#crease)" d="M293 664L316 539L365 664Z"/>
+      <path fill="#ced8ff" opacity=".17" d="M278 757L293 664L364 664L288 771Z"/>
+      <path fill="none" stroke="#cec8ec" stroke-width="8" opacity=".6" filter="url(#crease)" d="M426 435L453 503L319 538"/>
+      <path fill="none" stroke="#e7e8ff" stroke-width="2" opacity=".48" d="M293 664L316 538L456 505Q483 366 474 257"/>
+      <path fill="none" stroke="#333965" stroke-width="4" opacity=".5" filter="url(#crease)" d="M288 770L428 582L455 504L473 363"/>
+    </g>
+
+    <g id="right-petal">
+      <path fill="url(#outer)" d="M490 773L517 708L518 591L678 524L776 508Q779 513 771 515Q697 544 656 616L600 710Q596 717 588 721L499 772Q495 774 490 773Z"/>
+      <path fill="url(#indigo)" d="M505 693L524 562Q531 557 678 524L605 590L517 708Z"/>
+      <path fill="url(#blue)" d="M288 772L438 614Q443 608 450 605L525 562L517 708L312 781Q307 783 301 779Z"/>
+      <path fill="url(#heel)" d="M288 772L443 610L430 739L312 781Q307 783 301 779Z"/>
+      <g fill="none" stroke="#b4c1ff">
+        <path opacity=".23" stroke-width="2" d="M525 562L517 708L605 590"/>
+        <path opacity=".38" stroke-width="6" filter="url(#crease)" d="M525 562L517 708L376 757"/>
+        <path stroke-width="5" filter="url(#crease)" d="M290 772L440 613L525 562Q614 533 776 509"/>
+        <path stroke-width="2" d="M290 772L438 614Q443 608 450 605L525 562Q531 557 678 524L775 508"/>
+      </g>
+    </g>
+  </g>
+</svg>

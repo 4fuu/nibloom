@@ -1,0 +1,778 @@
+diff --git a/crates/winc-app/Cargo.toml b/crates/winc-app/Cargo.toml
+index 64ab2e7c3..c9e977867 100644
+--- a/crates/winc-app/Cargo.toml
++++ b/crates/winc-app/Cargo.toml
+@@ -11,2 +11,3 @@ homepage.workspace = true
+ [dependencies]
++serde_json = "1"
+ winc-emoji.workspace = true
+diff --git a/crates/winc-app/src/app/git/commit/generate.rs b/crates/winc-app/src/app/git/commit/generate.rs
+index b9406b2a8..1d89bfc86 100644
+--- a/crates/winc-app/src/app/git/commit/generate.rs
++++ b/crates/winc-app/src/app/git/commit/generate.rs
+@@ -212,3 +212,3 @@ impl App {
+                 let mut curl = crate::web::curl();
+-                curl.args(["--user-agent", &format!("Winc/{}", winc_version::VERSION)]);
++                curl.args(["--user-agent", &format!("Nibloom/{}", env!("CARGO_PKG_VERSION"))]);
+                 let reply = ai::complete(&endpoint, &system, &input, curl, &cancel);
+diff --git a/crates/winc-app/src/app/lifecycle/events.rs b/crates/winc-app/src/app/lifecycle/events.rs
+index edd036cd0..9ee7d0698 100644
+--- a/crates/winc-app/src/app/lifecycle/events.rs
++++ b/crates/winc-app/src/app/lifecycle/events.rs
+@@ -124,3 +124,3 @@ impl ApplicationHandler<UserEvent> for App {
+             use winit::platform::x11::ActiveEventLoopExtX11;
+-            attributes = attributes.with_name("winc", "winc");
++            attributes = attributes.with_name("nibloom", "nibloom");
+             // X11 的停靠栏找不到桌面项（AppImage 不安装桌面项）时显示窗口自身的图标。Wayland 上
+@@ -149,3 +149,3 @@ impl ApplicationHandler<UserEvent> for App {
+             Err(e) => {
+-                eprintln!("winc: 无法创建窗口：{e}");
++                eprintln!("nibloom: 无法创建窗口：{e}");
+                 self.give_up_window(event_loop);
+@@ -233,3 +233,3 @@ impl ApplicationHandler<UserEvent> for App {
+                 Err(e) => {
+-                    eprintln!("winc: 无法初始化渲染：{e}");
++                    eprintln!("nibloom: 无法初始化渲染：{e}");
+                     self.give_up_window(event_loop);
+@@ -311,3 +311,3 @@ impl ApplicationHandler<UserEvent> for App {
+             };
+-            eprintln!("winc: {message}");
++            eprintln!("nibloom: {message}");
+             self.notify(NoticeKind::Warning, message);
+diff --git a/crates/winc-app/src/app/lifecycle/one_off.rs b/crates/winc-app/src/app/lifecycle/one_off.rs
+index ee832c402..38ba4f27b 100644
+--- a/crates/winc-app/src/app/lifecycle/one_off.rs
++++ b/crates/winc-app/src/app/lifecycle/one_off.rs
+@@ -83,3 +83,3 @@ impl App {
+             let reason = winc_i18n::t!("cmd-cli-wait-needs-openable-file");
+-            eprintln!("winc: {reason}");
++            eprintln!("nibloom: {reason}");
+             self.link.shared.fail_on_exit();
+diff --git a/crates/winc-app/src/app/lsp/manifest.rs b/crates/winc-app/src/app/lsp/manifest.rs
+index c346c0151..9e715f112 100644
+--- a/crates/winc-app/src/app/lsp/manifest.rs
++++ b/crates/winc-app/src/app/lsp/manifest.rs
+@@ -25,3 +25,3 @@ const SOURCE: u64 = u64::MAX;
+ /// 清单诊断显示的来源名称。
+-const SOURCE_NAME: &str = "Winc";
++const SOURCE_NAME: &str = "Nibloom";
+ 
+diff --git a/crates/winc-app/src/app/plugins/install.rs b/crates/winc-app/src/app/plugins/install.rs
+index d551b3523..1de8f9370 100644
+--- a/crates/winc-app/src/app/plugins/install.rs
++++ b/crates/winc-app/src/app/plugins/install.rs
+@@ -172,3 +172,3 @@ pub(super) fn remove_temp_dir(path: &Path) {
+     {
+-        eprintln!("winc: {error}");
++        eprintln!("nibloom: {error}");
+     }
+diff --git a/crates/winc-app/src/app/plugins/user_snippets.rs b/crates/winc-app/src/app/plugins/user_snippets.rs
+index e284f6468..6d1366008 100644
+--- a/crates/winc-app/src/app/plugins/user_snippets.rs
++++ b/crates/winc-app/src/app/plugins/user_snippets.rs
+@@ -322,3 +322,3 @@ impl App {
+             for problem in &problems {
+-                eprintln!("winc: {problem}");
++                eprintln!("nibloom: {problem}");
+             }
+diff --git a/crates/winc-app/src/app/release_notes.rs b/crates/winc-app/src/app/release_notes.rs
+index 12f29718a..9f5f9bbf8 100644
+--- a/crates/winc-app/src/app/release_notes.rs
++++ b/crates/winc-app/src/app/release_notes.rs
+@@ -28,3 +28,3 @@ impl App {
+     pub(crate) fn note_version(&mut self) {
+-        let current = winc_version::VERSION;
++        let current = env!("CARGO_PKG_VERSION");
+         let previous = self.state.version.clone();
+@@ -58,3 +58,3 @@ impl App {
+                 "workspace-release-notes-updated",
+-                version = winc_version::VERSION
++                version = env!("CARGO_PKG_VERSION")
+             ),
+@@ -80,3 +80,3 @@ impl App {
+         let locale = winc_i18n::locale();
+-        let current = winc_version::VERSION;
++        let current = env!("CARGO_PKG_VERSION");
+         let missing = t!("workspace-release-notes-missing", version = current);
+diff --git a/crates/winc-app/src/app/settings/adopt.rs b/crates/winc-app/src/app/settings/adopt.rs
+index b8e96b1e9..922ac681c 100644
+--- a/crates/winc-app/src/app/settings/adopt.rs
++++ b/crates/winc-app/src/app/settings/adopt.rs
+@@ -14,3 +14,3 @@ impl App {
+             for problem in crate::keymap::install_from(new) {
+-                eprintln!("winc: {problem}");
++                eprintln!("nibloom: {problem}");
+             }
+diff --git a/crates/winc-app/src/app/settings/app_icon.rs b/crates/winc-app/src/app/settings/app_icon.rs
+index 3e0f5552d..af684620c 100644
+--- a/crates/winc-app/src/app/settings/app_icon.rs
++++ b/crates/winc-app/src/app/settings/app_icon.rs
+@@ -106,3 +106,3 @@ impl App {
+     pub(crate) fn app_icon(&self) -> AppIcon {
+-        self.config.app_icon.unwrap_or_default()
++        AppIcon::default()
+     }
+diff --git a/crates/winc-app/src/app/settings/diagnostics.rs b/crates/winc-app/src/app/settings/diagnostics.rs
+index 5cc495da0..88ee7d3e4 100644
+--- a/crates/winc-app/src/app/settings/diagnostics.rs
++++ b/crates/winc-app/src/app/settings/diagnostics.rs
+@@ -284,3 +284,3 @@ fn diagnostic(problem: &ConfigProblem) -> Diagnostic {
+         message: format!("{}  {}", problem.field, problem.message),
+-        source: Some("Winc".into()),
++        source: Some("Nibloom".into()),
+         code: None,
+diff --git a/crates/winc-app/src/app/settings/shortcuts.rs b/crates/winc-app/src/app/settings/shortcuts.rs
+index 1e96bf916..5f36e6a15 100644
+--- a/crates/winc-app/src/app/settings/shortcuts.rs
++++ b/crates/winc-app/src/app/settings/shortcuts.rs
+@@ -143,3 +143,3 @@ impl App {
+         for problem in keymap::install_from(&self.config) {
+-            eprintln!("winc: {problem}");
++            eprintln!("nibloom: {problem}");
+         }
+diff --git a/crates/winc-app/src/app/settings/transfer.rs b/crates/winc-app/src/app/settings/transfer.rs
+index d34c5b9c1..e811cbfd4 100644
+--- a/crates/winc-app/src/app/settings/transfer.rs
++++ b/crates/winc-app/src/app/settings/transfer.rs
+@@ -8,3 +8,3 @@ use super::*;
+ /// 导出文件的默认文件名。
+-pub(in crate::app) const EXPORTED_SETTINGS: &str = "winc-settings.json";
++pub(in crate::app) const EXPORTED_SETTINGS: &str = "nibloom-settings.json";
+ 
+diff --git a/crates/winc-app/src/app/terminal/helper.rs b/crates/winc-app/src/app/terminal/helper.rs
+index 8e801fee0..8c6144a0a 100644
+--- a/crates/winc-app/src/app/terminal/helper.rs
++++ b/crates/winc-app/src/app/terminal/helper.rs
+@@ -1,2 +1,2 @@
+-//! 辅助进程 `winc-pty`：启动、重启和停止，同步面板尺寸和配色，收它发来的帧和回滚缓冲。
++//! 辅助进程 `nibloom-pty`：启动、重启和停止，同步面板尺寸和配色，收它发来的帧和回滚缓冲。
+ 
+@@ -129,3 +129,3 @@ impl App {
+         let Some(path) = helper_path() else {
+-            eprintln!("winc: 未找到 winc-pty（开发环境下请先运行 cargo build -p winc-pty）");
++            eprintln!("nibloom: 未找到 nibloom-pty（开发环境下请先运行 cargo build -p winc-pty）");
+             self.terminal.error = Some(winc_i18n::t!("terminal-helper-missing").into());
+@@ -1054,4 +1054,4 @@ impl App {
+ 
+-/// 辅助进程的路径：环境变量 `WINC_PTY` 指定的，否则是和主程序放在一起的 `winc-pty`（Windows 上
+-/// 是 `winc-pty.exe`；安装包中是 `Contents/MacOS/winc-pty`，开发时是 `target/debug/winc-pty`）。
++/// 辅助进程的路径：环境变量 `WINC_PTY` 指定的，否则是和主程序放在一起的 `nibloom-pty`（Windows 上
++/// 是 `nibloom-pty.exe`；安装包中是 `Contents/MacOS/nibloom-pty`，开发时是 `target/debug/nibloom-pty`）。
+ #[allow(
+@@ -1067,3 +1067,3 @@ fn helper_path() -> Option<PathBuf> {
+         .parent()?
+-        .join(format!("winc-pty{}", std::env::consts::EXE_SUFFIX));
++        .join(format!("nibloom-pty{}", std::env::consts::EXE_SUFFIX));
+     path.exists().then_some(path)
+diff --git a/crates/winc-app/src/app/terminal/output.rs b/crates/winc-app/src/app/terminal/output.rs
+index b7b509207..bdc993cde 100644
+--- a/crates/winc-app/src/app/terminal/output.rs
++++ b/crates/winc-app/src/app/terminal/output.rs
+@@ -108,3 +108,3 @@ pub(crate) fn prune_in_background(dir: PathBuf, keep: HashSet<String>) {
+     if let Err(error) = spawned {
+-        eprintln!("winc: 无法清理终端输出：{error}");
++        eprintln!("nibloom: 无法清理终端输出：{error}");
+     }
+diff --git a/crates/winc-app/src/app/workspace/session.rs b/crates/winc-app/src/app/workspace/session.rs
+index 7e9d0df9d..7dc44a3d0 100644
+--- a/crates/winc-app/src/app/workspace/session.rs
++++ b/crates/winc-app/src/app/workspace/session.rs
+@@ -1076,3 +1076,3 @@ fn report_state_error(result: &std::io::Result<()>) {
+     if let Err(e) = result {
+-        eprintln!("winc: 无法记下最近打开的目录：{e}");
++        eprintln!("nibloom: 无法记下最近打开的目录：{e}");
+     }
+diff --git a/crates/winc-app/src/crash.rs b/crates/winc-app/src/crash.rs
+index 2e873f2dc..51e7f130c 100644
+--- a/crates/winc-app/src/crash.rs
++++ b/crates/winc-app/src/crash.rs
+@@ -67,3 +67,3 @@ fn entry(seconds: u64, thread: &str, location: &str, message: &str) -> String {
+         "time: {seconds}\nversion: {}\nsystem: {} {}\nthread: {thread}\nlocation: {location}",
+-        winc_version::VERSION,
++        env!("CARGO_PKG_VERSION"),
+         std::env::consts::OS,
+diff --git a/crates/winc-app/src/credentials.rs b/crates/winc-app/src/credentials.rs
+index bd88ed936..ecf900f6f 100644
+--- a/crates/winc-app/src/credentials.rs
++++ b/crates/winc-app/src/credentials.rs
+@@ -71,11 +71,11 @@ mod imp {
+ /// Git 的 HTTP(S) 凭据在系统凭据存储中所属的服务名，用户在系统的钥匙串工具中按此名称查找。
+-const GIT: &str = "Winc Git";
++const GIT: &str = "Nibloom Git";
+ /// Git 操作用到的私钥口令所属的服务名。
+-const KEY: &str = "Winc SSH Key";
++const KEY: &str = "Nibloom SSH Key";
+ /// 远程连接的 SSH 登录密码所属的服务名，与 [`GIT`] 分开：关闭其中一类时只清除这一类。
+-const SSH: &str = "Winc SSH";
++const SSH: &str = "Nibloom SSH";
+ /// 插件机密设置所属的服务名，与其他服务名分开。
+-const PLUGIN: &str = "Winc Plugin";
++const PLUGIN: &str = "Nibloom Plugin";
+ /// 社区插件列表访问 GitHub 接口所用令牌的服务名，与插件机密设置分开，插件读不到。
+-const GITHUB: &str = "Winc GitHub";
++const GITHUB: &str = "Nibloom GitHub";
+ /// GitHub 令牌的条目名。
+diff --git a/crates/winc-app/src/instance.rs b/crates/winc-app/src/instance.rs
+index 022290e69..0239cdb1c 100644
+--- a/crates/winc-app/src/instance.rs
++++ b/crates/winc-app/src/instance.rs
+@@ -184,3 +184,3 @@ pub(crate) fn private_file(name: &str, extension: &str) -> Option<PathBuf> {
+     // 测试使用另一套名字，避免把目标交给本机正在运行的 winc 并使其切换到前台。
+-    let prefix = if cfg!(test) { "winc-test" } else { "winc" };
++    let prefix = if cfg!(test) { "winc-test" } else { "nibloom" };
+     let path = dir.join(format!("{prefix}-{name}.{extension}"));
+@@ -690,3 +690,3 @@ fn pipe_name(role: &str) -> PathBuf {
+     // 测试使用另一套名字，避免把目标交给本机正在运行的 winc 并使其切换到前台。
+-    let prefix = if cfg!(test) { "winc-test" } else { "winc" };
++    let prefix = if cfg!(test) { "winc-test" } else { "nibloom" };
+     let tag = (winc_config::files::portable_dir())
+diff --git a/crates/winc-app/src/layout/settings.rs b/crates/winc-app/src/layout/settings.rs
+index e7c1f96a3..0e0db309b 100644
+--- a/crates/winc-app/src/layout/settings.rs
++++ b/crates/winc-app/src/layout/settings.rs
+@@ -276,12 +276,4 @@ pub enum Setting {
+     ReleaseNotes,
+-    /// 「关于」页的官网链接。
+-    Website,
+     /// 「关于」页的源代码仓库（GitHub）链接。
+     Repository,
+-    /// 「关于」页的社区群组（Telegram）链接。
+-    Community,
+-    /// 「关于」页的 Discord 邀请链接。
+-    Discord,
+-    /// 「关于」页的赞助页链接。
+-    Sponsor,
+     /// 「关于」页的开源许可：许可证名称，链接到许可证全文。
+diff --git a/crates/winc-app/src/layout/settings/about.rs b/crates/winc-app/src/layout/settings/about.rs
+index 9e6927962..2cf94ebed 100644
+--- a/crates/winc-app/src/layout/settings/about.rs
++++ b/crates/winc-app/src/layout/settings/about.rs
+@@ -8,11 +8,2 @@ use cpui_render::Rect;
+ 
+-/// 社区群组（Telegram）的地址。
+-const COMMUNITY_URL: &str = "https://t.me/deeix_chat";
+-
+-/// Discord 社区的邀请地址。
+-const DISCORD_URL: &str = "https://discord.gg/6jd567tUkH";
+-
+-/// 官网赞助页的地址：页面上列出各种赞助方式，渠道变化时不必改动应用。
+-const SPONSOR_URL: &str = "https://winc.si/sponsor";
+-
+ /// 链接文字与其后外链箭头之间的距离，加上箭头的宽度（逻辑像素）。
+@@ -21,4 +12,4 @@ pub const LINK_ICON_W: f32 = 6.0 + 9.0;
+ /// 产品名称，与 README 的标题和 macOS 应用包的显示名一致：显示在「关于」页顶部、开始页，
+-/// 以及没有打开目录时的窗口标题中。命令行命令仍是小写的 `winc`。
+-pub const PRODUCT_NAME: &str = "Winc";
++/// 以及没有打开目录时的窗口标题中。命令行命令是小写的 `nibloom`。
++pub const PRODUCT_NAME: &str = "Nibloom";
+ 
+@@ -70,3 +61,3 @@ pub fn legal_line() -> String {
+ 
+-/// 返回「关于」页中链接的显示名（如「winc.si」）；不是链接时返回 `None`。
++/// 返回「关于」页中链接的显示名；不是链接时返回 `None`。
+ ///
+@@ -77,7 +68,3 @@ pub fn about_value(setting: Setting) -> Option<String> {
+         Setting::ReleaseNotes => return Some(t!("settings-release-notes-view").to_owned()),
+-        Setting::Website => env!("CARGO_PKG_HOMEPAGE"),
+         Setting::Repository => env!("CARGO_PKG_REPOSITORY"),
+-        Setting::Community => COMMUNITY_URL,
+-        Setting::Discord => DISCORD_URL,
+-        Setting::Sponsor => SPONSOR_URL,
+         Setting::License => env!("CARGO_PKG_LICENSE"),
+@@ -93,7 +80,3 @@ pub fn about_link(setting: Setting) -> Option<String> {
+     Some(match setting {
+-        Setting::Website => env!("CARGO_PKG_HOMEPAGE").to_owned(),
+         Setting::Repository => repository.to_owned(),
+-        Setting::Community => COMMUNITY_URL.to_owned(),
+-        Setting::Discord => DISCORD_URL.to_owned(),
+-        Setting::Sponsor => SPONSOR_URL.to_owned(),
+         Setting::License => format!("{repository}/blob/HEAD/LICENSE"),
+@@ -116,3 +99,3 @@ pub fn version_label() -> String {
+     };
+-    format!("{} ({arch})", winc_version::VERSION)
++    format!("{} ({arch})", env!("CARGO_PKG_VERSION"))
+ }
+diff --git a/crates/winc-app/src/layout/settings/controls.rs b/crates/winc-app/src/layout/settings/controls.rs
+index 3629ff5fb..f52c64dd1 100644
+--- a/crates/winc-app/src/layout/settings/controls.rs
++++ b/crates/winc-app/src/layout/settings/controls.rs
+@@ -330,7 +330,3 @@ impl Setting {
+             Setting::ReleaseNotes
+-            | Setting::Website
+             | Setting::Repository
+-            | Setting::Community
+-            | Setting::Discord
+-            | Setting::Sponsor
+             | Setting::License => SettingControl::Link,
+diff --git a/crates/winc-app/src/layout/settings/names.rs b/crates/winc-app/src/layout/settings/names.rs
+index 314c84342..35e8c9829 100644
+--- a/crates/winc-app/src/layout/settings/names.rs
++++ b/crates/winc-app/src/layout/settings/names.rs
+@@ -208,3 +208,3 @@ impl Setting {
+             S::AddFixLanguage | S::Version | S::Updates | S::ReleaseNotes => return None,
+-            S::Website | S::Repository | S::Community | S::Discord | S::Sponsor | S::License => {
++            S::Repository | S::License => {
+                 return None;
+@@ -366,7 +366,3 @@ impl Setting {
+             Setting::Version => t!("settings-version"),
+-            Setting::Website => t!("settings-website"),
+             Setting::Repository => "GitHub",
+-            Setting::Community => "Telegram",
+-            Setting::Discord => "Discord",
+-            Setting::Sponsor => t!("settings-sponsor"),
+             Setting::License => t!("settings-license"),
+diff --git a/crates/winc-app/src/layout/settings/pages.rs b/crates/winc-app/src/layout/settings/pages.rs
+index a3be9dd97..5aba4ac2b 100644
+--- a/crates/winc-app/src/layout/settings/pages.rs
++++ b/crates/winc-app/src/layout/settings/pages.rs
+@@ -188,3 +188,2 @@ impl SettingsPage {
+                     ),
+-                    group(t!("settings-app-icon"), vec![S::AppIcon]),
+                     group(
+@@ -587,3 +586,3 @@ impl SettingsPage {
+                     t!("settings-group-updates"),
+-                    vec![S::CheckUpdates, S::Updates],
++                    vec![S::CheckUpdates],
+                 ),
+@@ -593,7 +592,3 @@ impl SettingsPage {
+                         S::ReleaseNotes,
+-                        S::Website,
+                         S::Repository,
+-                        S::Community,
+-                        S::Discord,
+-                        S::Sponsor,
+                         S::License,
+@@ -834,6 +829,6 @@ impl Setting {
+             | S::AddHostEnv => SettingsPage::Remote,
+-            S::Version | S::Updates | S::ReleaseNotes | S::Website | S::Repository => {
++            S::Version | S::Updates | S::ReleaseNotes | S::Repository => {
+                 SettingsPage::About
+             }
+-            S::Community | S::Discord | S::Sponsor | S::License => SettingsPage::About,
++            S::License => SettingsPage::About,
+             S::Keymap | S::KeyMatches | S::KeySearch => SettingsPage::Keys,
+diff --git a/crates/winc-app/src/lib.rs b/crates/winc-app/src/lib.rs
+index c66ce836f..23de0b6d7 100644
+--- a/crates/winc-app/src/lib.rs
++++ b/crates/winc-app/src/lib.rs
+@@ -124,3 +124,3 @@ pub fn run() {
+         Ok(args) if args.version => {
+-            println!("winc {}", winc_version::VERSION);
++            println!("nibloom {}", env!("CARGO_PKG_VERSION"));
+             return;
+@@ -171,3 +171,3 @@ pub fn run() {
+     for problem in &problems {
+-        eprintln!("winc: {problem}");
++        eprintln!("nibloom: {problem}");
+     }
+@@ -205,3 +205,3 @@ pub fn run() {
+     if let Err(message) = cli::check_inputs(&args) {
+-        eprintln!("winc: {message}");
++        eprintln!("nibloom: {message}");
+         std::process::exit(1);
+@@ -266,3 +266,3 @@ pub fn run() {
+     for problem in &opened.problems {
+-        eprintln!("winc: {problem}");
++        eprintln!("nibloom: {problem}");
+     }
+@@ -272,3 +272,3 @@ pub fn run() {
+         eprintln!(
+-            "winc: {}",
++            "nibloom: {}",
+             winc_i18n::t!("cmd-cli-wait-needs-openable-file")
+@@ -338,3 +338,3 @@ pub fn run() {
+             eprintln!(
+-                "winc: {}",
++                "nibloom: {}",
+                 winc_i18n::t!("cmd-cli-event-loop-failed", error = e.to_string())
+@@ -394,3 +394,3 @@ pub fn run() {
+     for problem in &theme_problems {
+-        eprintln!("winc: {problem}");
++        eprintln!("nibloom: {problem}");
+     }
+@@ -411,3 +411,3 @@ pub fn run() {
+         Err(e) => {
+-            eprintln!("winc: 无法初始化渲染：{e}");
++            eprintln!("nibloom: 无法初始化渲染：{e}");
+             std::process::exit(1);
+@@ -487,3 +487,3 @@ pub fn run() {
+     if let Err(e) = event_loop.run_app(&mut winc) {
+-        eprintln!("winc: {e}");
++        eprintln!("nibloom: {e}");
+         std::process::exit(1);
+diff --git a/crates/winc-app/src/relaunch.rs b/crates/winc-app/src/relaunch.rs
+index ec307d07d..babb06642 100644
+--- a/crates/winc-app/src/relaunch.rs
++++ b/crates/winc-app/src/relaunch.rs
+@@ -29,3 +29,3 @@ pub fn after_exit() {
+     if let Err(e) = spawn_waiter() {
+-        eprintln!("winc: 无法重新启动：{e}");
++        eprintln!("nibloom: 无法重新启动：{e}");
+     }
+diff --git a/crates/winc-app/src/release_notes.rs b/crates/winc-app/src/release_notes.rs
+index 624bd7f68..ada99bc2f 100644
+--- a/crates/winc-app/src/release_notes.rs
++++ b/crates/winc-app/src/release_notes.rs
+@@ -12,4 +12,3 @@ mod tests;
+ 
+-/// 更新日志所在的地址，其后接语言对应的文件名。
+-const NOTES: &str = "https://winc.si/releases/notes/";
++const NOTES: &str = "https://api.github.com/repos/4fuu/nibloom/releases";
+ 
+@@ -35,9 +34,4 @@ pub enum Scope {
+ /// 返回语言 `locale` 的更新日志的地址。
+-pub(crate) fn url(locale: Locale) -> String {
+-    let file = match locale {
+-        // 站点暂无繁体中文的更新日志，沿用简体中文的。
+-        Locale::ZhCn | Locale::ZhHant => "zh-cn.md",
+-        Locale::EnUs => "en.md",
+-    };
+-    format!("{NOTES}{file}")
++pub(crate) fn url(_: Locale) -> String {
++    NOTES.to_owned()
+ }
+@@ -46,7 +40,4 @@ pub(crate) fn url(locale: Locale) -> String {
+ #[cfg_attr(target_os = "macos", allow(dead_code))]
+-pub(crate) fn downloads(locale: Locale) -> &'static str {
+-    match locale {
+-        Locale::ZhCn | Locale::ZhHant => "https://winc.si/zh-cn/downloads",
+-        Locale::EnUs => "https://winc.si/downloads",
+-    }
++pub(crate) fn downloads(_: Locale) -> &'static str {
++    concat!(env!("CARGO_PKG_REPOSITORY"), "/releases/latest")
+ }
+@@ -54,7 +45,4 @@ pub(crate) fn downloads(locale: Locale) -> &'static str {
+ /// 返回语言 `locale` 的、在浏览器中查看完整更新日志的页面地址。
+-pub(crate) fn page(locale: Locale) -> &'static str {
+-    match locale {
+-        Locale::ZhCn | Locale::ZhHant => "https://winc.si/zh-cn/downloads#changelog",
+-        Locale::EnUs => "https://winc.si/downloads#changelog",
+-    }
++pub(crate) fn page(_: Locale) -> &'static str {
++    concat!(env!("CARGO_PKG_REPOSITORY"), "/releases")
+ }
+@@ -68,4 +56,15 @@ pub(crate) fn load(locale: Locale, scope: &Scope, missing: &str) -> Option<Strin
+     let bytes = crate::web::fetch(&url(locale), TIMEOUT, Some(MAX_LENGTH as u64)).ok()?;
+-    let text = std::str::from_utf8(&bytes).ok()?;
+-    select(text, scope, winc_version::VERSION, missing)
++    let entries: Vec<serde_json::Value> = serde_json::from_slice(&bytes).ok()?;
++    let mut text = String::new();
++    for entry in entries {
++        if entry["prerelease"] == true || entry["draft"] == true {
++            continue;
++        }
++        let Some(version) = entry["tag_name"].as_str().and_then(|tag| tag.strip_prefix('v')) else {
++            continue;
++        };
++        let body = entry["body"].as_str().unwrap_or_default();
++        text.push_str(&format!("## {version}\n\n{body}\n\n"));
++    }
++    select(&text, scope, env!("CARGO_PKG_VERSION"), missing)
+ }
+diff --git a/crates/winc-app/src/shell_command.rs b/crates/winc-app/src/shell_command.rs
+index 775da0b78..7ab426e9d 100644
+--- a/crates/winc-app/src/shell_command.rs
++++ b/crates/winc-app/src/shell_command.rs
+@@ -72,3 +72,3 @@ pub(crate) fn placement() -> Option<Placement> {
+ 
+-/// macOS：程序位于 `.app` 内时链接到 `/usr/local/bin/winc`，该目录在系统默认的 `PATH`
++/// macOS：程序位于 `.app` 内时链接到 `/usr/local/bin/nibloom`，该目录在系统默认的 `PATH`
+ /// （`/etc/paths`）中。
+@@ -78,3 +78,3 @@ fn macos_placement(exe: &std::path::Path) -> Option<Placement> {
+     Some(Placement {
+-        link: "/usr/local/bin/winc".into(),
++        link: "/usr/local/bin/nibloom".into(),
+         target: exe.to_path_buf(),
+@@ -113,3 +113,3 @@ pub(crate) fn current_appimage() -> Option<std::path::PathBuf> {
+ 
+-/// AppImage：链接到用户目录的 `~/.local/bin/winc`（XDG 约定的用户可执行文件目录），不需要授权。
++/// AppImage：链接到用户目录的 `~/.local/bin/nibloom`（XDG 约定的用户可执行文件目录），不需要授权。
+ #[cfg(target_os = "linux")]
+@@ -117,3 +117,3 @@ fn appimage_placement(appimage: &std::path::Path, home: &std::path::Path) -> Opt
+     (appimage.is_absolute() && home.is_absolute()).then(|| Placement {
+-        link: home.join(".local/bin/winc"),
++        link: home.join(".local/bin/nibloom"),
+         target: appimage.to_path_buf(),
+@@ -128,3 +128,3 @@ fn appimage_placement(appimage: &std::path::Path, home: &std::path::Path) -> Opt
+ fn is_ours(placement: &Placement, found: &std::path::Path) -> bool {
+-    let bundled = found.ends_with("Contents/MacOS/winc");
++    let bundled = found.ends_with("Contents/MacOS/nibloom");
+     let appimage = found.extension().is_some_and(|e| e == "AppImage");
+@@ -145,3 +145,3 @@ pub(crate) fn install(placement: &Placement) -> Outcome {
+     }
+-    let temporary = link.with_file_name(".winc.tmp");
++    let temporary = link.with_file_name(".nibloom.tmp");
+     let create = || {
+@@ -290,3 +290,3 @@ pub(crate) fn report_unreadable(args: &mut Args) -> bool {
+                 let message = winc_i18n::t!("cmd-cli-open-failed", path = path, error = error);
+-                eprintln!("winc: {message}");
++                eprintln!("nibloom: {message}");
+                 false
+diff --git a/crates/winc-app/src/shell_integration/registry.rs b/crates/winc-app/src/shell_integration/registry.rs
+index efbb93f6c..739004349 100644
+--- a/crates/winc-app/src/shell_integration/registry.rs
++++ b/crates/winc-app/src/shell_integration/registry.rs
+@@ -6,3 +6,3 @@ use winc_i18n::Locale;
+ 
+-/// 安装程序登记的、Winc 能打开的文件类型（扩展名，写法同 `installer.nsi` 的
++/// 安装程序登记的、Nibloom 能打开的文件类型（扩展名，写法同 `installer.nsi` 的
+ /// `ForEachFileType`，测试核对两处一致）。
+@@ -323,3 +323,3 @@ pub(super) const MENU_CLASSES: [&str; 3] = ["*", "Directory", r"Directory\Backgr
+ /// 安装程序记下用户选择的注册表项，静默升级时沿用。
+-pub(super) const CHOICES: &str = r"Software\DEEIX\winc";
++pub(super) const CHOICES: &str = r"Software\4fuu\nibloom";
+ 
+@@ -327,9 +327,9 @@ pub(super) const CHOICES: &str = r"Software\DEEIX\winc";
+ pub(super) fn menu_key(class: &str) -> String {
+-    format!(r"Software\Classes\{class}\shell\winc")
++    format!(r"Software\Classes\{class}\shell\nibloom")
+ }
+ 
+-/// 返回类型 `kind` 的候选程序列表所在的注册表项，以及 Winc 在其中的名字。
++/// 返回类型 `kind` 的候选程序列表所在的注册表项，以及 Nibloom 在其中的名字。
+ pub(super) fn listing(kind: &str) -> (String, String) {
+     let key = format!(r"Software\Classes\.{kind}\OpenWithProgids");
+-    (key, format!("winc.{kind}"))
++    (key, format!("nibloom.{kind}"))
+ }
+@@ -368,5 +368,5 @@ pub(super) fn menu_labels(locale: Locale) -> (&'static str, &'static str) {
+     match locale {
+-        Locale::ZhCn => ("通过 Winc 打开", "在 Winc 中打开"),
+-        Locale::ZhHant => ("透過 Winc 開啟", "在 Winc 中開啟"),
+-        Locale::EnUs => ("Open with Winc", "Open in Winc"),
++        Locale::ZhCn => ("通过 Nibloom 打开", "在 Nibloom 中打开"),
++        Locale::ZhHant => ("透過 Nibloom 開啟", "在 Nibloom 中開啟"),
++        Locale::EnUs => ("Open with Nibloom", "Open in Nibloom"),
+     }
+@@ -412,3 +412,3 @@ pub(super) fn set_menu(registry: &mut impl Registry, menu: Option<&Menu<'_>>, re
+ 
+-/// Winc 是否列在各文件类型的候选程序中。
++/// Nibloom 是否列在各文件类型的候选程序中。
+ pub(super) fn types_on(registry: &impl Registry) -> bool {
+@@ -420,3 +420,3 @@ pub(super) fn types_on(registry: &impl Registry) -> bool {
+ 
+-/// 把 Winc 列入各文件类型的候选程序，或从中去掉，并记下这一选择。
++/// 把 Nibloom 列入各文件类型的候选程序，或从中去掉，并记下这一选择。
+ pub(super) fn set_types(registry: &mut impl Registry, on: bool) {
+diff --git a/crates/winc-app/src/system.rs b/crates/winc-app/src/system.rs
+index 9acc9a32b..5fec8a95c 100644
+--- a/crates/winc-app/src/system.rs
++++ b/crates/winc-app/src/system.rs
+@@ -364,3 +364,3 @@ pub fn reveal_in_file_manager(path: &Path) -> io::Result<()> {
+                     if let Err(e) = spawn(Command::new("xdg-open").arg(folder)) {
+-                        eprintln!("winc: 无法打开文件管理器：{e}");
++                        eprintln!("nibloom: 无法打开文件管理器：{e}");
+                     }
+diff --git a/crates/winc-app/src/system/browser.rs b/crates/winc-app/src/system/browser.rs
+index b5ce89259..d196010ec 100644
+--- a/crates/winc-app/src/system/browser.rs
++++ b/crates/winc-app/src/system/browser.rs
+@@ -50,3 +50,3 @@ fn output(command: &mut Command) -> Option<String> {
+ fn is_winc(id: &str) -> bool {
+-    matches!(id, "winc.desktop" | "winc-url-handler.desktop")
++    matches!(id, "dev.nibloom.app.desktop" | "nibloom-url-handler.desktop")
+ }
+diff --git a/crates/winc-app/src/system/info.rs b/crates/winc-app/src/system/info.rs
+index d423d794f..ec02c7337 100644
+--- a/crates/winc-app/src/system/info.rs
++++ b/crates/winc-app/src/system/info.rs
+@@ -20,3 +20,3 @@ pub fn report(display: Option<&str>) -> String {
+     );
+-    let mut report = format!("Winc {}\n{system}", crate::layout::version_label());
++    let mut report = format!("Nibloom {}\n{system}", crate::layout::version_label());
+     if let Some(desktop) = desktop.filter(|_| cfg!(target_os = "linux")) {
+diff --git a/crates/winc-app/src/updates.rs b/crates/winc-app/src/updates.rs
+index e06ab29ed..3cfc1ec88 100644
+--- a/crates/winc-app/src/updates.rs
++++ b/crates/winc-app/src/updates.rs
+@@ -287,3 +287,3 @@ pub fn install() {
+             Err(e) => {
+-                eprintln!("winc: 无法安装更新 {}：{e}", item.version);
++                eprintln!("nibloom: 无法安装更新 {}：{e}", item.version);
+                 report(UpdateState::InstallFailed(e));
+diff --git a/crates/winc-app/src/updates/appimage.rs b/crates/winc-app/src/updates/appimage.rs
+index ca7cf3271..8bea4ecf9 100644
+--- a/crates/winc-app/src/updates/appimage.rs
++++ b/crates/winc-app/src/updates/appimage.rs
+@@ -89,3 +89,3 @@ pub fn after_exit(appimage: &Path, relaunch: bool) {
+     if let Err(e) = spawned {
+-        eprintln!("winc: 无法重新启动：{e}");
++        eprintln!("nibloom: 无法重新启动：{e}");
+     }
+diff --git a/crates/winc-app/src/updates/installer.rs b/crates/winc-app/src/updates/installer.rs
+index 047a7eebd..100fde3f1 100644
+--- a/crates/winc-app/src/updates/installer.rs
++++ b/crates/winc-app/src/updates/installer.rs
+@@ -170,3 +170,3 @@ pub fn after_exit(setup: &Path, relaunch: bool) {
+     if let Err(e) = result {
+-        eprintln!("winc: 无法运行安装包：{e}");
++        eprintln!("nibloom: 无法运行安装包：{e}");
+     }
+diff --git a/crates/winc-app/src/view/workspace/start.rs b/crates/winc-app/src/view/workspace/start.rs
+index 488ae4224..b72d70592 100644
+--- a/crates/winc-app/src/view/workspace/start.rs
++++ b/crates/winc-app/src/view/workspace/start.rs
+@@ -161,3 +161,3 @@ fn draw_start(app: &mut App, frame: &mut Frame<'_>, rise: f32) {
+     let version = Rect::new(title.x, title.bottom(), w, 20.0);
+-    let text = t!("workspace-start-version", version = winc_version::VERSION);
++    let text = t!("workspace-start-version", version = env!("CARGO_PKG_VERSION"));
+     ui_text_small(frame, app, version.x, version, &text, p.text_dim, editor);
+diff --git a/crates/winc-app/src/winc.rs b/crates/winc-app/src/winc.rs
+index 7746fa983..0fd077e14 100644
+--- a/crates/winc-app/src/winc.rs
++++ b/crates/winc-app/src/winc.rs
+@@ -1298,3 +1298,3 @@ impl Winc {
+             Err(e) => {
+-                eprintln!("winc: 无法初始化渲染：{e}");
++                eprintln!("nibloom: 无法初始化渲染：{e}");
+                 return None;
+diff --git a/crates/winc-app/src/winc/plugin_watch.rs b/crates/winc-app/src/winc/plugin_watch.rs
+index 30600b8d4..701e3170b 100644
+--- a/crates/winc-app/src/winc/plugin_watch.rs
++++ b/crates/winc-app/src/winc/plugin_watch.rs
+@@ -177,3 +177,3 @@ fn update_watches(
+             Ok(()) => drop(now.insert(path.clone(), *mode)),
+-            Err(error) => eprintln!("winc: {error}"),
++            Err(error) => eprintln!("nibloom: {error}"),
+         }
+@@ -181,3 +181,3 @@ fn update_watches(
+     if let Err(error) = paths.commit() {
+-        eprintln!("winc: {error}");
++        eprintln!("nibloom: {error}");
+     }
+diff --git a/crates/winc-app/src/winc/quit.rs b/crates/winc-app/src/winc/quit.rs
+index 53f12ae49..7f6fa9cd4 100644
+--- a/crates/winc-app/src/winc/quit.rs
++++ b/crates/winc-app/src/winc/quit.rs
+@@ -198,3 +198,3 @@ impl Winc {
+         if let Err(e) = result {
+-            eprintln!("winc: 无法记下开着的窗口：{e}");
++            eprintln!("nibloom: 无法记下开着的窗口：{e}");
+         }
+diff --git a/crates/winc-app/src/winc/settings.rs b/crates/winc-app/src/winc/settings.rs
+index 9a10f88b1..4007ba4eb 100644
+--- a/crates/winc-app/src/winc/settings.rs
++++ b/crates/winc-app/src/winc/settings.rs
+@@ -199,3 +199,3 @@ impl Winc {
+             Err(e) => {
+-                eprintln!("winc: 无法初始化设置窗口渲染：{e}");
++                eprintln!("nibloom: 无法初始化设置窗口渲染：{e}");
+                 return None;
+diff --git a/crates/winc-app/src/winc/theme_watch.rs b/crates/winc-app/src/winc/theme_watch.rs
+index a12d4bd03..6e71ce897 100644
+--- a/crates/winc-app/src/winc/theme_watch.rs
++++ b/crates/winc-app/src/winc/theme_watch.rs
+@@ -83,3 +83,3 @@ impl ThemeWatcher {
+                         ) {
+-                            eprintln!("winc: {error}");
++                            eprintln!("nibloom: {error}");
+                         }
+@@ -98,3 +98,3 @@ impl ThemeWatcher {
+                 if let Err(error) = watch() {
+-                    eprintln!("winc: {error}");
++                    eprintln!("nibloom: {error}");
+                 }
+@@ -184,3 +184,3 @@ impl Winc {
+                 Ok(watcher) => self.theme_watcher = Some(watcher),
+-                Err(error) => eprintln!("winc: {error}"),
++                Err(error) => eprintln!("nibloom: {error}"),
+             }
+@@ -224,3 +224,3 @@ impl Winc {
+             for problem in &problems {
+-                eprintln!("winc: {problem}");
++                eprintln!("nibloom: {problem}");
+             }
+diff --git a/crates/winc-app/src/windows/browser.rs b/crates/winc-app/src/windows/browser.rs
+index 542ffb07f..4ebcea571 100644
+--- a/crates/winc-app/src/windows/browser.rs
++++ b/crates/winc-app/src/windows/browser.rs
+@@ -39,3 +39,3 @@ pub(crate) fn open_in_browser(path: &Path) -> io::Result<()> {
+             .and_then(|name| name.to_str())
+-            .is_some_and(|name| name.eq_ignore_ascii_case("winc.exe"))
++            .is_some_and(|name| name.eq_ignore_ascii_case("nibloom.exe"))
+     {
+diff --git a/crates/winc-app/src/windows/reveal.rs b/crates/winc-app/src/windows/reveal.rs
+index 8260c9a4f..eb9dfeb73 100644
+--- a/crates/winc-app/src/windows/reveal.rs
++++ b/crates/winc-app/src/windows/reveal.rs
+@@ -29,3 +29,3 @@ pub fn reveal_in_file_manager(path: &Path) -> io::Result<()> {
+                 if let Err(e) = crate::system::open_with_default_app(folder) {
+-                    eprintln!("winc: 无法打开文件管理器：{e}");
++                    eprintln!("nibloom: 无法打开文件管理器：{e}");
+                 }
+diff --git a/crates/winc-config/src/files.rs b/crates/winc-config/src/files.rs
+index 35c5dd249..67b710b67 100644
+--- a/crates/winc-config/src/files.rs
++++ b/crates/winc-config/src/files.rs
+@@ -86,3 +86,3 @@ pub fn cache_dir() -> Option<PathBuf> {
+     if cfg!(target_os = "macos") {
+-        home().map(|home| home.join("Library").join("Caches").join("winc"))
++        home().map(|home| home.join("Library").join("Caches").join("nibloom"))
+     } else if cfg!(target_os = "windows") {
+@@ -91,3 +91,3 @@ pub fn cache_dir() -> Option<PathBuf> {
+             .or_else(home)
+-            .map(|dir| dir.join("winc").join("cache"))
++            .map(|dir| dir.join("nibloom").join("cache"))
+     } else {
+@@ -95,3 +95,3 @@ pub fn cache_dir() -> Option<PathBuf> {
+             .or_else(|| home().map(|home| home.join(".cache")))
+-            .map(|dir| dir.join("winc"))
++            .map(|dir| dir.join("nibloom"))
+     }
+@@ -115,3 +115,3 @@ pub(crate) fn user_config_dir() -> Option<PathBuf> {
+                 .join("Application Support")
+-                .join("winc")
++                .join("nibloom")
+         })
+@@ -121,3 +121,3 @@ pub(crate) fn user_config_dir() -> Option<PathBuf> {
+             .or_else(home)
+-            .map(|dir| dir.join("winc"))
++            .map(|dir| dir.join("nibloom"))
+     } else {
+@@ -125,3 +125,3 @@ pub(crate) fn user_config_dir() -> Option<PathBuf> {
+             .or_else(|| home().map(|home| home.join(".config")))
+-            .map(|dir| dir.join("winc"))
++            .map(|dir| dir.join("nibloom"))
+     }
+diff --git a/crates/winc-config/src/state.rs b/crates/winc-config/src/state.rs
+index 52d3e7365..b14119e7e 100644
+--- a/crates/winc-config/src/state.rs
++++ b/crates/winc-config/src/state.rs
+@@ -1261,3 +1261,3 @@ pub(crate) fn user_state_dir() -> Option<PathBuf> {
+             .or_else(home)
+-            .map(|dir| dir.join("winc"))
++            .map(|dir| dir.join("nibloom"))
+     } else {
+@@ -1265,3 +1265,3 @@ pub(crate) fn user_state_dir() -> Option<PathBuf> {
+             .or_else(|| home().map(|home| home.join(".local").join("state")))
+-            .map(|dir| dir.join("winc"))
++            .map(|dir| dir.join("nibloom"))
+     }
+diff --git a/crates/winc-pty/Cargo.toml b/crates/winc-pty/Cargo.toml
+index 87994a48b..b4608ba69 100644
+--- a/crates/winc-pty/Cargo.toml
++++ b/crates/winc-pty/Cargo.toml
+@@ -2,3 +2,3 @@
+ name = "winc-pty"
+-description = "终端：VT 解析、屏幕网格、回滚缓冲、和主程序之间的协议，以及打开伪终端的辅助进程 winc-pty。"
++description = "终端：VT 解析、屏幕网格、回滚缓冲、和主程序之间的协议，以及打开伪终端的辅助进程 nibloom-pty。"
+ edition.workspace = true
+@@ -11,3 +11,3 @@ homepage.workspace = true
+ [[bin]]
+-name = "winc-pty"
++name = "nibloom-pty"
+ path = "src/main.rs"
+diff --git a/crates/winc-pty/src/main.rs b/crates/winc-pty/src/main.rs
+index 4ff03a8fa..58f940bc5 100644
+--- a/crates/winc-pty/src/main.rs
++++ b/crates/winc-pty/src/main.rs
+@@ -13,3 +13,3 @@ fn main() -> std::process::ExitCode {
+         Err(error) => {
+-            eprintln!("winc-pty: {error}");
++            eprintln!("nibloom-pty: {error}");
+             std::process::ExitCode::FAILURE
+@@ -21,3 +21,3 @@ fn main() -> std::process::ExitCode {
+ fn main() -> std::process::ExitCode {
+-    eprintln!("winc-pty: 此平台尚不支持内置终端");
++    eprintln!("nibloom-pty: 此平台尚不支持内置终端");
+     std::process::ExitCode::FAILURE

@@ -13,12 +13,13 @@ jobs:
       tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
+      - run: python3 scripts/prepare.py
       - id: version
         run: |
           version=$(jq -r .version nsh.json)
           today=$(TZ=Asia/Hong_Kong date '+%Y.%-m%d')
           [[ $version == "$today".* && ${version##*.} =~ ^[0-9]+$ ]]
-          test "$version" = "$(cargo metadata --locked --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "winc-nsh").version')"
+          test "$version" = "$(cargo metadata --locked --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "nibloom").version')"
           existing=$(git ls-remote --tags origin "refs/tags/v$version")
           test -z "$existing"
           echo "tag=v$version" >> "$GITHUB_OUTPUT"
@@ -43,10 +44,18 @@ jobs:
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev clang pkg-config
       - run: rustup update stable --no-self-update
-      - run: cargo +stable build --locked --release -p winc-nsh -p winc-pty --bins
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/prepare.py
+      - run: cargo +stable build --locked --release -p nibloom -p winc-pty --bins
       - if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          Add-Type -AssemblyName System.Drawing
+          $icon = [System.Drawing.Icon]::ExtractAssociatedIcon((Resolve-Path target/release/nibloom.exe).Path)
+          if (!$icon) { throw 'Missing executable icon' }
+          $icon.Dispose()
           $metadata = cargo +stable metadata --locked --format-version 1 --filter-platform x86_64-pc-windows-msvc | ConvertFrom-Json
           $manifest = ($metadata.packages | Where-Object name -eq 'winc-pty').manifest_path
           $root = (Get-Item $manifest).Directory.Parent.Parent.FullName
@@ -78,5 +87,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.prepare.outputs.tag }}
         run: |
-          (cd dist && sha256sum winc-nsh-"$TAG"-{linux-x64.tar.gz,macos-arm64.zip,windows-x64.zip} > SHA256SUMS)
-          gh release create "$TAG" --target "$GITHUB_SHA" --draft --title "Winc on NSH ${TAG#v}" dist/*
+          bash scripts/update-manifest.sh
+          (cd dist && sha256sum latest.json nibloom-"$TAG"-{linux-x64.tar.gz,macos-arm64.zip,windows-x64.zip} > SHA256SUMS)
+          gh release create "$TAG" --target "$GITHUB_SHA" --draft --title "Nibloom ${TAG#v}" dist/*

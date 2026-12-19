@@ -1,0 +1,15 @@
+{
+    "version": "2026.1219.0",
+    "description": "Nibloom desktop code editor on Native Shell",
+    "homepage": "https://github.com/4fuu/nibloom",
+    "license": "GPL-3.0-or-later",
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/4fuu/nibloom/releases/download/v2026.1219.0/winc-nsh-v2026.1219.0-windows-x64.zip",
+            "hash": "295527a3fbf8d84be92de0525e9dfda78b979cfd8063b572143831266176c68a",
+            "extract_dir": "target\\package\\winc-nsh-v2026.1219.0-windows-x64"
+        }
+    },
+    "bin": [["winc-nsh.exe", "nibloom"]],
+    "shortcuts": [["winc-nsh.exe", "Nibloom"]]
+}

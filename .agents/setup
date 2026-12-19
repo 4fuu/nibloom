@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Toolchain for building and running the winc-nsh editor (NSH app) in an orb.
+# Toolchain for building and running the nibloom editor (NSH app) in an orb.
 set -euo pipefail
 
 step() { printf '\n== %s (%s)\n' "$1" "$(date +%H:%M:%S)"; }
@@ -34,10 +34,10 @@ fi
 
 step "PATH"
 for rc in "$HOME/.bashrc" "$HOME/.profile"; do
-  if ! grep -q '# winc-nsh toolchain' "$rc" 2>/dev/null; then
+  if ! grep -q '# nibloom toolchain' "$rc" 2>/dev/null; then
     cat >> "$rc" <<'EOF'
 
-# winc-nsh toolchain
+# nibloom toolchain
 export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 EOF
   fi
@@ -49,4 +49,5 @@ nsh --version
 cargo --version
 pkg-config --modversion gtk4
 command -v Xvfb
+python3 scripts/prepare.py
 echo "setup ok"

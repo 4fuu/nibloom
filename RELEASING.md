@@ -1,12 +1,12 @@
-# Releasing Winc on NSH
+# Releasing Nibloom
 
-The [Release workflow](https://github.com/4fuu/winc-nsh/actions/workflows/release.yml) stops at an unpublished GitHub draft with three archives and `SHA256SUMS`. The agent handling this release must inspect that draft, write its release notes and publish it. A green workflow means the draft is ready, not that the release is live.
+The [Release workflow](https://github.com/4fuu/nibloom/actions/workflows/release.yml) stops at an unpublished GitHub draft with three archives, the NSH updater manifest `latest.json` and `SHA256SUMS`. The agent handling this release must inspect that draft, write its release notes and publish it. A green workflow means the draft is ready, not that the release is live.
 
 ## Prepare the release
 
 Use `YYYY.MDD.REVISION` in Asia/Hong_Kong time. Omit the month's leading zero, keep both day digits and start each day at revision zero. For example, the first two releases on September 3 are `2026.903.0` and `2026.903.1`. The port's version is independent of upstream Winc.
 
-1. Set the same calendar version in `Cargo.toml` and `nsh.json`, increment the NSH build number for a new build, and refresh the workspace entry in `Cargo.lock`.
+1. Set the same calendar version in `Cargo.toml` and `nsh.json`, increment the NSH build number, run `python3 scripts/prepare.py`, then run `cargo check` to refresh both package versions in `Cargo.lock`.
 2. Check licenses and notices for changed assets or dependencies. Run `cargo check --workspace --all-targets --locked` and `cargo test --workspace --locked`. Launch `cargo run --locked -- README.md` and check the editor, settings and terminal. Push the reviewed changes to `main`.
 3. Check `gh release list` for an existing draft before running `gh workflow run release.yml --ref main`. Resume an existing draft only if its target matches the intended commit. Rerun failed jobs for transient build failures.
 
@@ -15,12 +15,14 @@ Use `YYYY.MDD.REVISION` in Asia/Hong_Kong time. Omit the month's leading zero, k
 Set `tag` to the intended tag, including `v`. Compare the draft's target with the workflow SHA. In an empty directory, download the actual files and check their hashes:
 
 ```sh
-gh release view "$tag" -R 4fuu/winc-nsh --json isDraft,targetCommitish,assets
-gh release download "$tag" -R 4fuu/winc-nsh
+gh release view "$tag" -R 4fuu/nibloom --json isDraft,targetCommitish,assets
+gh release download "$tag" -R 4fuu/nibloom
 sha256sum -c SHA256SUMS
 ```
 
-Inspect all three archives for the editor, `winc-pty`, licenses and notices. Check Windows for `conpty.dll` and `OpenConsole.exe`. Launch the packaged editor with a file on each available platform. Distinguish a successful build from a tested desktop session.
+Inspect all three archives for the editor, `nibloom-pty`, licenses and notices. Check Windows for `conpty.dll` and `OpenConsole.exe`. Launch the packaged editor with a file on each available platform. Distinguish a successful build from a tested desktop session.
+
+Verify `latest.json` names the intended GitHub repository, version, platform archives, byte sizes and SHA-256 hashes. NSH uses the GitHub HTTPS feed, without a separate manifest signing key. Each archive must contain one top-level app directory with `nsh/app.json` and `nsh/assets/nsh-updater.json` (under `Contents/Resources` on macOS). The Windows ZIP no longer includes `target/package` above that directory. After changing `assets/icon.svg`, regenerate the Windows and Mac icons with `uv run --with resvg-py --with pillow scripts/icons.py` before building.
 
 ## Write the notes on GitHub, then publish
 
@@ -32,4 +34,6 @@ From the repository, pass your text to `gh release edit "$tag" --notes-file -` o
 
 ## Update installers after publication
 
-Update the version and verified SHA-256 in `Casks/winc-nsh.rb` and `bucket/winc-nsh.json`. Match the Scoop URL and `extract_dir` to the published Windows archive. Push both manifests together to `main` only once their downloads are public. Linux reads the latest public `SHA256SUMS` directly. Check the installer workflow on all three systems before announcing the install commands.
+For the first Nibloom release, replace the legacy archive and binary names in both manifests and the Windows installer check. The new archives contain `Nibloom.app/Contents/MacOS/nibloom` and `nibloom.exe`, so remove the old aliases and the `target/package` prefix. Update the README release status.
+
+Update the version and verified SHA-256 in `Casks/nibloom.rb` and `bucket/nibloom.json`. Match the Scoop URL and `extract_dir` to the published Windows archive. Push both manifests together to `main` only once their downloads are public. Linux reads the latest public `SHA256SUMS` directly. Check the installer workflow on all three systems before announcing the install commands.

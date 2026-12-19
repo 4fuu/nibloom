@@ -1,8 +1,10 @@
 {
-  "name": "Winc",
-  "id": "dev.wincnsh.app",
-  "version": "2026.1219.0",
-  "build": 1,
+  "name": "Nibloom",
+  "id": "dev.nibloom.app",
+  "icon": "assets/icon.svg",
+  "updater": { "github": "4fuu/nibloom" },
+  "version": "2026.1220.0",
+  "build": 2,
   "nsh": ">=0.10",
   "rust": ".",
   "root": "App"

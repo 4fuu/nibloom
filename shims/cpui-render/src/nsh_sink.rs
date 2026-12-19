@@ -169,7 +169,7 @@ fn image_uri(width: u32, height: u32, rgba: &[u8]) -> String {
     {
         return path.to_string_lossy().into_owned();
     }
-    let dir = std::env::temp_dir().join("winc-nsh-cpui-render");
+    let dir = std::env::temp_dir().join("nibloom-cpui-render");
     let _ = std::fs::create_dir_all(&dir);
     let path = dir.join(format!("image-{hash:016x}.png"));
     if !path.is_file() {

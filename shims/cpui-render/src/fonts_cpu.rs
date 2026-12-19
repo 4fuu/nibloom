@@ -746,7 +746,7 @@ pub(crate) fn startup_font_data() -> Vec<Arc<[u8]>> {
         }
         match std::fs::read(path) {
             Ok(data) => fonts.push(Arc::from(data)),
-            Err(error) => eprintln!("winc: cannot read font {}: {error}", path.display()),
+            Err(error) => eprintln!("nibloom: cannot read font {}: {error}", path.display()),
         }
     }
     for bytes in lock(&STARTUP_BYTES).iter() {

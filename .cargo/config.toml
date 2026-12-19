@@ -1,6 +1,4 @@
-# Winc depends on crates.io's cpui-render, cpui-icons and winit. These
-# shims implement the same APIs on top of NSH (Native Shell), so Winc's
-# own code stays unmodified.
+# Provide Winc's platform APIs on Native Shell.
 [patch.crates-io]
 cpui-render = { path = "shims/cpui-render" }
 cpui-icons = { path = "shims/cpui-icons" }

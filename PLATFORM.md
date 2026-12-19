@@ -1,0 +1,55 @@
+# Nibloom platform notes
+
+## Threads
+
+NSH runs the platform's main loop on the main thread and the app's Rust code on
+an engine thread. Winc's `winc_app::run` sets up its state on the main thread
+and calls `EventLoop::run_app`; the winit shim turns that into
+`platform::run_app`, which keeps the main thread in NSH's loop. The app root
+(`src/lib.rs`) spawns the pump task that drives Winc's `ApplicationHandler` on
+the engine thread, where NSH text measurement and canvas drawing are
+available. Events from NSH input handlers and from Winc's own background
+threads reach the pump through channels; frames go the other way to the
+window's canvas.
+
+Winc's entry point marks the thread it runs on as the UI thread, which must
+not wait for a remote host's reply (`winc_backend::remote::forbid_blocking`).
+That flag is per thread, and here the UI thread is the engine thread, so the
+app root (`src/lib.rs`) sets it there too. Without it, work on remote files
+runs inline on the engine thread and the window stops responding until the
+host answers.
+
+## macOS
+
+Winc's macOS code calls AppKit directly, and AppKit requires the main thread,
+so on macOS Winc's handler, text measurement and canvas recording run there.
+NSH's runtime, windows and presentation stay on the engine thread; the winit
+shim passes bounded batches of events from the engine to the main thread, and
+the cpui-render shim measures through NSH's own CoreText engine on the main
+thread. Linux and Windows run Winc's handler on the engine thread.
+
+On the first dispatch the winit shim reclasses NSH's application delegate as
+`WinitApplicationDelegate` and removes NSH's default Edit and Window menus, so
+that Winc's menu bar and quit handling attach. A generic app using this shim
+gets the same treatment.
+
+Known limitations:
+
+- There is no raw window handle. Features that need the `NSWindow` or `NSView`
+  (the native text-input hook, display link, native sheets, window tweaks) take
+  Winc's fallback paths, and file dialogs report cancellation.
+- Winc's hooks that run before `EventLoop::run_app` (Finder file-open,
+  key-equivalent localization) do not find the app delegate yet.
+- Extra windows are queued to the engine thread and have not been run on a Mac.
+- Files cannot be dragged out of the window, the frame is not synchronized with
+  the display link, and the accessibility selection is not exposed.
+
+## Input method
+
+Each window carries a transparent native input that receives the platform input
+method's composition and committed text, delivered as `Ime::Preedit` and
+`Ime::Commit`; it is focused only while Winc allows IME. While it is focused,
+named keys and modified character keys are forwarded as synthetic key events
+built from the US layout, with an immediate release and `repeat: false`, and
+unmodified character keys arrive as `Ime::Commit`. A modified character that a
+layout would type (AltGr, Option) is taken as a shortcut.
