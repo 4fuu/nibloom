@@ -13,6 +13,7 @@ pub mod error;
 pub mod event;
 pub mod event_loop;
 pub mod icon;
+mod ime;
 mod input;
 pub mod keyboard;
 pub mod monitor;

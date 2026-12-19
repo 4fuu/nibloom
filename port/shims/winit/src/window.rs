@@ -488,9 +488,15 @@ impl Window {
     }
 
     pub fn set_ime_cursor_area<P: Into<Position>, S: Into<Size>>(&self, position: P, size: S) {
-        let position = position.into();
-        let size = size.into();
-        log::debug!("winit-nsh: set_ime_cursor_area({position:?}, {size:?}) is a no-op (NSH canvas has no IME)");
+        let scale = self.scale_factor();
+        let position = position.into().to_logical::<f64>(scale);
+        let size = size.into().to_logical::<f64>(scale);
+        self.shared.send(WindowControl::SetImeCursorArea {
+            x: position.x as f32,
+            y: position.y as f32,
+            width: size.width.max(1.0) as f32,
+            height: size.height.max(1.0) as f32,
+        });
     }
 
     pub fn set_ime_allowed(&self, allowed: bool) {
@@ -504,6 +510,9 @@ impl Window {
             }
         };
         if changed {
+            self.shared.set_ime_announced(allowed);
+            self.shared.reset_ime_composition();
+            self.shared.send(WindowControl::SetImeAllowed(allowed));
             let event = if allowed {
                 crate::event::Ime::Enabled
             } else {
