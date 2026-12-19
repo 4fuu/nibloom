@@ -62,6 +62,36 @@ Known limitations:
 - Winc's hooks that run before `EventLoop::run_app` (Finder file-open,
   key-equivalent localization) do not find the app delegate yet.
 - Extra windows are queued to the engine thread and have not been run on a Mac.
+- Files cannot be dragged out of the window, the frame is not synchronized with
+  the display link, and the accessibility selection is not exposed.
+
+## Input method
+
+Each window carries a transparent native input that receives the platform input
+method's composition and committed text, delivered as `Ime::Preedit` and
+`Ime::Commit`; it is focused only while Winc allows IME. While it is focused,
+named keys and modified character keys are forwarded as synthetic key events
+built from the US layout, with an immediate release and `repeat: false`, and
+unmodified character keys arrive as `Ime::Commit`. A modified character that a
+layout would type (AltGr, Option) is taken as a shortcut.
+
+## Known limitations
+
+Linux and Windows:
+
+- The window cannot be moved or resized with Winc's own title bar and frame.
+  Winc asks winit to start a window drag or resize, and NSH has no public API
+  for either, so the shim returns `NotSupported` and Winc ignores it. Maximize
+  and fullscreen still work.
+- The window icon is a no-op: the taskbar and window show no Winc icon, and
+  changing the icon in Settings has no visible effect.
+- Always on Top is disabled, because Winc turns the toggle off when winit
+  reports no window handle.
+- Files cannot be dragged out of the window. Dragging a file in from another
+  app does not work on Windows; on Linux the drop position falls back to the
+  last pointer position seen inside the window.
+
+Windows has not been run; its entries come from reading Winc's code.
 
 ## Running
 
