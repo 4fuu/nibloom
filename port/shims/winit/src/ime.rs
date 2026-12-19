@@ -24,8 +24,12 @@
 //! preedit followed by the commit.
 //!
 //! NSH ignores a controlled `Input` value write equal to the previous bound
-//! value, so clearing the overlay alternates its value between empty and an
-//! invisible marker; the marker is stripped from reported text. Forwarded
+//! value, so clearing the overlay writes one of several invisible marker
+//! values and the next reported full text is diffed against the previous
+//! one: growth while a clear is still pending contributes only its suffix,
+//! and text after an applied clear has its marker stripped. Markers rotate
+//! away from both the last applied and last observed marker so a fresh buffer
+//! is distinguishable from un-applied growth. Forwarded
 //! keys are synthesized from the US layout with an immediate release, since
 //! a focused native input owns key-up events. Modified character keys and
 //! named keys therefore become winit key events, while layout-composed or
@@ -346,11 +350,58 @@ impl ImeSignals {
         self.width.set(Length::from(px(width.max(1.0))));
         self.height.set(Length::from(px(height.max(1.0))));
     }
+
+    /// Clears the native input with a marker different from both the current
+    /// bound value and `avoid`, the marker of the text last observed.
+    pub(crate) fn clear_avoiding(&self, avoid: Option<char>) {
+        let current = self.value.get_untracked();
+        let avoid = avoid.filter(|c| is_overlay_marker(*c));
+        let next = OVERLAY_MARKERS
+            .iter()
+            .copied()
+            .find(|marker| {
+                *marker != current.as_str()
+                    && marker.chars().next().is_some_and(|c| Some(c) != avoid)
+            })
+            .unwrap_or(OVERLAY_MARKERS[0]);
+        self.value.set(next.to_owned());
+    }
 }
 
-/// An invisible sentinel that makes a cleared controlled input update even
-/// when the bound value was already empty.
-const OVERLAY_MARKER: &str = "\u{200b}";
+/// Invisible sentinels that make a cleared controlled input update even when
+/// the bound value was already empty. Each is a single zero-width character.
+const OVERLAY_MARKERS: [&str; 3] = ["\u{200b}", "\u{200c}", "\u{200d}"];
+
+fn is_overlay_marker(c: char) -> bool {
+    OVERLAY_MARKERS
+        .iter()
+        .any(|marker| marker.chars().next() == Some(c))
+}
+
+fn overlay_marker_char(text: &str) -> Option<char> {
+    text.chars().next().filter(|c| is_overlay_marker(*c))
+}
+
+fn strip_overlay_marker(text: &str) -> Option<&str> {
+    OVERLAY_MARKERS
+        .iter()
+        .find_map(|marker| text.strip_prefix(marker))
+}
+
+/// The text a full native-input value adds since `last_raw`. Growth while a
+/// clear is pending keeps `last_raw` as its prefix; after an applied clear
+/// the value starts with a rotated marker instead.
+fn overlay_delta<'a>(last_raw: &str, raw: &'a str) -> &'a str {
+    if raw == last_raw {
+        return "";
+    }
+    if !last_raw.is_empty() {
+        if let Some(suffix) = raw.strip_prefix(last_raw) {
+            return suffix;
+        }
+    }
+    strip_overlay_marker(raw).unwrap_or(raw)
+}
 
 /// The invisible native text input that receives IME input for one window.
 pub(crate) fn overlay(
@@ -359,7 +410,6 @@ pub(crate) fn overlay(
     input_ref: ElementRef,
     handles: Rc<Vec<KeyBindingHandle>>,
 ) -> impl IntoElement {
-    let value = signals.value;
     let change_shared = shared.clone();
     let focus_handles = handles.clone();
     let blur_handles = handles.clone();
@@ -380,14 +430,8 @@ pub(crate) fn overlay(
         .value(signals.value)
         .element_ref(&input_ref)
         .on_change(move |text: &str| {
-            let delta = text.strip_prefix(OVERLAY_MARKER).unwrap_or(text);
-            let next = if value.get_untracked().is_empty() {
-                OVERLAY_MARKER
-            } else {
-                ""
-            };
-            value.set(next.to_owned());
-            change_shared.on_ime_text(delta);
+            signals.clear_avoiding(overlay_marker_char(text));
+            change_shared.on_ime_overlay_change(text);
         })
         .on_composition_change(move |composition: &Composition| {
             if composition.composing {
@@ -423,6 +467,7 @@ pub(crate) struct ImeState {
     pub(crate) announced: bool,
     pub(crate) composing: bool,
     pending_commit: String,
+    overlay_text: String,
 }
 
 impl WindowShared {
@@ -479,18 +524,29 @@ impl WindowShared {
         }
     }
 
-    pub(crate) fn on_ime_text(&self, text: &str) {
-        if text.is_empty() || !self.cache().ime_allowed {
-            return;
-        }
+    pub(crate) fn clear_ime_overlay(&self, signals: &ImeSignals) {
+        let avoid = {
+            let ime = self.ime.lock().unwrap_or_else(|e| e.into_inner());
+            overlay_marker_char(&ime.overlay_text)
+        };
+        signals.clear_avoiding(avoid);
+    }
+
+    pub(crate) fn on_ime_overlay_change(&self, raw: &str) {
+        let allowed = self.cache().ime_allowed;
         let commit = {
             let mut ime = self.ime.lock().unwrap_or_else(|e| e.into_inner());
-            if ime.composing {
+            let delta = overlay_delta(&ime.overlay_text, raw).to_owned();
+            ime.overlay_text.clear();
+            ime.overlay_text.push_str(raw);
+            if !allowed || delta.is_empty() {
+                None
+            } else if ime.composing {
                 ime.pending_commit.clear();
-                ime.pending_commit.push_str(text);
+                ime.pending_commit.push_str(&delta);
                 None
             } else {
-                Some(text.to_owned())
+                Some(delta)
             }
         };
         if let Some(text) = commit {

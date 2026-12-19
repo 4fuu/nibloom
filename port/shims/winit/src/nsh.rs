@@ -1716,7 +1716,7 @@ async fn window_control_task(
                 window_ref.focus();
             }
             WindowControl::SetImeAllowed(allowed) => {
-                ime_signals.value.set(String::new());
+                shared.clear_ime_overlay(&ime_signals);
                 shared.reset_ime_composition();
                 if allowed {
                     crate::ime::focus_overlay(&ime_ref, &shared);
@@ -1734,7 +1734,7 @@ async fn window_control_task(
             }
             WindowControl::FocusIme => {
                 if !shared.ime_focused() {
-                    ime_signals.value.set(String::new());
+                    shared.clear_ime_overlay(&ime_signals);
                     shared.reset_ime_composition();
                     crate::ime::focus_overlay(&ime_ref, &shared);
                 }
