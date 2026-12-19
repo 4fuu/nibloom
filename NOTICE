@@ -27,16 +27,14 @@ runtime; the NSH crates are linked, none of them is modified.
 Kubai Icons
 https://github.com/kubai087/kubai-icons
 Licensed under the MIT License (licenses/LICENSE-KUBAI-ICONS). The line-style
-icons in assets/icons/ are exported from the icon definitions at revision
-bf69105c8856fa7157192b088a6c6410e08fb282. The icon geometry in
-port/shims/cpui-icons is generated from the same icon definitions at the same
-revision.
+icon geometry in shims/cpui-icons is generated from the icon definitions at
+revision bf69105c8856fa7157192b088a6c6410e08fb282.
 
 CPUI icon and render APIs
 https://github.com/DEEIX-AI/cpui
 Copyright 2026 Chenyme and DEEIX AI
-Licensed under the Apache License, Version 2.0. The crates cpui-render and
-cpui-icons are used unmodified. The shims in port/shims/ reimplement their
+Licensed under the Apache License, Version 2.0. The local implementations of
+cpui-render and cpui-icons in shims/ reimplement their
 public APIs for NSH; the parts that follow the original code carry the notice
 and license text next to them.
 
