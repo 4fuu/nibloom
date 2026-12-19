@@ -40,6 +40,29 @@ app root (`src/lib.rs`) sets it there too. Without it, work on remote files
 runs inline on the engine thread and the window stops responding until the
 host answers.
 
+## macOS
+
+Winc's macOS code calls AppKit directly, and AppKit requires the main thread,
+so on macOS Winc's handler, text measurement and canvas recording run there.
+NSH's runtime, windows and presentation stay on the engine thread; the winit
+shim passes bounded batches of events from the engine to the main thread, and
+the cpui-render shim measures through NSH's own CoreText engine on the main
+thread. Linux and Windows run Winc's handler on the engine thread.
+
+On the first dispatch the winit shim reclasses NSH's application delegate as
+`WinitApplicationDelegate` and removes NSH's default Edit and Window menus, so
+that Winc's menu bar and quit handling attach. A generic app using this shim
+gets the same treatment.
+
+Known limitations:
+
+- There is no raw window handle. Features that need the `NSWindow` or `NSView`
+  (the native text-input hook, display link, native sheets, window tweaks) take
+  Winc's fallback paths, and file dialogs report cancellation.
+- Winc's hooks that run before `EventLoop::run_app` (Finder file-open,
+  key-equivalent localization) do not find the app delegate yet.
+- Extra windows are queued to the engine thread and have not been run on a Mac.
+
 ## Running
 
 ```sh
