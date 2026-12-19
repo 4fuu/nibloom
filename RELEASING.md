@@ -29,3 +29,7 @@ After verifying the draft, compare its commit with the previous published tag. R
 Write the notes yourself in English for people installing or upgrading. Lead with the most useful change and how to try it. Include migration steps when needed, the actual downloads and architectures, launch instructions, signing status, and limitations or workarounds that affect this version. Omit internal work and commit lists. Do not use GitHub-generated notes, a workflow, or a prewritten repository file to supply the release body.
 
 From the repository, pass your text to `gh release edit "$tag" --notes-file -` on stdin. Read it back with `gh release view "$tag" --json body,isDraft,assets,targetCommitish`. Only after checking the saved text and files, run `gh release edit "$tag" --draft=false`. Verify the public page, tag commit and downloads. Never move a published tag or replace published binaries. Ship fixes under a new version.
+
+## Update installers after publication
+
+Update the version and verified SHA-256 in `Casks/winc-nsh.rb` and `bucket/winc-nsh.json`. Match the Scoop URL and `extract_dir` to the published Windows archive. Push both manifests together to `main` only once their downloads are public. Linux reads the latest public `SHA256SUMS` directly. Check the installer workflow on all three systems before announcing the install commands.

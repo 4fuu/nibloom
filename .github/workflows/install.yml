@@ -1,0 +1,50 @@
+name: Install published packages
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [Casks/winc-nsh.rb, bucket/winc-nsh.json, scripts/install.sh, .github/workflows/install.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  homebrew:
+    runs-on: macos-15
+    steps:
+      - run: |
+          brew tap 4fuu/winc-nsh https://github.com/4fuu/winc-nsh
+          brew install --cask 4fuu/winc-nsh/winc-nsh
+          test -x "$(command -v winc-nsh)"
+          test -x /Applications/Winc.app/Contents/MacOS/winc-pty
+          codesign --verify --deep --strict /Applications/Winc.app
+          brew uninstall --cask winc-nsh
+  scoop:
+    runs-on: windows-2025
+    steps:
+      - shell: pwsh
+        run: |
+          Invoke-RestMethod https://get.scoop.sh -OutFile "$env:RUNNER_TEMP/install.ps1"
+          & "$env:RUNNER_TEMP/install.ps1" -RunAsAdmin
+          $env:PATH = "$HOME\scoop\shims;$env:PATH"
+          scoop bucket add winc-nsh https://github.com/4fuu/winc-nsh
+          scoop install winc-nsh/winc-nsh
+          Get-Command winc-nsh
+          foreach ($file in 'winc-nsh.exe','winc-pty.exe','conpty.dll','OpenConsole.exe') {
+            Get-Item "$HOME\scoop\apps\winc-nsh\current\$file"
+          }
+          Get-Item "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Scoop Apps\Winc on NSH.lnk"
+          scoop uninstall winc-nsh
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-4-1 desktop-file-utils
+          sh scripts/install.sh
+          test -x "$HOME/.local/bin/winc-nsh"
+          test -x "$HOME/.local/opt/winc-nsh/current/winc-pty"
+          desktop-file-validate "$HOME/.local/share/applications/dev.wincnsh.app.desktop"

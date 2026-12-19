@@ -2,7 +2,41 @@
 
 [Winc](https://github.com/DEEIX-AI/Winc) runs on Native Shell (NSH) with its original editor, layout and themes. Kubai line icons replace the original icons. Linux and macOS have been tested; Windows remains unverified. See the [macOS limitations](#macos) before relying on native file dialogs.
 
-## Run the editor
+## Install Winc on NSH
+
+### macOS (Apple silicon)
+
+Use [Homebrew](https://brew.sh). If you already have another `Winc.app` in Applications, move it aside first. The app is ad hoc signed and not notarized, so Gatekeeper may block the first launch.
+
+```sh
+brew tap 4fuu/winc-nsh https://github.com/4fuu/winc-nsh
+brew install --cask 4fuu/winc-nsh/winc-nsh
+```
+
+Open **Winc** in Applications. Update with `brew upgrade --cask winc-nsh` or remove with `brew uninstall --cask winc-nsh`.
+
+### Windows (x64)
+
+With [Scoop](https://scoop.sh) and Git installed, run in PowerShell:
+
+```powershell
+scoop bucket add winc-nsh https://github.com/4fuu/winc-nsh
+scoop install winc-nsh/winc-nsh
+```
+
+Open **Winc on NSH** from Start. The executable is unsigned. Update with `scoop update winc-nsh` or remove with `scoop uninstall winc-nsh`.
+
+### Linux (x86-64)
+
+On Ubuntu 24.04 or a compatible system with GTK 4.14+, curl, tar and sha256sum, run the [installer](scripts/install.sh) as your regular user:
+
+```sh
+curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/4fuu/winc-nsh/main/scripts/install.sh | sh
+```
+
+Open **Winc on NSH** from the applications menu or run `~/.local/bin/winc-nsh`. Rerun the command to upgrade. To uninstall, remove `~/.local/bin/winc-nsh`, `~/.local/opt/winc-nsh` and `${XDG_DATA_HOME:-$HOME/.local/share}/applications/dev.wincnsh.app.desktop`.
+
+## Run from source
 
 Use stable Rust with Cargo and Git. On Linux, install GTK 4 development headers, Clang and pkg-config. Run from the repository root so Cargo loads the local overrides in `.cargo/config.toml`:
 
