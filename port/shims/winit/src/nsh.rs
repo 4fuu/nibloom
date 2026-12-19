@@ -66,6 +66,8 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+#[cfg(target_os = "linux")]
+use std::sync::atomic::AtomicU32;
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
@@ -84,11 +86,14 @@ use nsh_core::geometry::{point, px, Points, Size as NshSize};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender, error::TryRecvError};
 
 use crate::application::ApplicationHandler;
+use crate::error::ExternalError;
+#[cfg(target_os = "linux")]
+use crate::error::NotSupportedError;
 use crate::event::{ElementState, InnerSizeWriter, Modifiers, MouseButton, StartCause, WindowEvent};
 use crate::event_loop::{ActiveEventLoop, ControlFlow};
 use crate::window::{
-    cursor_to_nsh, nsh_level, Cursor, Fullscreen, Icon, Theme, Window, WindowAttributes,
-    WindowButtons, WindowId, WindowLevel,
+    cursor_to_nsh, nsh_level, Cursor, Fullscreen, Icon, ResizeDirection, Theme, Window,
+    WindowAttributes, WindowButtons, WindowId, WindowLevel,
 };
 
 type NshWindowRef = nsh_core::element::desktop::WindowRef;
@@ -798,6 +803,12 @@ pub(crate) enum WindowControl {
     SetVisible(bool),
     SetInnerSize { width: f32, height: f32 },
     SetPosition { x: f32, y: f32 },
+    SetBounds {
+        x: Option<f32>,
+        y: Option<f32>,
+        width: Option<f32>,
+        height: Option<f32>,
+    },
     SetMinSize(Option<NshSize<Points>>),
     SetMaxSize(Option<NshSize<Points>>),
     SetResizable(bool),
@@ -904,6 +915,27 @@ impl Default for InputState {
     }
 }
 
+#[derive(Clone, Copy)]
+#[cfg_attr(target_os = "linux", allow(dead_code))]
+enum PointerDragMode {
+    Move {
+        grab: (f64, f64),
+    },
+    Resize {
+        direction: ResizeDirection,
+        start_origin: (f64, f64),
+        start_size: (f64, f64),
+        start_pointer: (f64, f64),
+    },
+}
+
+#[derive(Clone, Copy)]
+struct PointerDrag {
+    mode: PointerDragMode,
+    last_origin: (f64, f64),
+    scale: f64,
+}
+
 pub(crate) struct WindowShared {
     pub(crate) id: WindowId,
     pub(crate) loop_ref: Weak<LoopShared>,
@@ -913,6 +945,9 @@ pub(crate) struct WindowShared {
     cache: Mutex<WindowCache>,
     pub(crate) redraw_pending: AtomicBool,
     pub(crate) closed: AtomicBool,
+    #[cfg(target_os = "linux")]
+    root_node: AtomicU32,
+    pointer_drag: Mutex<Option<PointerDrag>>,
     pub(crate) input: Mutex<InputState>,
     pub(crate) ime: Mutex<crate::ime::ImeState>,
     pending_scale_writers: Mutex<VecDeque<(Arc<Mutex<dpi::PhysicalSize<u32>>>, dpi::PhysicalSize<u32>)>>,
@@ -935,6 +970,9 @@ impl WindowShared {
             cache: Mutex::new(cache),
             redraw_pending: AtomicBool::new(false),
             closed: AtomicBool::new(false),
+            #[cfg(target_os = "linux")]
+            root_node: AtomicU32::new(0),
+            pointer_drag: Mutex::new(None),
             input: Mutex::new(InputState::default()),
             ime: Mutex::new(crate::ime::ImeState::default()),
             pending_scale_writers: Mutex::new(VecDeque::new()),
@@ -954,6 +992,229 @@ impl WindowShared {
 
     pub(crate) fn take_control_rx(&self) -> Option<UnboundedReceiver<WindowControl>> {
         self.control_rx.lock().ok()?.take()
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn set_root_node(&self, node: nsh_core::NodeId) {
+        self.root_node.store(node, Ordering::Release);
+    }
+
+    pub(crate) fn start_window_drag(
+        self: &Arc<Self>,
+        resize: Option<ResizeDirection>,
+    ) -> Result<(), ExternalError> {
+        #[cfg(target_os = "linux")]
+        {
+            let node = self.root_node.load(Ordering::Acquire);
+            if node == 0 {
+                log::warn!("winit-nsh: window drag requested before the window was rendered");
+                return Err(ExternalError::NotSupported(NotSupportedError::new()));
+            }
+            let scale = self.cache().scale_factor;
+            let cursor = self
+                .input
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .cursor;
+            let x = (cursor.x / scale) as f32;
+            let y = (cursor.y / scale) as f32;
+            log::debug!(
+                "winit-nsh: drag start resize={resize:?} node={node} cursor=({}, {}) logical=({x:.1}, {y:.1})",
+                cursor.x, cursor.y
+            );
+            let shared = Arc::clone(self);
+            let _ = nsh_core::element::run_on_main_thread(move || {
+                let held = shared
+                    .input
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .pressed_buttons
+                    .contains(&MouseButton::Left);
+                if !held {
+                    log::debug!("winit-nsh: skipping window drag; the pointer was released");
+                    return;
+                }
+                begin_native_drag(node, x, y, resize);
+            });
+            Ok(())
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            log::debug!("winit-nsh: pointer drag start resize={resize:?}");
+            self.start_pointer_drag(resize);
+            Ok(())
+        }
+    }
+
+    #[cfg_attr(target_os = "linux", allow(dead_code))]
+    fn start_pointer_drag(&self, resize: Option<ResizeDirection>) {
+        let (origin, size, scale) = {
+            let cache = self.cache();
+            if cache.maximized || cache.fullscreen.is_some() {
+                log::debug!("winit-nsh: ignoring pointer drag in the window's current mode");
+                return;
+            }
+            if resize.is_some() && !cache.resizable {
+                log::debug!("winit-nsh: ignoring pointer resize on a fixed-size window");
+                return;
+            }
+            let scale = cache.scale_factor;
+            let scale = if scale.is_finite() && scale > 0.0 {
+                scale
+            } else {
+                1.0
+            };
+            (
+                (
+                    f64::from(cache.outer_position.x),
+                    f64::from(cache.outer_position.y),
+                ),
+                (
+                    f64::from(cache.outer_size.width),
+                    f64::from(cache.outer_size.height),
+                ),
+                scale,
+            )
+        };
+        let cursor = self
+            .input
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .cursor;
+        let mode = match resize {
+            None => PointerDragMode::Move {
+                grab: (cursor.x, cursor.y),
+            },
+            Some(direction) => {
+                if size.0 < 1.0 || size.1 < 1.0 {
+                    log::debug!("winit-nsh: ignoring pointer resize before the window has a size");
+                    return;
+                }
+                PointerDragMode::Resize {
+                    direction,
+                    start_origin: origin,
+                    start_size: size,
+                    start_pointer: (origin.0 + cursor.x, origin.1 + cursor.y),
+                }
+            }
+        };
+        *self
+            .pointer_drag
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = Some(PointerDrag {
+            mode,
+            last_origin: origin,
+            scale,
+        });
+    }
+
+    /// Applies an active pointer-emulated move or resize from the latest cursor
+    /// position, updating the optimistic window bounds and sending one
+    /// combined frame to NSH.
+    pub(crate) fn apply_pointer_drag(&self) {
+        let (cursor, held) = {
+            let input = self.input.lock().unwrap_or_else(|e| e.into_inner());
+            (input.cursor, input.pressed_buttons.contains(&MouseButton::Left))
+        };
+        if !held {
+            self.clear_pointer_drag();
+            return;
+        }
+        let mut guard = self.pointer_drag.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(drag) = guard.as_mut() else {
+            return;
+        };
+        let global = (
+            drag.last_origin.0 + cursor.x,
+            drag.last_origin.1 + cursor.y,
+        );
+        let (new_origin, new_size) = match &drag.mode {
+            PointerDragMode::Move { grab } => ((global.0 - grab.0, global.1 - grab.1), None),
+            PointerDragMode::Resize {
+                direction,
+                start_origin,
+                start_size,
+                start_pointer,
+            } => {
+                let dx = global.0 - start_pointer.0;
+                let dy = global.1 - start_pointer.1;
+                let (mut left, mut top) = *start_origin;
+                let (mut right, mut bottom) =
+                    (start_origin.0 + start_size.0, start_origin.1 + start_size.1);
+                let west = matches!(
+                    direction,
+                    ResizeDirection::West
+                        | ResizeDirection::NorthWest
+                        | ResizeDirection::SouthWest
+                );
+                let east = matches!(
+                    direction,
+                    ResizeDirection::East
+                        | ResizeDirection::NorthEast
+                        | ResizeDirection::SouthEast
+                );
+                let north = matches!(
+                    direction,
+                    ResizeDirection::North
+                        | ResizeDirection::NorthEast
+                        | ResizeDirection::NorthWest
+                );
+                let south = matches!(
+                    direction,
+                    ResizeDirection::South
+                        | ResizeDirection::SouthEast
+                        | ResizeDirection::SouthWest
+                );
+                if west {
+                    left = (start_origin.0 + dx).min(right - 1.0);
+                } else if east {
+                    right = (start_origin.0 + start_size.0 + dx).max(left + 1.0);
+                }
+                if north {
+                    top = (start_origin.1 + dy).min(bottom - 1.0);
+                } else if south {
+                    bottom = (start_origin.1 + start_size.1 + dy).max(top + 1.0);
+                }
+                ((left, top), Some((right - left, bottom - top)))
+            }
+        };
+        let nx = new_origin.0.round() as i32;
+        let ny = new_origin.1.round() as i32;
+        let next_size = new_size.map(|(w, h)| {
+            dpi::PhysicalSize::new(
+                w.round().max(1.0) as u32,
+                h.round().max(1.0) as u32,
+            )
+        });
+        let scale = drag.scale;
+        drag.last_origin = (f64::from(nx), f64::from(ny));
+        drop(guard);
+
+        let next_position = dpi::PhysicalPosition::new(nx, ny);
+        let mut cache = self.cache();
+        let changed = cache.outer_position != next_position
+            || next_size.is_some_and(|size| cache.outer_size != size);
+        if !changed {
+            return;
+        }
+        cache.outer_position = next_position;
+        if let Some(size) = next_size {
+            cache.outer_size = size;
+        }
+        drop(cache);
+        self.send(WindowControl::SetBounds {
+            x: Some((f64::from(next_position.x) / scale) as f32),
+            y: Some((f64::from(next_position.y) / scale) as f32),
+            width: next_size.map(|size| (f64::from(size.width) / scale) as f32),
+            height: next_size.map(|size| (f64::from(size.height) / scale) as f32),
+        });
+    }
+
+    pub(crate) fn clear_pointer_drag(&self) {
+        self.pointer_drag
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take();
     }
 
     pub(crate) fn emit_window_event(&self, event: WindowEvent) {
@@ -1166,6 +1427,82 @@ impl WindowShared {
             width: (requested.width as f64 / scale) as f32,
             height: (requested.height as f64 / scale) as f32,
         });
+    }
+}
+
+/// Starts a native GDK toplevel move or resize on the main thread.
+///
+/// NSH 0.10's Linux backend ignores window origins in `set_bounds`, and its
+/// `window_drag`/`window_resize` view props only act when the press itself is
+/// routed. Asking the NSH-owned GTK toplevel to start the same GDK operation
+/// lets a press that Winc handled become a real system move or resize.
+#[cfg(target_os = "linux")]
+fn begin_native_drag(
+    node: nsh_core::NodeId,
+    x: f32,
+    y: f32,
+    resize: Option<ResizeDirection>,
+) {
+    use nsh_platform_linux::gtk4;
+    use nsh_platform_linux::gtk4::gdk;
+    use nsh_platform_linux::gtk4::prelude::*;
+
+    let Some(view) = nsh_platform_linux::native_view(node) else {
+        log::warn!("winit-nsh: window drag found no view for node {node}");
+        return;
+    };
+    let Some(window) = view.root().and_downcast::<gtk4::Window>() else {
+        log::warn!("winit-nsh: window drag found no GTK window");
+        return;
+    };
+    let Some(toplevel) = window.surface().and_downcast::<gdk::Toplevel>() else {
+        log::warn!("winit-nsh: window drag found no GDK toplevel");
+        return;
+    };
+    let Some(pointer) = gdk::Display::default()
+        .and_then(|display| display.default_seat())
+        .and_then(|seat| seat.pointer())
+    else {
+        log::warn!("winit-nsh: window drag found no pointer device");
+        return;
+    };
+    let (ox, oy) = view
+        .compute_bounds(&window)
+        .map_or((0.0, 0.0), |bounds| (bounds.x(), bounds.y()));
+    let (x, y) = (f64::from(x + ox), f64::from(y + oy));
+    log::debug!(
+        "winit-nsh: native drag resize={resize:?} window=({}, {}) offset=({ox:.1}, {oy:.1}) at=({x:.1}, {y:.1})",
+        window.width(),
+        window.height()
+    );
+    match resize {
+        None => toplevel.begin_move(
+            &pointer,
+            gdk::BUTTON_PRIMARY as i32,
+            x,
+            y,
+            gdk::CURRENT_TIME,
+        ),
+        Some(direction) => {
+            let edge = match direction {
+                ResizeDirection::North => gdk::SurfaceEdge::North,
+                ResizeDirection::South => gdk::SurfaceEdge::South,
+                ResizeDirection::East => gdk::SurfaceEdge::East,
+                ResizeDirection::West => gdk::SurfaceEdge::West,
+                ResizeDirection::NorthEast => gdk::SurfaceEdge::NorthEast,
+                ResizeDirection::NorthWest => gdk::SurfaceEdge::NorthWest,
+                ResizeDirection::SouthEast => gdk::SurfaceEdge::SouthEast,
+                ResizeDirection::SouthWest => gdk::SurfaceEdge::SouthWest,
+            };
+            toplevel.begin_resize(
+                edge,
+                Some(&pointer),
+                gdk::BUTTON_PRIMARY as i32,
+                x,
+                y,
+                gdk::CURRENT_TIME,
+            );
+        }
     }
 }
 
@@ -1468,6 +1805,8 @@ fn window_content(shared: Arc<WindowShared>) -> AnyElement {
     let cursor = signal(NshCursor::Default);
     let ime_signals = crate::ime::ImeSignals::new();
     let ime_ref = element_ref();
+    #[cfg(target_os = "linux")]
+    let root_ref = element_ref();
     let ime_handles = crate::ime::register_keymap(shared.clone());
 
     let task_shared = shared.clone();
@@ -1546,6 +1885,21 @@ fn window_content(shared: Arc<WindowShared>) -> AnyElement {
             ime_ref,
             ime_handles,
         ));
+    #[cfg(target_os = "linux")]
+    let root_view = root_view.element_ref(&root_ref);
+    #[cfg(target_os = "linux")]
+    {
+        let node_shared = shared.clone();
+        nsh_core::element::spawn(async move {
+            for _ in 0..120 {
+                if let Some(node) = root_ref.node() {
+                    node_shared.set_root_node(node);
+                    break;
+                }
+                nsh_core::element::next_frame().await;
+            }
+        });
+    }
     root_view.into_element()
 }
 
@@ -1639,6 +1993,21 @@ async fn window_control_task(
                 let frame = WindowFrame {
                     x: Some(px(x)),
                     y: Some(px(y)),
+                    ..WindowFrame::default()
+                };
+                window_ref.set_bounds(frame);
+            }
+            WindowControl::SetBounds {
+                x,
+                y,
+                width,
+                height,
+            } => {
+                let frame = WindowFrame {
+                    x: x.map(px),
+                    y: y.map(px),
+                    width: width.map(px),
+                    height: height.map(px),
                     ..WindowFrame::default()
                 };
                 window_ref.set_bounds(frame);
