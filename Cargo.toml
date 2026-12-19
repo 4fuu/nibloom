@@ -1,6 +1,6 @@
 [package]
 name = "winc-nsh"
-version = "0.1.0"
+version = "2026.1219.0"
 edition = "2024"
 publish = false
 

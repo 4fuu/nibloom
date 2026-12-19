@@ -1,0 +1,84 @@
+name: Release
+on: workflow_dispatch
+
+permissions:
+  contents: read
+concurrency: desktop-release
+
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: version
+        run: |
+          version=$(jq -r .version nsh.json)
+          today=$(TZ=Asia/Hong_Kong date '+%Y.%-m%d')
+          [[ $version == "$today".* && ${version##*.} =~ ^[0-9]+$ ]]
+          test "$version" = "$(cargo metadata --locked --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "winc-nsh").version')"
+          test -s "releases/v$version.md"
+          existing=$(git ls-remote --tags origin "refs/tags/v$version")
+          test -z "$existing"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: linux-x64
+          - os: macos-15
+            target: macos-arm64
+          - os: windows-2025
+            target: windows-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev clang pkg-config
+      - run: rustup update stable --no-self-update
+      - run: cargo +stable build --locked --release -p winc-nsh -p winc-pty --bins
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $metadata = cargo +stable metadata --locked --format-version 1 --filter-platform x86_64-pc-windows-msvc | ConvertFrom-Json
+          $manifest = ($metadata.packages | Where-Object name -eq 'winc-pty').manifest_path
+          $root = (Get-Item $manifest).Directory.Parent.Parent.FullName
+          & "$root/release/windows/conpty.ps1" -Destination target/release
+      - shell: bash
+        run: bash scripts/package.sh "${{ needs.prepare.outputs.tag }}" "${{ matrix.target }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    needs: [prepare, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create release, then add notes and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          (cd dist && sha256sum winc-nsh-"$TAG"-{linux-x64.tar.gz,macos-arm64.zip,windows-x64.zip} > SHA256SUMS)
+          gh release create "$TAG" --target "$GITHUB_SHA" --draft --title "Winc on NSH ${TAG#v}" --notes '' dist/*
+          gh release edit "$TAG" --notes-file "releases/$TAG.md" --draft=false

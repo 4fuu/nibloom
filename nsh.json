@@ -1,7 +1,7 @@
 {
   "name": "Winc",
   "id": "dev.wincnsh.app",
-  "version": "0.1.0",
+  "version": "2026.1219.0",
   "build": 1,
   "nsh": ">=0.10",
   "rust": ".",
