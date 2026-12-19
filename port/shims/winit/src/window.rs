@@ -594,13 +594,11 @@ impl Window {
     }
 
     pub fn drag_window(&self) -> Result<(), ExternalError> {
-        log::debug!("winit-nsh: drag_window is not supported");
-        Err(ExternalError::NotSupported(NotSupportedError::new()))
+        self.shared.start_window_drag(None)
     }
 
     pub fn drag_resize_window(&self, direction: ResizeDirection) -> Result<(), ExternalError> {
-        log::debug!("winit-nsh: drag_resize_window({direction:?}) is not supported");
-        Err(ExternalError::NotSupported(NotSupportedError::new()))
+        self.shared.start_window_drag(Some(direction))
     }
 
     /// Alias for [`Self::drag_resize_window`] kept for portability.

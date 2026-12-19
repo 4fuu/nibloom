@@ -457,6 +457,7 @@ impl WindowShared {
         }
         self.emit_modifiers(event.modifiers, None, None);
         self.update_cursor(event.page_position, false);
+        self.clear_pointer_drag();
         self.input
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -500,6 +501,10 @@ impl WindowShared {
         self.emit_modifiers(event.modifiers, None, None);
         self.update_cursor(event.page_position, false);
         let button = winit_mouse_button(button);
+        self.apply_pointer_drag();
+        if button == MouseButton::Left {
+            self.clear_pointer_drag();
+        }
         let was_pressed = self
             .input
             .lock()
@@ -542,11 +547,13 @@ impl WindowShared {
     pub(crate) fn handle_mouse_enter(&self, event: &MouseEvent) {
         self.emit_modifiers(event.modifiers, None, None);
         self.update_cursor(event.page_position, true);
+        self.apply_pointer_drag();
     }
 
     pub(crate) fn handle_mouse_move(&self, event: &MouseEvent) {
         self.emit_modifiers(event.modifiers, None, None);
         self.update_cursor(event.page_position, true);
+        self.apply_pointer_drag();
     }
 
     pub(crate) fn handle_mouse_leave(&self, _event: &MouseEvent) {
