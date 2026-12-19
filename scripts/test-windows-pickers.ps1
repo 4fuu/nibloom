@@ -11,6 +11,8 @@ public static class PickerTest {
     public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
     [DllImport("user32.dll")]
     public static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll", EntryPoint="GetWindowLongW")]
+    public static extern uint GetWindowLong(IntPtr hwnd, int index);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)]
     public static extern bool PostMessage(IntPtr hwnd, uint message, int key, int data);
 }
@@ -39,6 +41,13 @@ $app = Start-Process $Exe -ArgumentList '--new-instance','README.md' -PassThru
 try {
     $main = Wait-Window 'NshWindow' ([NullString]::Value)
     Start-Sleep -Seconds 3
+    $style = [PickerTest]::GetWindowLong($main, -16)
+    Write-Host ('Main window style: 0x{0:X8}' -f $style)
+    $caption = 0x00C00000
+    $popup = 0x80000000L
+    if (($style -band $caption) -ne $caption -or ($style -band $popup)) {
+        throw 'Native window animations require WS_CAPTION without WS_POPUP'
+    }
     foreach ($action in @(@(0x75, 0x40, 'Open'), @(0x76, 0x41, 'Open Folder'))) {
         $key, $scan, $title = $action
         $data = ($scan -shl 16) -bor 1

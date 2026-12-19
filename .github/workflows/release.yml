@@ -7,7 +7,6 @@ concurrency: desktop-release
 
 jobs:
   prepare:
-    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     outputs:
       tag: ${{ steps.version.outputs.tag }}
@@ -68,12 +67,13 @@ jobs:
           path: dist/*
           if-no-files-found: error
           compression-level: 0
-      - name: Open and cancel native file and folder dialogs
+      - name: Check Windows frame styles and native file and folder dialogs
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./scripts/test-windows-pickers.ps1 -Exe target/release/nibloom.exe
 
   draft:
+    if: github.ref == 'refs/heads/main'
     needs: [prepare, build]
     runs-on: ubuntu-24.04
     permissions:
