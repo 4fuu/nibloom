@@ -23,5 +23,8 @@ nsh-platform-linux = { version = "=0.10.1", default-features = false, features =
 [target.'cfg(target_os = "macos")'.dependencies]
 nsh-platform-macos = { version = "=0.10.1", default-features = false, features = ["svg"] }
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging"] }
+
 [target.'cfg(target_os = "windows")'.dev-dependencies]
 nsh-platform-windows = { version = "=0.10.1", default-features = false, features = ["svg", "net"] }

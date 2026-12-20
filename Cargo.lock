@@ -5271,6 +5271,7 @@ dependencies = [
  "raw-window-handle",
  "smol_str",
  "tokio",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

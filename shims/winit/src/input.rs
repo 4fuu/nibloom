@@ -19,6 +19,36 @@ use crate::keyboard::{
 };
 use crate::nsh::WindowShared;
 
+#[cfg(windows)]
+fn wheel_lines_per_notch() -> u32 {
+    use std::sync::LazyLock;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW, SPI_GETWHEELSCROLLLINES};
+
+    static LINES: LazyLock<u32> = LazyLock::new(|| {
+        let mut lines = 3u32;
+        // SAFETY: SPI_GETWHEELSCROLLLINES writes one u32 to the supplied address.
+        unsafe { SystemParametersInfoW(SPI_GETWHEELSCROLLLINES, 0, (&raw mut lines).cast(), 0) };
+        lines
+    });
+    *LINES
+}
+
+#[cfg(any(windows, test))]
+fn windows_wheel_delta(x: f32, y: f32, lines: u32) -> MouseScrollDelta {
+    // NSH scales both axes by the vertical setting (capped at 20). Winc expects notches.
+    let per_notch = lines.clamp(1, 20) as f32;
+    MouseScrollDelta::LineDelta(-x / per_notch, -y / per_notch)
+}
+
+#[test]
+fn windows_wheel_restores_notches_before_editor_scaling() {
+    use MouseScrollDelta::LineDelta;
+    assert_eq!(windows_wheel_delta(0.0, 3.0, 3), LineDelta(0.0, -1.0));
+    assert_eq!(windows_wheel_delta(-10.0, 5.0, 5), LineDelta(2.0, -1.0));
+    assert_eq!(windows_wheel_delta(0.0, -20.0, u32::MAX), LineDelta(0.0, 1.0));
+    assert_eq!(windows_wheel_delta(1.0, 0.0, 0), LineDelta(-1.0, 0.0));
+}
+
 fn key_modifiers(mods: NshModifiers) -> ModifiersState {
     let mut state = ModifiersState::empty();
     state.set(ModifiersState::SHIFT, mods.shift);
@@ -575,6 +605,9 @@ impl WindowShared {
         self.update_cursor(event.page_position, false);
         let scale = self.cache().scale_factor;
         let delta = match event.delta {
+            #[cfg(windows)]
+            WheelDelta::Lines(point) => windows_wheel_delta(point.x, point.y, wheel_lines_per_notch()),
+            #[cfg(not(windows))]
             WheelDelta::Lines(point) => MouseScrollDelta::LineDelta(-point.x, -point.y),
             WheelDelta::Points(point) => MouseScrollDelta::PixelDelta(
                 dpi::PhysicalPosition::new(
