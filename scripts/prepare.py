@@ -56,6 +56,8 @@ for path in (checkout / "crates/winc-i18n/locales").glob("*/*.ftl"):
     # Keep project paths, plugin keys, Fluent variables and winc:// links intact.
     text = re.sub(r"(?<![\w.$-])winc(?=\s|$|…)", "nibloom", text, flags=re.M)
     if path.name == "settings.ftl":
+        text = re.sub(r"^(settings-legal = © 2026 )Chenyme (?:and|和) DEEIX AI",
+                      r"\g<1>4fu", text, flags=re.M)
         text = re.sub(r"^settings-check-updates-desc = .*",
                       "settings-check-updates-desc = " + descriptions[path.parent.name],
                       text, flags=re.M)
