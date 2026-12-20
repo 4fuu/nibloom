@@ -275,7 +275,14 @@ impl<'a> Frame<'a> {
     }
 
     pub(crate) fn finish(self) -> FrameEnd {
-        if let Some(painter) = self.painter {
+        if let Some(mut painter) = self.painter {
+            for run in self.pending.chunk_by(|a, b| {
+                a.clip_rect == b.clip_rect && a.round_clips == b.round_clips
+            }) {
+                painter = nsh_sink::apply(
+                    painter, run, self.fonts, self.target_factor, self.scale, self.bounds,
+                );
+            }
             FrameEnd::Nsh(painter.finish())
         } else {
             FrameEnd::Cpu(self.cpu)
@@ -349,19 +356,8 @@ impl<'a> Frame<'a> {
         self.emit_op(op);
     }
 
-    /// Records one finished scene operation into the canvas, the CPU mirror
-    /// (offscreen frames), and the replay log (on-screen frames).
+    /// Offscreen frames paint immediately. On-screen frames replay the log at finish.
     pub(crate) fn emit_op(&mut self, op: SceneOp) {
-        if let Some(painter) = &mut self.painter {
-            nsh_sink::apply(
-                painter,
-                &op,
-                self.fonts,
-                self.target_factor,
-                self.scale,
-                self.bounds,
-            );
-        }
         if self.cpu_active {
             if let Some(cpu) = &mut self.cpu {
                 cpu.paint(&op, self.fonts, self.bounds);
@@ -1414,3 +1410,29 @@ pub(crate) fn snap_pixel(v: f32, scale: f32) -> f32 {
 
 #[allow(dead_code)]
 fn _keep(_: IntRect) {}
+
+#[test]
+fn adjacent_draws_share_only_identical_clips() {
+    use nsh_core::canvas::CanvasOp;
+    use nsh_core::element::Painter;
+
+    let fonts = FontSystem::new(&crate::FontSet::default()).unwrap();
+    let bounds = Rect::new(0.0, 0.0, 200.0, 100.0);
+    let mut frame = Frame::new(&fonts, Some(Painter::new()), None, true, 1.0, bounds, None, 1.0);
+    let clip = Rect::new(5.0, 3.0, 45.0, 20.0);
+    let color = Color::hex(0xabcdef);
+    for _ in 0..2 {
+        frame.rect_clipped(bounds, 0.0, color, clip);
+    }
+    frame.within_rounded(clip, 4.0, (0, 0), (5, 3, 50, 23), |f| f.rect(bounds, color));
+    frame.rect(bounds, color);
+    let FrameEnd::Nsh(drawing) = frame.finish() else { panic!() };
+    let ops: String = drawing.ops.iter().filter_map(|op| match op {
+        CanvasOp::Save => Some('['),
+        CanvasOp::Clip(..) => Some('C'),
+        CanvasOp::Fill(..) => Some('F'),
+        CanvasOp::Restore => Some(']'),
+        _ => None,
+    }).collect();
+    assert_eq!(ops, "[CFF][CCF]F");
+}

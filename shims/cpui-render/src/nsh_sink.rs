@@ -204,15 +204,20 @@ fn wallpaper_pieces(
 }
 
 pub(crate) fn apply(
-    painter: &mut Painter,
-    op: &SceneOp,
+    painter: Painter,
+    run: &[SceneOp],
     fonts: &FontSystem,
     factor: f32,
     density: f32,
     bounds: Rect,
-) {
-    let p = std::mem::take(painter);
-    let p = clip_wrapper(p, op, factor, bounds, |p| match &op.kind {
+) -> Painter {
+    clip_wrapper(painter, &run[0], factor, bounds, |p| {
+        run.iter().fold(p, |p, op| paint(p, op, fonts, factor, density))
+    })
+}
+
+fn paint(p: Painter, op: &SceneOp, fonts: &FontSystem, factor: f32, density: f32) -> Painter {
+    match &op.kind {
         SceneKind::Rect { rect, radii, color } => {
             let area = rect.translate(op.shift.0, op.shift.1);
             let p = set_fill(p, *color);
@@ -550,8 +555,7 @@ pub(crate) fn apply(
                 CanvasOp::Fill(Some(path.to_nsh_ops(factor).into()), NshFillRule::EvenOdd),
             )
         }
-    });
-    *painter = p;
+    }
 }
 
 #[allow(dead_code)]
