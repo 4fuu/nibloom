@@ -212,11 +212,39 @@ pub(crate) fn apply(
     bounds: Rect,
 ) -> Painter {
     clip_wrapper(painter, &run[0], factor, bounds, |p| {
-        run.iter().fold(p, |p, op| paint(p, op, fonts, factor, density))
+        run.iter()
+            .fold(p, |p, op| paint(p, op, fonts, factor, density, bounds))
     })
 }
 
-fn paint(p: Painter, op: &SceneOp, fonts: &FontSystem, factor: f32, density: f32) -> Painter {
+fn replay(
+    painter: Painter,
+    ops: &[SceneOp],
+    fonts: &FontSystem,
+    factor: f32,
+    density: f32,
+    bounds: Rect,
+) -> Painter {
+    let mut p = painter;
+    for run in ops
+        .chunk_by(|a, b| a.clip_rect == b.clip_rect && a.round_clips == b.round_clips)
+    {
+        p = clip_wrapper(p, &run[0], factor, bounds, |p| {
+            run.iter()
+                .fold(p, |p, op| paint(p, op, fonts, factor, density, bounds))
+        });
+    }
+    p
+}
+
+fn paint(
+    p: Painter,
+    op: &SceneOp,
+    fonts: &FontSystem,
+    factor: f32,
+    density: f32,
+    bounds: Rect,
+) -> Painter {
     match &op.kind {
         SceneKind::Rect { rect, radii, color } => {
             let area = rect.translate(op.shift.0, op.shift.1);
@@ -539,6 +567,30 @@ fn paint(p: Painter, op: &SceneOp, fonts: &FontSystem, factor: f32, density: f32
                     dest,
                 },
             )
+        }
+        SceneKind::Blend {
+            ops,
+            logical,
+            scale,
+            opacity,
+        } => {
+            let k = *scale;
+            let dest = Rect::new(
+                logical.x + logical.w * (1.0 - k) / 2.0,
+                logical.y + logical.h * (1.0 - k) / 2.0,
+                logical.w * k,
+                logical.h * k,
+            );
+            let t = (dest.x - logical.x * k, dest.y - logical.y * k);
+            let p = p.save();
+            let p = push(p, CanvasOp::GlobalAlpha(Num::Const(*opacity)));
+            let p = push(
+                p,
+                CanvasOp::Translate(Num::Const(t.0 * factor), Num::Const(t.1 * factor)),
+            );
+            let p = push(p, CanvasOp::Scale(Num::Const(k), Num::Const(k)));
+            let p = replay(p, ops, fonts, factor, density, bounds);
+            p.restore()
         }
         SceneKind::TrimCorners { rect, radii, color } => {
             let area = rect.translate(op.shift.0, op.shift.1);

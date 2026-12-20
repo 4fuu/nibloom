@@ -572,6 +572,9 @@ fn apply_cpu(
                 *filter,
             );
         }
+        // Blend is only recorded for on-screen frames; offscreen blends
+        // rasterize the capture to an Image instead.
+        SceneKind::Blend { .. } => {}
         SceneKind::TrimCorners { rect, radii, color } => {
             let area = rect.translate(shift.0, shift.1);
             let mut path = Path::new();

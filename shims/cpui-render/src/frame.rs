@@ -157,6 +157,12 @@ pub(crate) enum SceneKind {
         rgba: Arc<[u8]>,
         filter: ImageFilter,
     },
+    Blend {
+        ops: Arc<[SceneOp]>,
+        logical: Rect,
+        scale: f32,
+        opacity: f32,
+    },
     TrimCorners {
         rect: Rect,
         radii: Corners,
@@ -225,6 +231,8 @@ pub struct Frame<'a> {
     pub(crate) cpu: Option<CpuCanvas>,
     pub(crate) cpu_active: bool,
     pub(crate) pending: Vec<SceneOp>,
+    /// Index in `pending` where the next on-screen capture starts.
+    pub(crate) capture_start: usize,
     pub(crate) on_screen: bool,
     /// Physical pixels per logical pixel.
     pub(crate) scale: f32,
@@ -261,6 +269,7 @@ impl<'a> Frame<'a> {
             cpu,
             cpu_active,
             pending: Vec::new(),
+            capture_start: 0,
             on_screen,
             scale,
             bounds,
@@ -413,10 +422,6 @@ impl<'a> Frame<'a> {
 
     pub(crate) fn area_rect(&self, rect: Rect) -> Rect {
         rect.translate(self.shift.0, self.shift.1)
-    }
-
-    pub(crate) fn round_clips(&self) -> Arc<[RoundedClip]> {
-        Arc::clone(&self.round_clips)
     }
 
     pub(crate) fn clip_local(&self, clip: Option<Rect>) -> Rect {

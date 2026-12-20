@@ -368,19 +368,6 @@ impl Path {
         self.open
     }
 
-    /// Returns a copy with every point scaled from the origin.
-    pub(crate) fn scaled(&self, factor: f32) -> Path {
-        Path {
-            verbs: self.verbs.clone(),
-            points: self
-                .points
-                .iter()
-                .map(|p| Point::new(p.x * factor, p.y * factor))
-                .collect(),
-            open: self.open,
-        }
-    }
-
     /// Converts the path to NSH canvas path ops, scaled by `factor` (logical to canvas points).
     pub(crate) fn to_nsh_ops(&self, factor: f32) -> Vec<PathOp> {
         self.to_nsh_ops_offset((0.0, 0.0), factor)
