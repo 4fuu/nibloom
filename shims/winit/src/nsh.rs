@@ -2204,37 +2204,27 @@ async fn pump<A, T>(
             if shared.exit_requested.load(Ordering::SeqCst) {
                 break;
             }
-            if let Some(event) = pending_internal.take() {
-                dispatch_internal(event, app, &active, &shared);
-                continue;
-            }
             if let Some(event) = pending_user.take() {
                 app.user_event(&active, event);
                 continue;
             }
-            let mut progressed = false;
-            match internal_rx.try_recv() {
+            let internal = pending_internal.take().or_else(|| internal_rx.try_recv().ok());
+            let had_internal = internal.is_some();
+            if let Some(event) = internal {
+                dispatch_internal(event, app, &active, &shared).await;
+                if active.exiting() {
+                    break;
+                }
+            }
+            match user_rx.try_recv() {
                 Ok(event) => {
-                    dispatch_internal(event, app, &active, &shared);
-                    progressed = true;
+                    app.user_event(&active, event);
+                    continue;
                 }
                 Err(TryRecvError::Empty) => {}
-                Err(TryRecvError::Disconnected) => {}
+                Err(TryRecvError::Disconnected) => user_open = false,
             }
-            if shared.exit_requested.load(Ordering::SeqCst) {
-                break;
-            }
-            if !progressed {
-                match user_rx.try_recv() {
-                    Ok(event) => {
-                        app.user_event(&active, event);
-                        progressed = true;
-                    }
-                    Err(TryRecvError::Empty) => {}
-                    Err(TryRecvError::Disconnected) => user_open = false,
-                }
-            }
-            if !progressed {
+            if !had_internal {
                 break;
             }
         }
@@ -2268,7 +2258,55 @@ async fn pump<A, T>(
 }
 
 #[cfg(not(target_os = "macos"))]
-fn dispatch_internal<A, T>(
+#[tokio::test]
+async fn continuous_redraw_allows_presentation_and_user_events() {
+    struct Animation {
+        window: Arc<WindowShared>,
+        frames: std::rc::Rc<std::cell::Cell<usize>>,
+        input_at: Option<usize>,
+    }
+
+    impl ApplicationHandler for Animation {
+        fn resumed(&mut self, _: &ActiveEventLoop) {
+            self.window.request_redraw();
+        }
+
+        fn window_event(&mut self, active: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+            if matches!(event, WindowEvent::RedrawRequested) {
+                self.frames.set(self.frames.get() + 1);
+                if self.frames.get() == 4 {
+                    active.exit();
+                } else {
+                    self.window.request_redraw();
+                }
+            }
+        }
+
+        fn user_event(&mut self, _: &ActiveEventLoop, _: ()) {
+            self.input_at = Some(self.frames.get());
+        }
+    }
+
+    let shared = LoopShared::new();
+    let internal = shared.take_internal_rx().unwrap();
+    let (tx, rx) = unbounded_channel();
+    tx.send(()).unwrap();
+    let frames = std::rc::Rc::new(std::cell::Cell::new(0));
+    let mut app = Animation {
+        window: shared.ensure_main_window(),
+        frames: frames.clone(),
+        input_at: None,
+    };
+    let (_, first_yield) = tokio::join!(biased; pump(&mut app, shared, internal, rx), async {
+        frames.get()
+    });
+    assert_eq!(first_yield, 1);
+    assert_eq!(app.input_at, Some(1));
+    assert_eq!(frames.get(), 4);
+}
+
+#[cfg(not(target_os = "macos"))]
+async fn dispatch_internal<A, T>(
     event: InternalEvent,
     app: &mut A,
     active: &ActiveEventLoop,
@@ -2294,6 +2332,11 @@ fn dispatch_internal<A, T>(
             };
             if window.redraw_pending.swap(false, Ordering::AcqRel) {
                 app.window_event(active, window_id, WindowEvent::RedrawRequested);
+                if window.redraw_pending.load(Ordering::Acquire) && !active.exiting() {
+                    // A display tick arrived during drawing. Give NSH a turn to present
+                    // this frame; a zero-duration timer completes in the same poll.
+                    nsh_core::element::timer(Duration::from_millis(1)).await;
+                }
             }
         }
     }

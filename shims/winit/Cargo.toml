@@ -17,6 +17,9 @@ raw-window-handle = "0.6"
 smol_str = "0.2"
 tokio = { version = "1", default-features = false, features = ["sync", "macros"] }
 
+[dev-dependencies]
+tokio = { version = "1", default-features = false, features = ["rt", "time"] }
+
 [target.'cfg(target_os = "linux")'.dependencies]
 nsh-platform-linux = { version = "=0.10.1", default-features = false, features = ["svg", "net"] }
 
