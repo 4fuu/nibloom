@@ -108,6 +108,30 @@ index 12f29718a..9f5f9bbf8 100644
 -        let current = winc_version::VERSION;
 +        let current = env!("CARGO_PKG_VERSION");
          let missing = t!("workspace-release-notes-missing", version = current);
+diff --git a/crates/winc-app/src/app/scroll/wheel.rs b/crates/winc-app/src/app/scroll/wheel.rs
+index bedb3bc34..18a17f653 100644
+--- a/crates/winc-app/src/app/scroll/wheel.rs
++++ b/crates/winc-app/src/app/scroll/wheel.rs
+@@ -286,3 +286,3 @@ impl App {
+     ///
+-    /// - 终端中为 3 行：每行作为一次滚轮事件发给终端中的程序。
++    /// - 终端中为 3 行；程序开启鼠标上报时为 1 行，每格发送一次滚轮上报，由程序决定滚动距离。
+     /// - macOS 上为 3 行（`WHEEL_LINES`）：系统按滚动的速度增加每格的行数。
+@@ -294,5 +294,12 @@ impl App {
+         if self.terminal_contains(x, y) {
++            let lines = if self.scroll_target_at(x, y) == ScrollTarget::Terminal
++                && self.terminal_reports_mouse_at(x, y)
++            {
++                1.0
++            } else {
++                3.0
++            };
+             return (
+-                self.metrics.terminal_cell * 3.0,
+-                self.fonts.terminal_line_height * 3.0,
++                self.metrics.terminal_cell * lines,
++                self.fonts.terminal_line_height * lines,
+             );
 diff --git a/crates/winc-app/src/app/settings/adopt.rs b/crates/winc-app/src/app/settings/adopt.rs
 index b8e96b1e9..922ac681c 100644
 --- a/crates/winc-app/src/app/settings/adopt.rs
@@ -153,6 +177,42 @@ index d34c5b9c1..e811cbfd4 100644
 -pub(in crate::app) const EXPORTED_SETTINGS: &str = "winc-settings.json";
 +pub(in crate::app) const EXPORTED_SETTINGS: &str = "nibloom-settings.json";
  
+diff --git a/crates/winc-app/src/app/snapshot/terminal_area.rs b/crates/winc-app/src/app/snapshot/terminal_area.rs
+index 9f3eb9366..f19300ac0 100644
+--- a/crates/winc-app/src/app/snapshot/terminal_area.rs
++++ b/crates/winc-app/src/app/snapshot/terminal_area.rs
+@@ -99 +99,31 @@ fn renaming_a_split_terminal_survives_repainting_the_other_pane() {
+ }
++
++#[test]
++fn terminal_wheel_steps_one_line_when_reporting_mouse() {
++    use winc_pty::protocol::Modes;
++    use winit::event::{MouseScrollDelta, TouchPhase};
++    use winit::keyboard::ModifiersState;
++
++    let (mut app, dir, _) = terminal_app("terminal-wheel-mouse-report");
++    let line = app.fonts.terminal_line_height;
++    let grid = app.terminal_grid();
++    app.pointer.mouse = (grid.x + 2.0, grid.y + 2.0);
++
++    // 未开启鼠标上报（包括备用屏方向键回退）保持每格 3 行。
++    app.terminal.tabs[0].modes = Modes(Modes::ALT_SCREEN | Modes::ALT_SCROLL);
++    assert_eq!(app.wheel_step().1, line * 3.0);
++
++    // 开启鼠标上报时每格 1 行，半格滚动只累计 0.5 而不是 1.5。
++    app.terminal.tabs[0].modes = Modes(Modes::MOUSE_PRESS | Modes::MOUSE_SGR);
++    assert_eq!(app.wheel_step().1, line);
++    app.on_wheel_event(MouseScrollDelta::LineDelta(0.0, -0.5), TouchPhase::Moved);
++    assert_eq!(app.terminal.tabs[0].scroll_rest, -0.5);
++    app.on_wheel_event(MouseScrollDelta::LineDelta(0.0, -0.5), TouchPhase::Moved);
++    assert_eq!(app.terminal.tabs[0].scroll_rest, 0.0);
++
++    // 按住 Shift 绕过鼠标上报，恢复每格 3 行。
++    app.pointer.modifiers = ModifiersState::SHIFT;
++    assert_eq!(app.wheel_step().1, line * 3.0);
++
++    std::fs::remove_dir_all(dir).unwrap();
++}
 diff --git a/crates/winc-app/src/app/terminal/helper.rs b/crates/winc-app/src/app/terminal/helper.rs
 index 8e801fee0..8c6144a0a 100644
 --- a/crates/winc-app/src/app/terminal/helper.rs
@@ -187,6 +247,29 @@ index b7b509207..bdc993cde 100644
 -        eprintln!("winc: 无法清理终端输出：{error}");
 +        eprintln!("nibloom: 无法清理终端输出：{error}");
      }
+diff --git a/crates/winc-app/src/app/terminal/pointer.rs b/crates/winc-app/src/app/terminal/pointer.rs
+index 32b69332f..74aa25194 100644
+--- a/crates/winc-app/src/app/terminal/pointer.rs
++++ b/crates/winc-app/src/app/terminal/pointer.rs
+@@ -176,2 +176,18 @@ impl App {
+ 
++    /// 坐标 `(x, y)` 所在终端当前是否需要鼠标：开了鼠标上报、没按住 ⇧。
++    pub(in crate::app) fn terminal_reports_mouse_at(&self, x: f32, y: f32) -> bool {
++        if self.pointer.modifiers.shift_key() {
++            return false;
++        }
++        let tab = match self.terminal_group_at(x, y) {
++            Some(at) if at != self.terminal.group_at => self
++                .terminal
++                .groups
++                .get(at)
++                .and_then(|group| group.tabs.get(group.active)),
++            _ => self.terminal.tab(),
++        };
++        tab.is_some_and(|t| t.ended.is_none() && input::wants_mouse(t.modes))
++    }
++
+     /// 把一次鼠标事件上报给程序。
 diff --git a/crates/winc-app/src/app/workspace/files/pick.rs b/crates/winc-app/src/app/workspace/files/pick.rs
 index 1aed63546..2d93cec45 100644
 --- a/crates/winc-app/src/app/workspace/files/pick.rs
@@ -380,19 +463,31 @@ index 314c84342..35e8c9829 100644
 -            Setting::Sponsor => t!("settings-sponsor"),
              Setting::License => t!("settings-license"),
 diff --git a/crates/winc-app/src/layout/settings/pages.rs b/crates/winc-app/src/layout/settings/pages.rs
-index a3be9dd97..5aba4ac2b 100644
+index a3be9dd97..f1799ac1c 100644
 --- a/crates/winc-app/src/layout/settings/pages.rs
 +++ b/crates/winc-app/src/layout/settings/pages.rs
-@@ -188,3 +188,2 @@ impl SettingsPage {
+@@ -159,8 +159,7 @@ impl SettingsPage {
+             SettingsPage::Appearance => {
+-                // 平滑滚动只在 macOS 上列出：其他平台上滚轮原本就一格一格立即滚动。系统标题栏只在
+-                // 其他平台列出：macOS 上标题栏总是和内容融为一体。
+                 let mut interface = vec![S::Zoom, S::StatusBar, S::Animations];
+-                if cfg!(target_os = "macos") {
++                if cfg!(any(windows, target_os = "macos")) {
+                     interface.push(S::SmoothScrolling);
+-                } else {
++                }
++                if !cfg!(target_os = "macos") {
+                     interface.push(S::SystemTitleBar);
+@@ -188,3 +187,2 @@ impl SettingsPage {
                      ),
 -                    group(t!("settings-app-icon"), vec![S::AppIcon]),
                      group(
-@@ -587,3 +586,3 @@ impl SettingsPage {
+@@ -587,3 +585,3 @@ impl SettingsPage {
                      t!("settings-group-updates"),
 -                    vec![S::CheckUpdates, S::Updates],
 +                    vec![S::CheckUpdates],
                  ),
-@@ -593,7 +592,3 @@ impl SettingsPage {
+@@ -593,7 +591,3 @@ impl SettingsPage {
                          S::ReleaseNotes,
 -                        S::Website,
                          S::Repository,
@@ -400,7 +495,7 @@ index a3be9dd97..5aba4ac2b 100644
 -                        S::Discord,
 -                        S::Sponsor,
                          S::License,
-@@ -834,6 +829,6 @@ impl Setting {
+@@ -834,6 +828,6 @@ impl Setting {
              | S::AddHostEnv => SettingsPage::Remote,
 -            S::Version | S::Updates | S::ReleaseNotes | S::Website | S::Repository => {
 +            S::Version | S::Updates | S::ReleaseNotes | S::Repository => {
@@ -666,6 +761,31 @@ index 047a7eebd..100fde3f1 100644
 -        eprintln!("winc: 无法运行安装包：{e}");
 +        eprintln!("nibloom: 无法运行安装包：{e}");
      }
+diff --git a/crates/winc-app/src/view/editor/ruler.rs b/crates/winc-app/src/view/editor/ruler.rs
+index 63cab1690..36c655a1d 100644
+--- a/crates/winc-app/src/view/editor/ruler.rs
++++ b/crates/winc-app/src/view/editor/ruler.rs
+@@ -180,4 +180,9 @@ fn occurrence_lines(app: &mut App, index: usize) -> Option<Arc<[usize]>> {
+     let mut chars = Vec::new();
++    let needle: String = occurrences.needle.iter().collect();
+     doc.text()
+         .visit_lines(0, MAX_LINE_BYTES, |line, _, content| {
++            // 不含查找内容的行无需解码为字符。
++            if !content.contains(&needle) {
++                return ControlFlow::Continue(());
++            }
+             chars.clear();
+@@ -309,2 +314,3 @@ impl Occurrences {
+         let mut chars = Vec::new();
++        let needle: String = self.needle.iter().collect();
+         for range in segments {
+@@ -314,2 +320,6 @@ impl Occurrences {
+                 }
++                // 不含查找内容的行无需解码为字符。
++                if !content.contains(&needle) {
++                    return ControlFlow::Continue(());
++                }
+                 chars.clear();
 diff --git a/crates/winc-app/src/view/workspace/start.rs b/crates/winc-app/src/view/workspace/start.rs
 index 488ae4224..b72d70592 100644
 --- a/crates/winc-app/src/view/workspace/start.rs
@@ -806,6 +926,481 @@ index 52d3e7365..b14119e7e 100644
 -            .map(|dir| dir.join("winc"))
 +            .map(|dir| dir.join("nibloom"))
      }
+diff --git a/crates/winc-editor/src/document.rs b/crates/winc-editor/src/document.rs
+index dd217c356..53e2a363c 100644
+--- a/crates/winc-editor/src/document.rs
++++ b/crates/winc-editor/src/document.rs
+@@ -598,3 +598,3 @@ pub struct Document {
+     sticky_memo: ScopeMemo,
+-    /// 大文件需要的后台断行设置；`None` 表示当前的断行结果可用或不需要换行。
++    /// 后台断行需要的设置；`None` 表示当前的断行结果可用或不需要换行。
+     pub(crate) wrap_wanted: Option<WrapKey>,
+@@ -604,2 +604,4 @@ pub struct Document {
+     pub(crate) wrap_cancel: Option<WrapCancel>,
++    /// 影响断行结果但未递增 `revision` 的布局变化计数（如切换整行显示、后台断行期间内联提示变化）。
++    pub(crate) wrap_epoch: u64,
+     /// 最近使用的长行行内窗口（见 [`Document::line_window`]），最近使用的排在最后。
+@@ -735,2 +737,3 @@ impl Document {
+             wrap_cancel: None,
++            wrap_epoch: 0,
+             windows: Mutex::new(Vec::new()),
+diff --git a/crates/winc-editor/src/document/columns.rs b/crates/winc-editor/src/document/columns.rs
+index cda98d4d2..334b41728 100644
+--- a/crates/winc-editor/src/document/columns.rs
++++ b/crates/winc-editor/src/document/columns.rs
+@@ -249,3 +249,3 @@ impl Document {
+         self.whole.forget();
+-        self.refresh_advance_wrap();
++        self.refresh_wrap();
+     }
+diff --git a/crates/winc-editor/src/document/lsp.rs b/crates/winc-editor/src/document/lsp.rs
+index 41f2dc91d..bf6b13dc0 100644
+--- a/crates/winc-editor/src/document/lsp.rs
++++ b/crates/winc-editor/src/document/lsp.rs
+@@ -392,2 +392,3 @@ impl Document {
+         (self.folds).rewrap_lines(&self.text, lines, &self.whole, inlays);
++        self.invalidate_pending_wrap();
+         self.inlay_epoch += 1;
+diff --git a/crates/winc-editor/src/document/lsp/inlays.rs b/crates/winc-editor/src/document/lsp/inlays.rs
+index 4030d5fa3..9714b3a72 100644
+--- a/crates/winc-editor/src/document/lsp/inlays.rs
++++ b/crates/winc-editor/src/document/lsp/inlays.rs
+@@ -285,2 +285,14 @@ impl Inlays {
+ 
++    /// 复制后台断行所需的只读快照（仅保留按行合并的虚拟宽度索引）。
++    pub(crate) fn snapshot_for_wrap(&self) -> Self {
++        if self.stale || self.lines.is_empty() {
++            return Self::default();
++        }
++        Self {
++            lines: self.lines.clone(),
++            gaps: self.gaps.clone(),
++            ..Self::default()
++        }
++    }
++
+     /// 按位置依次返回第 `lines` 行范围内的提示及其（行号，行内列）；索引待重建时没有。
+diff --git a/crates/winc-editor/src/document/parked.rs b/crates/winc-editor/src/document/parked.rs
+index cee5e3031..f64c9c065 100644
+--- a/crates/winc-editor/src/document/parked.rs
++++ b/crates/winc-editor/src/document/parked.rs
+@@ -77,2 +77,9 @@ impl Parked {
+ 
++    /// 清除所有停靠窗格中尚未完成的后台断行请求。
++    pub(crate) fn clear_wrap_wanted(&mut self) {
++        for (_, view) in &mut self.views {
++            view.wrap_wanted = None;
++        }
++    }
++
+     /// 把 `key` 对应的完整断行结果安装到所有匹配该设置的停靠窗格中。
+diff --git a/crates/winc-editor/src/editing/folding.rs b/crates/winc-editor/src/editing/folding.rs
+index 7dd452fa3..a125a4b4f 100644
+--- a/crates/winc-editor/src/editing/folding.rs
++++ b/crates/winc-editor/src/editing/folding.rs
+@@ -104,2 +104,4 @@ pub(crate) struct Wrap {
+     pub revision: u64,
++    /// 计算时对应的断行布局计数（见 [`Document::wrap_epoch`]）。
++    pub epoch: u64,
+ }
+@@ -588,3 +590,3 @@ impl Folds {
+     /// `wrap` 是（断行宽度，列宽规则），`None` 表示关闭；`limits` 是各行参与断行的字符数上限，
+-    /// `revision` 是此时的文档版本号。
++    /// `(revision, epoch)` 是此时的文档版本号与断行布局计数。
+     pub(crate) fn set_wrap(
+@@ -594,3 +596,3 @@ impl Folds {
+         limits: Limits<'_>,
+-        revision: u64,
++        (revision, epoch): (u64, u64),
+     ) {
+@@ -606,2 +608,3 @@ impl Folds {
+                 revision,
++                epoch,
+             }
+diff --git a/crates/winc-editor/src/editing/folding/wrapping.rs b/crates/winc-editor/src/editing/folding/wrapping.rs
+index 761c4f3fa..8d79ebc73 100644
+--- a/crates/winc-editor/src/editing/folding/wrapping.rs
++++ b/crates/winc-editor/src/editing/folding/wrapping.rs
+@@ -184,3 +184,3 @@ fn wrapped_lines_with(
+ 
+-/// 大文件后台断行的设置：结果只在文档仍按同一设置换行、版本也未变时采用。
++/// 后台断行的设置：结果只在文档仍按同一设置换行、版本与布局计数也未变时采用。
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+@@ -193,2 +193,4 @@ pub struct WrapKey {
+     revision: u64,
++    /// 开始计算时的断行布局计数（见 [`Document::wrap_epoch`]）。
++    epoch: u64,
+ }
+@@ -204,10 +206,74 @@ impl Drop for WrapCancel {
+ 
+-/// 全局串行锁：同一时刻最多运行一个大文件后台断行任务，避免多文件/分栏同时打满 CPU。
++/// 全局串行锁：同一时刻最多运行一个后台断行任务，避免多文件/分栏同时打满 CPU。
+ static WRAP_RUN: Mutex<()> = Mutex::new(());
+ 
+-/// 大文件的断行任务：在后台把全文逐行断开（[`WrapJob::run`]），完成后交给
++/// 后台断行的只读文本来源：大文件复用文件句柄，大行数 `Rope` 复用 O(1) 克隆的持久化树。
++enum WrapSource {
++    Large(LargeText),
++    Rope {
++        rope: ropey::Rope,
++        limit: usize,
++        whole: WholeLines,
++        inlays: Inlays,
++    },
++}
++
++impl WrapSource {
++    fn split_bounds(&self, threads: usize) -> Vec<usize> {
++        match self {
++            Self::Large(text) => split_bounds(text, threads),
++            Self::Rope { rope, .. } => split_bounds(rope, threads),
++        }
++    }
++
++    fn wrap_range(
++        &self,
++        range: std::ops::Range<usize>,
++        width: usize,
++        rule: CellRule,
++        cancel: &AtomicBool,
++    ) -> WrapRows {
++        match self {
++            Self::Large(text) => {
++                wrapped_lines_with(text, range, width, rule, WHOLE, false, Some(cancel))
++            }
++            Self::Rope {
++                rope,
++                limit,
++                whole,
++                inlays,
++            } => {
++                let limits = Limits {
++                    base: *limit,
++                    whole: Some(whole),
++                    inlays: Some(inlays),
++                };
++                wrapped_lines_with(rope, range, width, rule, limits, false, Some(cancel))
++            }
++        }
++    }
++}
++
++/// 按字符位置把 `text` 切成若干连续的行范围边界，使各份文字量相近。
++fn split_bounds(text: &impl Lines, threads: usize) -> Vec<usize> {
++    let lines = text.line_count();
++    // 份数多于线程数，线程完成一份后再取下一份：性能核与能效核速度不同，
++    // 每个线程只分配一份时总耗时取决于最慢的核心。
++    let parts = (threads * WRAP_JOB_SHARES).min(lines.div_ceil(WRAP_JOB_LINES).max(1));
++    // 按字符位置等分，使各段的文字量相近：超长行可达数 MB，按行数等分会使各段相差悬殊。
++    let total = text.end_pos();
++    let mut bounds: Vec<usize> = (0..parts)
++        .map(|k| text.line_of(total / parts * k))
++        .collect();
++    bounds[0] = 0;
++    bounds.push(lines);
++    bounds.dedup();
++    bounds
++}
++
++/// 后台断行任务：在后台把全文逐行断开（[`WrapJob::run`]），完成后交给
+ /// [`Document::finish_wrap`]。
+ pub struct WrapJob {
+-    /// 文本的副本（[`LargeText::try_clone`]），与文档共用文件句柄；后台读取不影响界面上的编辑。
+-    text: LargeText,
++    /// 只读文本快照，后台读取不影响界面上的编辑。
++    source: WrapSource,
+     key: WrapKey,
+@@ -252,18 +318,7 @@ impl WrapJob {
+         let WrapKey { width, rule, .. } = self.key;
+-        let lines = self.text.line_count();
+         let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+         let threads = (cores / 2).clamp(1, 4);
+-        // 份数多于线程数，线程完成一份后再取下一份：性能核与能效核速度不同，
+-        // 每个线程只分配一份时总耗时取决于最慢的核心。
+-        let parts = (threads * WRAP_JOB_SHARES).min(lines.div_ceil(WRAP_JOB_LINES).max(1));
+-        // 按字符位置等分，使各段的文字量相近：超长行可达数 MB，按行数等分会使各段相差悬殊。
+-        let total = self.text.end_pos();
+-        let mut bounds: Vec<usize> = (0..parts)
+-            .map(|k| self.text.line_of(total / parts * k))
+-            .collect();
+-        bounds[0] = 0;
+-        bounds.push(lines);
+-        bounds.dedup();
++        let bounds = self.source.split_bounds(threads);
+         let count = bounds.len() - 1;
+-        let text = Arc::new(self.text);
++        let source = Arc::new(self.source);
+         let cancel = Arc::clone(&self.cancel);
+@@ -274,3 +329,3 @@ impl WrapJob {
+             let range = bounds[i]..bounds[i + 1];
+-            wrapped_lines_with(&*text, range, width, rule, WHOLE, false, Some(&cancel))
++            source.wrap_range(range, width, rule, &cancel)
+         });
+@@ -299,2 +354,6 @@ const WHOLE: Limits<'static> = Limits {
+ 
++/// `Rope` 文档启用后台断行的行数阈值（行）：达到该行数时改走并行 [`WrapJob`] + 视口预断行，
++/// 避免打开或调整窗口宽度时在界面线程上同步扫描全文件造成掉帧。
++const WRAP_ASYNC_LINES: usize = 16_384;
++
+ /// 后台断行时每个线程平均分到的份数（份）。
+@@ -362,2 +421,7 @@ pub(crate) type WindowKey = (usize, u64, usize, CellRule, usize, usize);
+ impl Document {
++    /// 当前文档的全文断行是否改走后台任务（大文件或行数达到 [`WRAP_ASYNC_LINES`] 的 `Rope` 文档）。
++    fn wraps_in_background(&self) -> bool {
++        self.is_large() || self.text.line_count() >= WRAP_ASYNC_LINES
++    }
++
+     /// 设置自动换行并在需要时重新计算，返回设置后是否换行。
+@@ -367,4 +431,4 @@ impl Document {
+     ///
+-    /// 大文件的全文断行在后台计算（[`Document::take_wrap_job`]）：计算完成之前沿用原有的断行结果，
+-    /// 原先未换行时暂不换行，可由 [`Document::preview_wrap`] 预先断开屏幕上的行。
++    /// 大文件及大行数文档的全文断行在后台计算（[`Document::take_wrap_job`]）：计算完成之前沿用原有的
++    /// 断行结果，原先未换行时暂不换行，可由 [`Document::preview_wrap`] 预先断开屏幕上的行。
+     pub fn ensure_wrap(&mut self, width: Option<usize>, tab_width: usize) -> bool {
+@@ -376,3 +440,3 @@ impl Document {
+                 let same = w.width == width && w.rule == rule;
+-                !w.partial && same && w.revision == self.revision
++                !w.partial && same && w.revision == self.revision && w.epoch == self.wrap_epoch
+             }
+@@ -382,3 +446,3 @@ impl Document {
+             self.wrap_wanted = None;
+-        } else if let (Some(width), true) = (width, self.is_large()) {
++        } else if let (Some(width), true) = (width, self.wraps_in_background()) {
+             self.wrap_wanted = Some(WrapKey {
+@@ -387,2 +451,3 @@ impl Document {
+                 revision: self.revision,
++                epoch: self.wrap_epoch,
+             });
+@@ -391,2 +456,3 @@ impl Document {
+             let revision = self.revision;
++            let epoch = self.wrap_epoch;
+             let limits = Limits {
+@@ -396,4 +462,8 @@ impl Document {
+             };
+-            self.folds
+-                .set_wrap(&self.text, width.map(|w| (w, rule)), limits, revision);
++            self.folds.set_wrap(
++                &self.text,
++                width.map(|w| (w, rule)),
++                limits,
++                (revision, epoch),
++            );
+         }
+@@ -403,2 +473,24 @@ impl Document {
+ 
++    /// 若存在正在进行或待启动的后台断行，递增 `wrap_epoch` 并取消已过时的后台任务，
++    /// 使下一次 [`Document::take_wrap_job`] 使用最新的整行展开与内联提示快照。
++    pub(crate) fn invalidate_pending_wrap(&mut self) {
++        if self.wrap_wanted.is_none()
++            && self.wrap_pending.is_none()
++            && self.parked.next_wrap_wanted().is_none()
++        {
++            return;
++        }
++        self.wrap_epoch += 1;
++        if let Some(wrap) = self.folds.wrap_mut()
++            && !wrap.partial
++        {
++            wrap.epoch = self.wrap_epoch;
++        }
++        if let Some(key) = &mut self.wrap_wanted {
++            key.epoch = self.wrap_epoch;
++        }
++        self.parked.clear_wrap_wanted();
++        self.cancel_obsolete_wrap();
++    }
++
+     /// 如果正在运行的后台断行任务已不再被当前窗格或任何停靠窗格需要，立即取消它。
+@@ -416,4 +508,4 @@ impl Document {
+ 
+-    /// 更换宽字符步进时同步更新尚未完成的断行请求。
+-    pub(crate) fn refresh_advance_wrap(&mut self) {
++    /// 更换宽字符步进或整行显示开关时同步更新当前的断行结果或后台请求。
++    pub(crate) fn refresh_wrap(&mut self) {
+         let wanted = self.wrap_wanted.map(|key| (key.width, key.rule.tab_width));
+@@ -436,6 +528,11 @@ impl Document {
+             .or_else(|| self.parked.next_wrap_wanted())?;
+-        let Content::Large(large) = &self.text else {
+-            return None;
++        let source = match &self.text {
++            Content::Large(large) => WrapSource::Large(large.try_clone().ok()?),
++            Content::Rope(rope) => WrapSource::Rope {
++                rope: rope.clone(),
++                limit: self.wrap_limit(),
++                whole: self.whole.snapshot_for_wrap(),
++                inlays: self.inlays.snapshot_for_wrap(),
++            },
+         };
+-        let text = large.try_clone().ok()?;
+         let cancel = Arc::new(AtomicBool::new(false));
+@@ -443,3 +540,7 @@ impl Document {
+         self.wrap_cancel = Some(WrapCancel(Arc::clone(&cancel)));
+-        Some(WrapJob { text, key, cancel })
++        Some(WrapJob {
++            source,
++            key,
++            cancel,
++        })
+     }
+@@ -454,3 +555,6 @@ impl Document {
+         }
+-        if result.cancelled || result.key.revision != self.revision {
++        if result.cancelled
++            || result.key.revision != self.revision
++            || result.key.epoch != self.wrap_epoch
++        {
+             return FinishWrap::Ignored;
+@@ -465,2 +569,3 @@ impl Document {
+             revision: result.key.revision,
++            epoch: result.key.epoch,
+         };
+@@ -493,3 +598,5 @@ impl Document {
+         };
+-        let same = |w: &Wrap| (w.width, w.rule, w.revision) == (key.width, key.rule, key.revision);
++        let same = |w: &Wrap| {
++            (w.width, w.rule, w.revision, w.epoch) == (key.width, key.rule, key.revision, key.epoch)
++        };
+         if self
+@@ -513,6 +620,7 @@ impl Document {
+                 .clamp(4096, PREVIEW_MAX_CHARS);
++            let line_limit = self.wrap_limit_of(line);
+             let limits = Limits {
+-                base: cap,
++                base: cap.min(line_limit),
+                 whole: None,
+-                inlays: None,
++                inlays: Some(&self.inlays),
+             };
+@@ -524,3 +632,3 @@ impl Document {
+                 limits,
+-                true,
++                line_limit == usize::MAX,
+                 None,
+@@ -539,2 +647,3 @@ impl Document {
+             revision: key.revision,
++            epoch: key.epoch,
+         });
+@@ -1036,2 +1145,79 @@ mod tests {
+     }
++
++    #[test]
++    fn high_line_count_rope_uses_async_wrap_job_matching_sync_results() {
++        let long = "x".repeat(120);
++        let short = "short line";
++        let mut body = String::with_capacity(WRAP_ASYNC_LINES * 16);
++        for i in 0..WRAP_ASYNC_LINES {
++            if i % 64 == 0 {
++                body.push_str(&long);
++            } else {
++                body.push_str(short);
++            }
++            body.push('\n');
++        }
++        let mut doc = Document::from_text(DocumentId(1), &body);
++        assert!(!doc.is_large());
++
++        // 达到阈值后 ensure_wrap 走后台任务，preview_wrap 立即断开可见区。
++        doc.ensure_wrap(Some(40), 4);
++        assert!(doc.wrap_pending());
++        assert!(doc.preview_wrap(0, 40));
++        assert_eq!(doc.rows_of(0), 3);
++        assert_eq!(doc.rows_of(WRAP_ASYNC_LINES - 64), 1);
++
++        let job = doc.take_wrap_job().expect("async rope wrap job");
++        let res = job.run();
++        assert!(!res.cancelled);
++        assert_eq!(doc.finish_wrap(res), FinishWrap::Live);
++        assert!(!doc.wrap_pending());
++
++        // 与同步 wrapped_lines 的断行结果完全一致。
++        let expected = wrapped_lines(
++            &doc.text,
++            0..usize::MAX,
++            40,
++            doc.cell_rule(4),
++            Limits {
++                base: doc.wrap_limit(),
++                whole: Some(&doc.whole),
++                inlays: Some(&doc.inlays),
++            },
++        );
++        let installed = doc.folds.wrap().expect("installed wrap");
++        assert!(!installed.partial);
++        assert_eq!(installed.extra, expected.extra);
++        assert_eq!(doc.rows_of(WRAP_ASYNC_LINES - 64), 3);
++    }
++
++    #[test]
++    fn async_rope_wrap_cancels_on_edit_and_whole_lines_toggle() {
++        let over_limit = "w".repeat(MAX_LINE_CHARS + 200);
++        let mut body = format!("{over_limit}\n");
++        body.push_str(&"a\n".repeat(WRAP_ASYNC_LINES));
++        let mut doc = Document::from_text(DocumentId(1), &body);
++
++        // 1. 编辑取消过时任务并忽略其结果。
++        doc.ensure_wrap(Some(40), 4);
++        let stale_job = doc.take_wrap_job().expect("initial rope wrap job");
++        doc.selection = Selection::point(0);
++        doc.execute(crate::Command::Insert("z".into()), 40, 4);
++        doc.ensure_wrap(Some(40), 4);
++        let stale_res = stale_job.run();
++        assert!(stale_res.cancelled);
++        assert_eq!(doc.finish_wrap(stale_res), FinishWrap::Ignored);
++
++        let job = doc.take_wrap_job().expect("refreshed rope wrap job");
++        assert_eq!(doc.finish_wrap(job.run()), FinishWrap::Live);
++        let rows_truncated = doc.rows_of(0);
++
++        // 2. 切换 show_whole_lines(true) 也走后台任务，完成后第 0 行按整行断开。
++        assert!(doc.show_whole_lines(true));
++        assert!(doc.wrap_pending());
++        let whole_job = doc.take_wrap_job().expect("whole-lines rope wrap job");
++        assert_eq!(doc.finish_wrap(whole_job.run()), FinishWrap::Live);
++        assert!(!doc.wrap_pending());
++        assert!(doc.rows_of(0) > rows_truncated);
++    }
+ }
+diff --git a/crates/winc-editor/src/editing/long_lines.rs b/crates/winc-editor/src/editing/long_lines.rs
+index f25f7bb6c..b19b82eb3 100644
+--- a/crates/winc-editor/src/editing/long_lines.rs
++++ b/crates/winc-editor/src/editing/long_lines.rs
+@@ -94,2 +94,13 @@ impl WholeLines {
+     }
++
++    /// 复制后台断行所需的只读快照（仅保留展开行集合，不含列索引和文字段缓存）。
++    pub(crate) fn snapshot_for_wrap(&self) -> Self {
++        Self {
++            all: self.all,
++            lines: self.lines.clone(),
++            cols: Mutex::default(),
++            spans: Mutex::default(),
++            epoch: AtomicU64::new(0),
++        }
++    }
+ }
+@@ -273,2 +284,3 @@ impl Document {
+         self.folds.rewrap(&self.text, line, &self.whole, inlays);
++        self.invalidate_pending_wrap();
+     }
+@@ -282,12 +294,8 @@ impl Document {
+         // 大文件换行时原本就按整行断开。
+-        if let (Some((width, tab_width)), false) = (self.wrap_width(), self.is_large()) {
+-            let limits = Limits {
+-                base: self.wrap_limit(),
+-                whole: Some(&self.whole),
+-                inlays: Some(&self.inlays),
+-            };
+-            let rule = self.cell_rule(tab_width);
+-            self.folds
+-                .set_wrap(&self.text, Some((width, rule)), limits, self.revision);
++        if self.is_large() {
++            return true;
+         }
++        self.wrap_epoch += 1;
++        self.parked.clear_wrap_wanted();
++        self.refresh_wrap();
+         true
 diff --git a/crates/winc-i18n/locales/en-US/workspace.ftl b/crates/winc-i18n/locales/en-US/workspace.ftl
 index 06205705e..3e3fd608c 100644
 --- a/crates/winc-i18n/locales/en-US/workspace.ftl
