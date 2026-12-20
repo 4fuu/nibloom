@@ -2200,6 +2200,7 @@ async fn pump<A, T>(
             break;
         }
 
+        let mut drew_frame = false;
         loop {
             if shared.exit_requested.load(Ordering::SeqCst) {
                 break;
@@ -2211,7 +2212,14 @@ async fn pump<A, T>(
             let internal = pending_internal.take().or_else(|| internal_rx.try_recv().ok());
             let had_internal = internal.is_some();
             if let Some(event) = internal {
-                dispatch_internal(event, app, &active, &shared).await;
+                if matches!(event, InternalEvent::RedrawRequested(_)) {
+                    if drew_frame {
+                        // NSH presents between engine turns. A zero timer stays in this poll.
+                        nsh_core::element::timer(Duration::from_millis(1)).await;
+                    }
+                    drew_frame = true;
+                }
+                dispatch_internal(event, app, &active, &shared);
                 if active.exiting() {
                     break;
                 }
@@ -2260,24 +2268,35 @@ async fn pump<A, T>(
 #[cfg(not(target_os = "macos"))]
 #[tokio::test]
 async fn continuous_redraw_allows_presentation_and_user_events() {
+    use crate::event::{DeviceId, MouseScrollDelta, TouchPhase};
+
     struct Animation {
-        window: Arc<WindowShared>,
+        windows: [Arc<WindowShared>; 2],
         frames: std::rc::Rc<std::cell::Cell<usize>>,
         input_at: Option<usize>,
+        wheel_at: Option<usize>,
     }
 
     impl ApplicationHandler for Animation {
         fn resumed(&mut self, _: &ActiveEventLoop) {
-            self.window.request_redraw();
+            self.windows[0].request_redraw();
+            self.windows[0].emit_window_event(WindowEvent::MouseWheel {
+                device_id: DeviceId::dummy(),
+                delta: MouseScrollDelta::LineDelta(0.0, -1.0),
+                phase: TouchPhase::Moved,
+            });
         }
 
         fn window_event(&mut self, active: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+            if matches!(event, WindowEvent::MouseWheel { .. }) {
+                self.wheel_at = Some(self.frames.get());
+            }
             if matches!(event, WindowEvent::RedrawRequested) {
                 self.frames.set(self.frames.get() + 1);
                 if self.frames.get() == 4 {
                     active.exit();
                 } else {
-                    self.window.request_redraw();
+                    self.windows[self.frames.get() % 2].request_redraw();
                 }
             }
         }
@@ -2292,21 +2311,30 @@ async fn continuous_redraw_allows_presentation_and_user_events() {
     let (tx, rx) = unbounded_channel();
     tx.send(()).unwrap();
     let frames = std::rc::Rc::new(std::cell::Cell::new(0));
+    let other = WindowShared::new(
+        WindowId(2),
+        Arc::downgrade(&shared),
+        shared.internal_tx.clone(),
+        WindowCache::new(String::new()),
+    );
+    shared.windows.lock().unwrap().insert(other.id, other.clone());
     let mut app = Animation {
-        window: shared.ensure_main_window(),
+        windows: [shared.ensure_main_window(), other],
         frames: frames.clone(),
         input_at: None,
+        wheel_at: None,
     };
     let (_, first_yield) = tokio::join!(biased; pump(&mut app, shared, internal, rx), async {
         frames.get()
     });
     assert_eq!(first_yield, 1);
     assert_eq!(app.input_at, Some(1));
+    assert_eq!(app.wheel_at, Some(1));
     assert_eq!(frames.get(), 4);
 }
 
 #[cfg(not(target_os = "macos"))]
-async fn dispatch_internal<A, T>(
+fn dispatch_internal<A, T>(
     event: InternalEvent,
     app: &mut A,
     active: &ActiveEventLoop,
@@ -2332,11 +2360,6 @@ async fn dispatch_internal<A, T>(
             };
             if window.redraw_pending.swap(false, Ordering::AcqRel) {
                 app.window_event(active, window_id, WindowEvent::RedrawRequested);
-                if window.redraw_pending.load(Ordering::Acquire) && !active.exiting() {
-                    // A display tick arrived during drawing. Give NSH a turn to present
-                    // this frame; a zero-duration timer completes in the same poll.
-                    nsh_core::element::timer(Duration::from_millis(1)).await;
-                }
             }
         }
     }
