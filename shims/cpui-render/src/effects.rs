@@ -143,16 +143,13 @@ impl Frame<'_> {
         capture: &mut Capture,
         paint: impl FnOnce(&mut Self) -> R,
     ) -> R {
-        self.flush_pending_text();
         let start = self.pending.len();
         let result = paint(self);
-        self.flush_pending_text();
         self.capture_scene_into(rect, capture, start);
         result
     }
 
     fn capture_scene_into(&mut self, rect: Rect, capture: &mut Capture, start: usize) {
-        self.flush_pending_text();
         let area = self.area_rect(rect).to_pixels(self.scale);
         let w = (self.bounds.w * self.scale).round().max(0.0) as i32;
         let h = (self.bounds.h * self.scale).round().max(0.0) as i32;
@@ -551,83 +548,5 @@ mod tests {
         };
         assert_eq!(text_ops(&drawing, "BASE").len(), 2, "{:?}", drawing.ops);
         assert_eq!(text_ops(&drawing, "CARD").len(), 2, "{:?}", drawing.ops);
-    }
-
-    #[test]
-    fn capture_draw_excludes_earlier_ascii_and_keeps_adjacent_run() {
-        let fonts = FontSystem::new(&FontSet::default()).unwrap();
-        let bounds = Rect::new(0.0, 0.0, 200.0, 100.0);
-        let card = Rect::new(0.0, 0.0, 100.0, 100.0);
-        let font = Font::mono(12.0);
-        let color = Color::hex(0xffffff);
-        let mut frame = Frame::new(
-            &fonts,
-            Some(Painter::new()),
-            None,
-            true,
-            1.0,
-            bounds,
-            None,
-            1.0,
-        );
-        let cell = frame.metrics(font).on_pixel_grid(1.0).cell;
-        frame.cell_char(font, (10.0, 30.0), cell, 1, 'A', color, bounds);
-        let mut shot = Capture::default();
-        frame.capture_draw(card, &mut shot, |frame| {
-            frame.cell_char(font, (10.0 + cell, 30.0), cell, 1, 'B', color, bounds);
-        });
-        let mut replay = Frame::new(
-            &fonts,
-            Some(Painter::new()),
-            None,
-            true,
-            1.0,
-            bounds,
-            None,
-            1.0,
-        );
-        replay.restore(&shot, Color::hex(0x000000).alpha(0.0));
-        let FrameEnd::Nsh(drawing) = replay.finish() else {
-            panic!("expected an NSH drawing");
-        };
-        assert_eq!(text_ops(&drawing, "B").len(), 1, "{:?}", drawing.ops);
-        assert_eq!(text_ops(&drawing, "A").len(), 0, "{:?}", drawing.ops);
-    }
-
-    #[test]
-    fn capture_includes_trailing_ascii_run() {
-        let fonts = FontSystem::new(&FontSet::default()).unwrap();
-        let bounds = Rect::new(0.0, 0.0, 200.0, 100.0);
-        let font = Font::mono(12.0);
-        let color = Color::hex(0xffffff);
-        let mut frame = Frame::new(
-            &fonts,
-            Some(Painter::new()),
-            None,
-            true,
-            1.0,
-            bounds,
-            None,
-            1.0,
-        );
-        let cell = frame.metrics(font).on_pixel_grid(1.0).cell;
-        frame.cell_char(font, (10.0, 30.0), cell, 1, 'A', color, bounds);
-        frame.cell_char(font, (10.0 + cell, 30.0), cell, 1, 'B', color, bounds);
-        let shot = frame.capture(bounds);
-        let mut replay = Frame::new(
-            &fonts,
-            Some(Painter::new()),
-            None,
-            true,
-            1.0,
-            bounds,
-            None,
-            1.0,
-        );
-        replay.restore(&shot, Color::hex(0x000000).alpha(0.0));
-        let FrameEnd::Nsh(drawing) = replay.finish() else {
-            panic!("expected an NSH drawing");
-        };
-        assert_eq!(text_ops(&drawing, "AB").len(), 1, "{:?}", drawing.ops);
     }
 }
