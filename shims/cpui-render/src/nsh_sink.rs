@@ -3,11 +3,11 @@
 use std::sync::{Arc, LazyLock, Mutex};
 
 use nsh_core::canvas::{
-    CanvasGradient, CanvasImage, CanvasOp, FillRule as NshFillRule, LineCap as NshLineCap,
-    LineJoin as NshLineJoin, Num, Paint as NshPaint, PathOp,
+    CanvasFont, CanvasGradient, CanvasImage, CanvasOp, FillRule as NshFillRule,
+    LineCap as NshLineCap, LineJoin as NshLineJoin, Num, Paint as NshPaint, PathOp,
 };
 use nsh_core::color::Hsla;
-use nsh_core::element::Painter;
+use nsh_core::element::Painter as NshPainter;
 use nsh_core::geometry::{bounds as nsh_bounds, point, px, size, Percentage, ScaledPixels};
 use nsh_core::Color as NshColor;
 
@@ -16,6 +16,80 @@ use crate::text::FontSystem;
 use crate::vector::{FillRule, Path};
 use crate::frame::RoundedClip;
 use crate::{Color, ColorStop, Corners, GradientShape, LineCap, LineJoin, Rect};
+
+/// A canvas recording sink that skips repeated font and fill state changes.
+struct Sink {
+    painter: NshPainter,
+    font: Option<Arc<str>>,
+    fill: Option<Color>,
+    stack: Vec<(Option<Arc<str>>, Option<Color>)>,
+}
+
+impl Sink {
+    fn new(painter: NshPainter) -> Self {
+        Sink {
+            painter,
+            font: None,
+            fill: None,
+            stack: Vec::new(),
+        }
+    }
+
+    fn finish(self) -> NshPainter {
+        self.painter
+    }
+
+    fn op(mut self, op: CanvasOp) -> Self {
+        match &op {
+            CanvasOp::Save => self.stack.push((self.font.clone(), self.fill)),
+            CanvasOp::Restore => {
+                if let Some((font, fill)) = self.stack.pop() {
+                    self.font = font;
+                    self.fill = fill;
+                }
+            }
+            CanvasOp::Font(_) => self.font = None,
+            CanvasOp::FillStyle(_) => self.fill = None,
+            _ => {}
+        }
+        self.painter = self.painter.op(op);
+        self
+    }
+
+    fn save(self) -> Self {
+        self.op(CanvasOp::Save)
+    }
+
+    fn restore(self) -> Self {
+        self.op(CanvasOp::Restore)
+    }
+
+    fn fill_color(mut self, color: Color) -> Self {
+        if self.fill == Some(color) {
+            return self;
+        }
+        self.painter = self.painter.op(CanvasOp::FillStyle(NshPaint::Color(color.to_nsh())));
+        self.fill = Some(color);
+        self
+    }
+
+    fn font_css(mut self, css: &Arc<str>) -> Self {
+        if self
+            .font
+            .as_ref()
+            .is_some_and(|font| font.as_ref() == css.as_ref())
+        {
+            return self;
+        }
+        if let Some(font) = CanvasFont::parse(css) {
+            self.painter = self.painter.op(CanvasOp::Font(font));
+            self.font = Some(Arc::clone(css));
+        }
+        self
+    }
+}
+
+type Painter = Sink;
 
 fn push(p: Painter, op: CanvasOp) -> Painter {
     p.op(op)
@@ -32,7 +106,7 @@ fn path_ops_rect(rect: Rect, factor: f32) -> Arc<[PathOp]> {
 }
 
 fn set_fill(p: Painter, color: Color) -> Painter {
-    push(p, CanvasOp::FillStyle(NshPaint::Color(color.to_nsh())))
+    p.fill_color(color)
 }
 
 fn set_stroke(p: Painter, color: Color) -> Painter {
@@ -204,14 +278,32 @@ fn wallpaper_pieces(
 }
 
 pub(crate) fn replay(
-    painter: Painter,
+    painter: NshPainter,
     ops: &[SceneOp],
     fonts: &FontSystem,
     factor: f32,
     density: f32,
     bounds: Rect,
-) -> Painter {
-    let mut p = painter;
+) -> NshPainter {
+    replay_sink(
+        Sink::new(painter),
+        ops,
+        fonts,
+        factor,
+        density,
+        bounds,
+    )
+    .finish()
+}
+
+fn replay_sink(
+    mut p: Sink,
+    ops: &[SceneOp],
+    fonts: &FontSystem,
+    factor: f32,
+    density: f32,
+    bounds: Rect,
+) -> Sink {
     for run in ops
         .chunk_by(|a, b| a.clip_rect == b.clip_rect && a.round_clips == b.round_clips)
     {
@@ -490,7 +582,7 @@ fn paint(
             let css = fonts.css_font(*font, factor);
             let x = (x + op.shift.0) * factor;
             let y = (y + op.shift.1) * factor;
-            let p = p.font(&css).fill_style(color.to_nsh());
+            let p = p.font_css(&css).fill_color(*color);
             push(
                 p,
                 CanvasOp::FillText {
@@ -575,7 +667,7 @@ fn paint(
                 CanvasOp::Translate(Num::Const(t.0 * factor), Num::Const(t.1 * factor)),
             );
             let p = push(p, CanvasOp::Scale(Num::Const(k), Num::Const(k)));
-            let p = replay(p, ops, fonts, factor, density, bounds);
+            let p = replay_sink(p, ops, fonts, factor, density, bounds);
             p.restore()
         }
         SceneKind::TrimCorners { rect, radii, color } => {

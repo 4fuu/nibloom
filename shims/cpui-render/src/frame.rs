@@ -370,6 +370,31 @@ impl<'a> Frame<'a> {
         }
     }
 
+    fn push_text_now(
+        &mut self,
+        font: Font,
+        (x, baseline): (f32, f32),
+        text: &str,
+        color: Color,
+        clip: Rect,
+    ) {
+        let color = self.faded(color);
+        if color.a > 0.0 && !text.is_empty() && baseline.is_finite() && x.is_finite() {
+            self.push_with(
+                SceneKind::Text {
+                    font,
+                    x,
+                    y: baseline,
+                    text: Arc::from(text),
+                    color,
+                },
+                Some(clip),
+                None,
+                None,
+            );
+        }
+    }
+
     /// Draws the frame's background (and wallpaper, if any).
     pub(crate) fn background(&mut self, color: Color) {
         let rect = self.bounds;
@@ -999,22 +1024,8 @@ impl<'a> Frame<'a> {
     ) -> f32 {
         validate_range(text, &range);
         let slice = &text[range];
-        let color = self.faded(color);
         let width = self.fonts.measure(font, slice);
-        if color.a > 0.0 && !slice.is_empty() && baseline.is_finite() && x.is_finite() {
-            self.push_with(
-                SceneKind::Text {
-                    font,
-                    x,
-                    y: baseline,
-                    text: Arc::from(slice),
-                    color,
-                },
-                Some(clip),
-                None,
-                None,
-            );
-        }
+        self.push_text_now(font, (x, baseline), slice, color, clip);
         x + width
     }
 
@@ -1275,6 +1286,20 @@ impl<'a> Frame<'a> {
 
     // ---- Cells and clusters ----------------------------------------------
 
+    fn cell_size(&self, font: Font, width: f32, c: char) -> (Font, f32) {
+        let advance = self.fonts.char_advance(font, c);
+        let mut draw_font = font;
+        if advance > width && advance > 0.0 {
+            draw_font.size *= width / advance;
+        }
+        let new_advance = if draw_font == font {
+            advance
+        } else {
+            self.fonts.char_advance(draw_font, c)
+        };
+        (draw_font, new_advance)
+    }
+
     /// Draws `c` in `cells` cells of `cell` logical pixels from `x`.
     #[allow(clippy::too_many_arguments)]
     pub fn cell_char(
@@ -1291,16 +1316,11 @@ impl<'a> Frame<'a> {
             return;
         }
         let width = cell * cells as f32;
+        let (draw_font, new_advance) = self.cell_size(font, width, c);
+        let offset = ((width - new_advance) / 2.0).max(0.0);
         let mut s = [0u8; 4];
         let single = c.encode_utf8(&mut s);
-        let advance = self.fonts.measure(font, single);
-        let mut draw_font = font;
-        if advance > width && advance > 0.0 {
-            draw_font.size *= width / advance;
-        }
-        let new_advance = self.fonts.measure(draw_font, single);
-        let offset = ((width - new_advance) / 2.0).max(0.0);
-        self.text(draw_font, (x + offset, baseline), single, color, clip);
+        self.push_text_now(draw_font, (x + offset, baseline), single, color, clip);
     }
 
     /// Draws `text` shaped in `cells` cells, centered when narrower.
@@ -1324,9 +1344,13 @@ impl<'a> Frame<'a> {
         if advance > width && advance > 0.0 {
             draw_font.size *= width / advance;
         }
-        let new_advance = self.fonts.measure(draw_font, text);
+        let new_advance = if draw_font == font {
+            advance
+        } else {
+            self.fonts.measure(draw_font, text)
+        };
         let offset = ((width - new_advance) / 2.0).max(0.0);
-        self.text(draw_font, (x + offset, baseline), text, color, clip);
+        self.push_text_now(draw_font, (x + offset, baseline), text, color, clip);
     }
 
     /// Passes the clusters of `text` to `each`.
@@ -1363,10 +1387,15 @@ impl<'a> Frame<'a> {
         if advance > room && advance > 0.0 {
             draw_font.size = size * room / advance;
         }
-        let new_advance = self.fonts.measure(draw_font, unit).min(room);
+        let new_advance = if draw_font == font {
+            advance
+        } else {
+            self.fonts.measure(draw_font, unit)
+        }
+        .min(room);
         let used = (new_advance / cell).ceil().max(1.0) * cell;
         let at = x + (used.min(room) - new_advance) / 2.0;
-        self.text(draw_font, (at, baseline), unit, color, clip);
+        self.push_text_now(draw_font, (at, baseline), unit, color, clip);
         true
     }
 
@@ -1437,4 +1466,183 @@ fn adjacent_draws_share_only_identical_clips() {
         _ => None,
     }).collect();
     assert_eq!(ops, "[CFF][CCF]F");
+}
+
+#[cfg(test)]
+fn fill_texts(drawing: &nsh_core::canvas::Drawing) -> Vec<(String, f32)> {
+    drawing
+        .ops
+        .iter()
+        .filter_map(|op| match op {
+            nsh_core::canvas::CanvasOp::FillText {
+                text,
+                x: nsh_core::canvas::Num::Const(x),
+                ..
+            } => Some((text.to_string(), *x)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn on_screen_ascii_cells_keep_columns_and_reuse_font_state() {
+    use nsh_core::canvas::CanvasOp;
+    use nsh_core::element::Painter;
+
+    let fonts = FontSystem::new(&crate::FontSet::default()).unwrap();
+    let bounds = Rect::new(0.0, 0.0, 300.0, 100.0);
+    let mut frame = Frame::new(&fonts, Some(Painter::new()), None, true, 1.0, bounds, None, 1.0);
+    let font = Font::mono(12.0);
+    let cell = frame.metrics(font).on_pixel_grid(1.0).cell;
+    let color = Color::hex(0xffffff);
+    for (col, c) in "let x = 1;".chars().enumerate() {
+        if c == ' ' {
+            continue;
+        }
+        frame.cell_char(font, (10.0 + col as f32 * cell, 30.0), cell, 1, c, color, bounds);
+    }
+    let FrameEnd::Nsh(drawing) = frame.finish() else { panic!() };
+    let texts = fill_texts(&drawing);
+    assert_eq!(
+        texts.iter().map(|(text, _)| text.as_str()).collect::<Vec<_>>(),
+        ["l", "e", "t", "x", "=", "1", ";"]
+    );
+    for (text, col) in texts.iter().zip([0, 1, 2, 4, 6, 8, 9]) {
+        assert!(
+            (text.1 - (10.0 + col as f32 * cell)).abs() < 1e-4,
+            "{text:?} col {col}"
+        );
+    }
+    assert_eq!(
+        drawing.ops.iter().filter(|op| matches!(op, CanvasOp::Font(_))).count(),
+        1
+    );
+    assert_eq!(
+        drawing.ops.iter().filter(|op| matches!(op, CanvasOp::FillStyle(_))).count(),
+        1
+    );
+}
+
+#[test]
+fn on_screen_cell_char_keeps_each_character_separate() {
+    use nsh_core::element::Painter;
+
+    let fonts = FontSystem::new(&crate::FontSet::default()).unwrap();
+    let bounds = Rect::new(0.0, 0.0, 300.0, 100.0);
+    let mut frame = Frame::new(&fonts, Some(Painter::new()), None, true, 1.0, bounds, None, 1.0);
+    let font = Font::mono(12.0);
+    let cell = frame.metrics(font).on_pixel_grid(1.0).cell;
+    let color = Color::hex(0xffffff);
+    for (col, c) in "a中b e\u{301}->==".chars().enumerate() {
+        frame.cell_char(font, (10.0 + col as f32 * cell, 30.0), cell, 1, c, color, bounds);
+    }
+    let FrameEnd::Nsh(drawing) = frame.finish() else { panic!() };
+    let texts = fill_texts(&drawing);
+    assert_eq!(
+        texts.iter().map(|(text, _)| text.as_str()).collect::<Vec<_>>(),
+        ["a", "中", "b", "e", "\u{301}", "-", ">", "=", "="]
+    );
+}
+
+#[test]
+fn maple_fonts_keep_hex_literal_cells_separate() {
+    use nsh_core::element::Painter;
+
+    let mut set = crate::FontSet::default();
+    let terminal = set.add(crate::FontStack::monospaced(Vec::new()));
+    let fonts = FontSystem::new(&set).unwrap();
+    let bounds = Rect::new(0.0, 0.0, 200.0, 80.0);
+    let color = Color::hex(0xffffff);
+    for (kind, name) in [
+        (crate::FontKind::Mono, "Maple Mono CN"),
+        (terminal, "Maple Mono NF CN"),
+    ] {
+        let font = Font::new(kind, 15.0);
+        let mut frame =
+            Frame::new(&fonts, Some(Painter::new()), None, true, 1.0, bounds, None, 1.0);
+        let cell = 9.0;
+        for (col, c) in "0xFF".chars().enumerate() {
+            frame.cell_char(
+                font,
+                (10.0 + col as f32 * cell, 30.0),
+                cell,
+                1,
+                c,
+                color,
+                bounds,
+            );
+        }
+        let FrameEnd::Nsh(drawing) = frame.finish() else { panic!() };
+        let texts = fill_texts(&drawing);
+        assert_eq!(
+            texts.iter().map(|(text, _)| text.as_str()).collect::<Vec<_>>(),
+            ["0", "x", "F", "F"],
+            "{name}"
+        );
+        for (col, (_, x)) in texts.iter().enumerate() {
+            assert!(
+                (x - (10.0 + col as f32 * cell)).abs() < 1e-4,
+                "{name} col {col} x={x}"
+            );
+        }
+    }
+}
+
+#[test]
+fn text_state_reuse_follows_canvas_save_and_restore() {
+    use nsh_core::canvas::CanvasOp;
+    use nsh_core::element::Painter;
+
+    let fonts = FontSystem::new(&crate::FontSet::default()).unwrap();
+    let bounds = Rect::new(0.0, 0.0, 300.0, 100.0);
+    let font = Font::mono(12.0);
+    let color = Color::hex(0xffffff);
+    let make = || Frame::new(&fonts, Some(Painter::new()), None, true, 1.0, bounds, None, 1.0);
+    let mut frame = make();
+    let cell = frame.metrics(font).on_pixel_grid(1.0).cell;
+    let clip = Rect::new(5.0, 5.0, 120.0, 40.0);
+    let draw = |frame: &mut Frame, (x, y): (f32, f32), text: &str, clip: Rect| {
+        for (col, c) in text.chars().enumerate() {
+            frame.cell_char(font, (x + col as f32 * cell, y), cell, 1, c, color, clip);
+        }
+    };
+
+    draw(&mut frame, (10.0, 30.0), "ab", bounds);
+    frame.within(clip, |frame| {
+        draw(frame, (10.0, 30.0), "cd", clip);
+    });
+    draw(&mut frame, (10.0, 30.0), "ef", bounds);
+    let FrameEnd::Nsh(drawing) = frame.finish() else { panic!() };
+    assert_eq!(
+        drawing.ops.iter().filter(|op| matches!(op, CanvasOp::Font(_))).count(),
+        1
+    );
+    assert_eq!(
+        drawing.ops.iter().filter(|op| matches!(op, CanvasOp::FillStyle(_))).count(),
+        1
+    );
+    assert_eq!(
+        fill_texts(&drawing)
+            .iter()
+            .map(|(text, _)| text.as_str())
+            .collect::<Vec<_>>(),
+        ["a", "b", "c", "d", "e", "f"]
+    );
+    assert_eq!(drawing.ops.iter().filter(|op| matches!(op, CanvasOp::Save)).count(), 1);
+    assert_eq!(drawing.ops.iter().filter(|op| matches!(op, CanvasOp::Restore)).count(), 1);
+
+    let mut frame = make();
+    frame.within(clip, |frame| {
+        draw(frame, (10.0, 30.0), "ab", clip);
+    });
+    draw(&mut frame, (10.0, 60.0), "cd", bounds);
+    let FrameEnd::Nsh(drawing) = frame.finish() else { panic!() };
+    assert_eq!(
+        drawing.ops.iter().filter(|op| matches!(op, CanvasOp::Font(_))).count(),
+        2
+    );
+    assert_eq!(
+        drawing.ops.iter().filter(|op| matches!(op, CanvasOp::FillStyle(_))).count(),
+        2
+    );
 }

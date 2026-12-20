@@ -1131,6 +1131,7 @@ impl FontSystemInner {
     }
 
     fn char_advance(&mut self, font: Font, c: char) -> f32 {
+        self.sync_generation();
         let key = (font_key(font), c);
         if let Some(&width) = self.char_cache.get(&key) {
             return width;
@@ -1493,6 +1494,10 @@ impl FontSystem {
 
     pub(crate) fn css_font(&self, font: Font, scale: f32) -> Arc<str> {
         self.0.borrow_mut().css(font, scale)
+    }
+
+    pub(crate) fn char_advance(&self, font: Font, c: char) -> f32 {
+        self.0.borrow_mut().char_advance(font, c)
     }
 
     pub(crate) fn cpu_chain_for(&self, font: Font) -> CpuChain {
