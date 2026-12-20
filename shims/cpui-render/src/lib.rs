@@ -7,11 +7,10 @@
 //! winit shim owns.
 //!
 //! `Snapshot` is synchronous, while NSH's `Painter::render` is asynchronous.
-//! Offscreen renderers, `draw_transparent` and captures therefore rasterize on
-//! the CPU with the same font database (`fontdb`/`skrifa`) and `tiny-skia`.
-//! On screen, every frame and every text measure goes through NSH; a CPU mirror
-//! of the recorded operations is only materialized when a frame captures
-//! pixels.
+//! Offscreen renderers, `draw_transparent` and tinted restores therefore
+//! rasterize on the CPU with the same font database (`fontdb`/`skrifa`) and
+//! `tiny-skia`. On screen, every frame, text measure and scene-capture blend
+//! goes through NSH.
 
 #[cfg(target_os = "linux")]
 mod canvas_fonts;

@@ -3,11 +3,10 @@
 use std::sync::{Arc, OnceLock};
 
 use crate::cpu::CpuCanvas;
-use crate::frame::{Frame, ImageFilter, SceneKind, SceneOp};
-use crate::frame::RoundedClip;
+use crate::frame::{Frame, ImageFilter, OwnedStrokeStyle, RoundedClip, SceneKind, SceneOp};
 use crate::geometry::IntRect;
 use crate::text::FontSystem;
-use crate::{Color, Rect};
+use crate::{Color, ColorStop, Corners, Rect, Stroke};
 
 /// Pixels or a recorded scene copied from a frame by [`Frame::capture`], to
 /// draw again without repainting them.
@@ -16,11 +15,11 @@ pub struct Capture {
     /// Scale factor when captured.
     scale: f32,
     /// The recorded frame prefix for an on-screen capture, replayed as a
-    /// clipped scene by [`Frame::restore`] and only rasterized when a scaled
-    /// or translucent [`Frame::blend`] needs pixels.
+    /// clipped scene by [`Frame::restore`] and [`Frame::blend`], and only
+    /// rasterized when a tinted restore needs pixels.
     scene: Option<Arc<[SceneOp]>>,
     /// Premultiplied RGBA bytes, row-major; filled immediately for offscreen
-    /// captures and lazily for on-screen blends.
+    /// captures and lazily for tinted restores.
     px: OnceLock<Vec<u8>>,
 }
 
@@ -103,6 +102,17 @@ fn capture_to_rgba(
         ]);
     }
     out
+}
+
+fn fade_rgba(rgba: &Arc<[u8]>, opacity: f32) -> Arc<[u8]> {
+    if opacity >= 1.0 {
+        return Arc::clone(rgba);
+    }
+    let mut pixels = rgba.to_vec();
+    for px in pixels.chunks_exact_mut(4) {
+        px[3] = (f32::from(px[3]) * opacity).round() as u8;
+    }
+    pixels.into()
 }
 
 impl Frame<'_> {
@@ -228,6 +238,10 @@ impl Frame<'_> {
             0.01
         };
         let opacity = opacity.clamp(0.0, 1.0);
+        if let Some(scene) = &capture.scene {
+            self.blend_scene(scene, capture, radius, opacity, scale);
+            return;
+        }
         let Some(px) = capture.pixels(self.fonts) else {
             return;
         };
@@ -249,7 +263,7 @@ impl Frame<'_> {
         let radius = (radius * scale).max(0.0);
         let clip = RoundedClip {
             rect: dest,
-            radii: crate::Corners::all(radius),
+            radii: Corners::all(radius),
         };
         self.push_with(
             SceneKind::Image {
@@ -263,6 +277,221 @@ impl Frame<'_> {
             Some(clip),
             Some((0.0, 0.0)),
         );
+    }
+
+    /// Replays an on-screen capture scaled and faded through the canvas, so
+    /// text keeps the same NSH glyphs as the steady frame instead of being
+    /// baked into CPU pixels.
+    fn blend_scene(
+        &mut self,
+        scene: &[SceneOp],
+        capture: &Capture,
+        radius: f32,
+        opacity: f32,
+        scale: f32,
+    ) {
+        let s = self.scale;
+        let area = capture.area;
+        let logical = Rect::new(
+            area.x0 as f32 / s,
+            area.y0 as f32 / s,
+            area.width() as f32 / s,
+            area.height() as f32 / s,
+        );
+        let dest = Rect::new(
+            logical.x + logical.w * (1.0 - scale) / 2.0,
+            logical.y + logical.h * (1.0 - scale) / 2.0,
+            logical.w * scale,
+            logical.h * scale,
+        );
+        let k = scale;
+        let t = (dest.x - logical.x * k, dest.y - logical.y * k);
+        let map_rect = |rect: Rect| {
+            Rect::new(rect.x * k + t.0, rect.y * k + t.1, rect.w * k, rect.h * k)
+        };
+        let map_shift = |(x, y): (f32, f32)| (x * k + t.0, y * k + t.1);
+        let fade = |color: Color| color.alpha(color.a * opacity);
+        let fade_stops = |stops: &[ColorStop]| -> Vec<ColorStop> {
+            stops
+                .iter()
+                .map(|stop| ColorStop::new(fade(stop.color), stop.at))
+                .collect()
+        };
+        let dest_clip = RoundedClip {
+            rect: dest,
+            radii: Corners::all((radius * k).max(0.0)),
+        };
+        let outer_clips = self.round_clips();
+        let outer_clip = self.clip_rect;
+
+        for recorded in scene {
+            let clip_rect = map_rect(recorded.clip_rect)
+                .intersect(dest)
+                .intersect(outer_clip);
+            if clip_rect.is_empty() {
+                continue;
+            }
+            let kind = match &recorded.kind {
+                SceneKind::Rect {
+                    rect,
+                    radii,
+                    color,
+                } => SceneKind::Rect {
+                    rect: rect.scale(k),
+                    radii: radii.scale(k),
+                    color: fade(*color),
+                },
+                // The frame below already paints the window wallpaper.
+                SceneKind::WallpaperFill { .. } => continue,
+                SceneKind::FillPath {
+                    path,
+                    offset,
+                    rule,
+                    color,
+                } => SceneKind::FillPath {
+                    path: path.scaled(k),
+                    offset: (offset.0 * k, offset.1 * k),
+                    rule: *rule,
+                    color: fade(*color),
+                },
+                SceneKind::StrokePath {
+                    path,
+                    offset,
+                    style,
+                    color,
+                } => SceneKind::StrokePath {
+                    path: path.scaled(k),
+                    offset: (offset.0 * k, offset.1 * k),
+                    style: OwnedStrokeStyle {
+                        width: style.width * k,
+                        cap: style.cap,
+                        join: style.join,
+                        miter_limit: style.miter_limit,
+                        dashes: style.dashes.iter().map(|d| d * k).collect(),
+                        dash_offset: style.dash_offset * k,
+                    },
+                    color: fade(*color),
+                },
+                SceneKind::StrokeShapes {
+                    shapes,
+                    width,
+                    color,
+                } => SceneKind::StrokeShapes {
+                    shapes: shapes
+                        .iter()
+                        .map(|shape| match *shape {
+                            Stroke::Line(x0, y0, x1, y1) => {
+                                Stroke::Line(x0 * k, y0 * k, x1 * k, y1 * k)
+                            }
+                            Stroke::Circle(cx, cy, r) => Stroke::Circle(cx * k, cy * k, r * k),
+                            Stroke::Arc(cx, cy, r, from, to) => {
+                                Stroke::Arc(cx * k, cy * k, r * k, from, to)
+                            }
+                        })
+                        .collect(),
+                    width: width * k,
+                    color: fade(*color),
+                },
+                SceneKind::Polygon { points, color } => SceneKind::Polygon {
+                    points: points.iter().map(|&(x, y)| (x * k, y * k)).collect(),
+                    color: fade(*color),
+                },
+                SceneKind::RectGradient {
+                    rect,
+                    radii,
+                    shape,
+                    stops,
+                } => SceneKind::RectGradient {
+                    rect: rect.scale(k),
+                    radii: radii.scale(k),
+                    shape: *shape,
+                    stops: fade_stops(stops),
+                },
+                SceneKind::PathGradient {
+                    path,
+                    offset,
+                    rule,
+                    shape,
+                    stops,
+                    area,
+                } => SceneKind::PathGradient {
+                    path: path.scaled(k),
+                    offset: (offset.0 * k, offset.1 * k),
+                    rule: *rule,
+                    shape: *shape,
+                    stops: fade_stops(stops),
+                    area: area.scale(k),
+                },
+                SceneKind::Shadow {
+                    rect,
+                    radii,
+                    blur,
+                    offset,
+                    color,
+                } => SceneKind::Shadow {
+                    rect: rect.scale(k),
+                    radii: radii.scale(k),
+                    blur: blur * k,
+                    offset: offset * k,
+                    color: fade(*color),
+                },
+                SceneKind::Text {
+                    font,
+                    x,
+                    y,
+                    text,
+                    color,
+                } => {
+                    let mut font = *font;
+                    font.size *= k;
+                    SceneKind::Text {
+                        font,
+                        x: x * k,
+                        y: y * k,
+                        text: text.clone(),
+                        color: fade(*color),
+                    }
+                }
+                SceneKind::Image {
+                    rect,
+                    width,
+                    height,
+                    rgba,
+                    filter,
+                } => SceneKind::Image {
+                    rect: rect.scale(k),
+                    width: *width,
+                    height: *height,
+                    rgba: fade_rgba(rgba, opacity),
+                    filter: *filter,
+                },
+                SceneKind::TrimCorners {
+                    rect,
+                    radii,
+                    color,
+                } => SceneKind::TrimCorners {
+                    rect: rect.scale(k),
+                    radii: radii.scale(k),
+                    color: fade(*color),
+                },
+            };
+            let mut round_clips =
+                Vec::with_capacity(recorded.round_clips.len() + outer_clips.len() + 1);
+            for clip in recorded.round_clips.iter() {
+                round_clips.push(RoundedClip {
+                    rect: map_rect(clip.rect),
+                    radii: clip.radii.scale(k),
+                });
+            }
+            round_clips.extend(outer_clips.iter().cloned());
+            round_clips.push(dest_clip.clone());
+            self.emit_op(SceneOp {
+                clip_rect,
+                round_clips: round_clips.into(),
+                shift: map_shift(recorded.shift),
+                kind,
+            });
+        }
     }
 
     /// Fills `rect` with a checkerboard of `cell`-sized squares.
@@ -298,5 +527,99 @@ impl Frame<'_> {
                 self.rect_clipped(square.intersect(rect), 0.0, first, clip);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::frame::FrameEnd;
+    use crate::{Font, FontSet};
+    use nsh_core::canvas::{CanvasOp, Num, Paint};
+    use nsh_core::element::Painter;
+
+    #[test]
+    fn blended_on_screen_text_keeps_nsh_glyphs_and_font_stack() {
+        let fonts = FontSystem::new(&FontSet::default()).unwrap();
+        let bounds = Rect::new(0.0, 0.0, 200.0, 100.0);
+        let mut frame = Frame::new(
+            &fonts,
+            Some(Painter::new()),
+            None,
+            true,
+            1.0,
+            bounds,
+            None,
+            1.0,
+        );
+        let card = Rect::new(40.0, 20.0, 120.0, 50.0);
+        let text = "Nibloom Night Flight 夜间";
+        frame.rounded(card, 6.0, Color::hex(0x202020));
+        frame.text(
+            Font::ui(13.0),
+            (50.0, 50.0),
+            text,
+            Color::hex(0xffffff),
+            card,
+        );
+        let shot = frame.capture(card);
+        frame.blend(&shot, 6.0, 0.5, 0.9);
+        let FrameEnd::Nsh(drawing) = frame.finish() else {
+            panic!("expected an NSH drawing");
+        };
+
+        let mut texts = Vec::new();
+        for (index, op) in drawing.ops.iter().enumerate() {
+            if let CanvasOp::FillText {
+                text: drawn,
+                x,
+                y,
+                ..
+            } = op
+            {
+                if &**drawn != text {
+                    continue;
+                }
+                let (Num::Const(x), Num::Const(y)) = (*x, *y) else {
+                    panic!("expected constant text position");
+                };
+                texts.push((index, x, y));
+            }
+        }
+        assert_eq!(texts.len(), 2, "{:?}", drawing.ops);
+        let (index, x, y) = texts[1];
+        assert!((x - 55.0).abs() < 0.01, "{x}");
+        assert!((y - 49.5).abs() < 0.01, "{y}");
+
+        let font = drawing.ops[..index]
+            .iter()
+            .rev()
+            .find_map(|op| match op {
+                CanvasOp::Font(font) => Some(font),
+                _ => None,
+            })
+            .unwrap();
+        assert!((font.size.0 - 11.7).abs() < 0.01, "{:?}", font.size);
+        let family = font.family.as_deref().unwrap();
+        assert!(family.contains("\"Inter Variable\""), "{family}");
+        assert!(family.contains("\"Noto Sans SC\""), "{family}");
+
+        let fill = drawing.ops[..index]
+            .iter()
+            .rev()
+            .find_map(|op| match op {
+                CanvasOp::FillStyle(Paint::Color(color)) => Some(*color),
+                _ => None,
+            })
+            .unwrap();
+        assert!(fill.0 & 0xff == 128, "{:#010x}", fill.0);
+        assert!(
+            !drawing
+                .ops
+                .iter()
+                .any(|op| matches!(op, CanvasOp::DrawImage { .. })),
+            "blended text must not be rasterized into an image: {:?}",
+            drawing.ops
+        );
     }
 }

@@ -419,6 +419,10 @@ impl<'a> Frame<'a> {
         rect.translate(self.shift.0, self.shift.1)
     }
 
+    pub(crate) fn round_clips(&self) -> Arc<[RoundedClip]> {
+        Arc::clone(&self.round_clips)
+    }
+
     pub(crate) fn clip_local(&self, clip: Option<Rect>) -> Rect {
         match clip {
             Some(c) => self
