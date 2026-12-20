@@ -22,21 +22,10 @@ fn main() -> impl std::process::Termination {
             let mut root = platform::Root::of::<nibloom::App>()
                 .app_id("dev.nibloom.app")
                 .app_info_json(include_str!("../nsh.json"));
-            let asset_base = std::env::current_exe().ok().and_then(|exe| {
-                let dir = exe.parent()?;
-                #[cfg(windows)]
-                if dir.join("scoop-install.json").is_file()
-                    || (dir.join("install.json").is_file() && dir.join("manifest.json").is_file())
-                {
-                    return None;
-                }
-                #[cfg(target_os = "macos")]
-                let dir = dir.parent()?.join("Resources");
-                let assets = dir.join("nsh/assets");
-                assets
-                    .is_dir()
-                    .then_some(platform::AssetBase::Directory(assets))
-            });
+            let channel = winc_config::update::channel();
+            let asset_base = std::env::current_exe()
+                .ok()
+                .and_then(|exe| nibloom::update::asset_base(&exe, channel));
             platform::set_ui_sets(vec![nsh_base::registry_of([
                 nsh_base::parts::core as nsh_base::parts::Part,
                 nsh_base::parts::text_view,

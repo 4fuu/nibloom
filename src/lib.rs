@@ -1,5 +1,7 @@
 //! NSH mounts this root after `main` registers Winc's event loop.
 
+pub mod update;
+
 use nsh_core::prelude::*;
 use nsh_core::runtime::{UpdatePromptOptions, prompt_for_update};
 
@@ -10,10 +12,25 @@ use nsh_core::runtime::{UpdatePromptOptions, prompt_for_update};
 #[component]
 pub fn App() -> impl IntoElement {
     winc_backend::remote::forbid_blocking();
-    if winc_config::Config::load().0.update_auto_check != Some(false) {
-        spawn(prompt_for_update(
-            UpdatePromptOptions::default().quiet(true),
-        ));
+    let (config, _) = winc_config::Config::load();
+    let channel = winc_config::update::channel();
+    if channel.notify_only() {
+        update::install_presenter(channel);
+    } else if let Some(data_dir) = nsh_core::element::data_dir() {
+        winc_config::update::sync_prompt_preferences(
+            &config,
+            channel,
+            &data_dir.join("updates").join("prompt.json"),
+        );
+    }
+    if config.update_auto_check != Some(false) {
+        if channel.notify_only() {
+            spawn(update::prompt_for_update_notify_only());
+        } else {
+            spawn(prompt_for_update(
+                UpdatePromptOptions::default().quiet(true),
+            ));
+        }
     }
     winit::nsh::root()
 }
