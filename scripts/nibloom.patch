@@ -761,6 +761,22 @@ index 047a7eebd..100fde3f1 100644
 -        eprintln!("winc: 无法运行安装包：{e}");
 +        eprintln!("nibloom: 无法运行安装包：{e}");
      }
+diff --git a/crates/winc-app/src/view/card.rs b/crates/winc-app/src/view/card.rs
+index 2b75634b8..3907b59ac 100644
+--- a/crates/winc-app/src/view/card.rs
++++ b/crates/winc-app/src/view/card.rs
+@@ -73,4 +73,3 @@ fn draw_opening(
+         frame.capture_into(rect.inset(-CARD_SHADOW, -CARD_SHADOW), &mut base);
+-        draw(app, frame);
+-        frame.capture_into(rect, shot);
++        frame.capture_draw(rect, shot, |frame| draw(app, frame));
+         frame.restore(&base, Color::hex(0).alpha(0.0));
+@@ -108,4 +107,3 @@ pub(super) fn draw_moving_card(
+     let Some((true, clock)) = app.card_fx(card).motion else {
+-        draw(app, frame);
+-        frame.capture_into(rect, &mut shot);
++        frame.capture_draw(rect, &mut shot, |frame| draw(app, frame));
+         app.card_fx(card).shot = Some((rect, shot));
 diff --git a/crates/winc-app/src/view/editor/ruler.rs b/crates/winc-app/src/view/editor/ruler.rs
 index 63cab1690..36c655a1d 100644
 --- a/crates/winc-app/src/view/editor/ruler.rs
@@ -786,6 +802,17 @@ index 63cab1690..36c655a1d 100644
 +                    return ControlFlow::Continue(());
 +                }
                  chars.clear();
+diff --git a/crates/winc-app/src/view/settings.rs b/crates/winc-app/src/view/settings.rs
+index 237af353a..31bd97545 100644
+--- a/crates/winc-app/src/view/settings.rs
++++ b/crates/winc-app/src/view/settings.rs
+@@ -41,4 +41,4 @@ pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>) {
+         let base = frame.capture(frame.bounds());
+-        draw_dialog(app, frame, &layout);
+-        let card = frame.capture(layout.card);
++        let mut card = cpui_render::Capture::default();
++        frame.capture_draw(layout.card, &mut card, |frame| draw_dialog(app, frame, &layout));
+         app.settings.cache = Some(DialogCache { base, card });
 diff --git a/crates/winc-app/src/view/workspace/start.rs b/crates/winc-app/src/view/workspace/start.rs
 index 488ae4224..b72d70592 100644
 --- a/crates/winc-app/src/view/workspace/start.rs
@@ -1453,28 +1480,3 @@ index 4ff03a8fa..58f940bc5 100644
 -    eprintln!("winc-pty: 此平台尚不支持内置终端");
 +    eprintln!("nibloom-pty: 此平台尚不支持内置终端");
      std::process::ExitCode::FAILURE
-
-diff --git a/crates/winc-app/src/view/card.rs b/crates/winc-app/src/view/card.rs
-index 2b75634..3907b59 100644
---- a/crates/winc-app/src/view/card.rs
-+++ b/crates/winc-app/src/view/card.rs
-@@ -71,8 +71,7 @@ fn draw_opening(
-     );
-     frame.shifted(shift, clip, |frame| {
-         frame.capture_into(rect.inset(-CARD_SHADOW, -CARD_SHADOW), &mut base);
--        draw(app, frame);
--        frame.capture_into(rect, shot);
-+        frame.capture_draw(rect, shot, |frame| draw(app, frame));
-         frame.restore(&base, Color::hex(0).alpha(0.0));
-         blend_card(frame, &app.palette, (rect, &*shot), card.radius(), curve);
-     });
-@@ -106,8 +105,7 @@ pub(super) fn draw_moving_card(
-         .map(|(_, s)| s)
-         .unwrap_or_default();
-     let Some((true, clock)) = app.card_fx(card).motion else {
--        draw(app, frame);
--        frame.capture_into(rect, &mut shot);
-+        frame.capture_draw(rect, &mut shot, |frame| draw(app, frame));
-         app.card_fx(card).shot = Some((rect, shot));
-         return;
-     };

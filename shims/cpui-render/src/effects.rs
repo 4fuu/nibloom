@@ -132,11 +132,8 @@ impl Frame<'_> {
     }
 
     /// Like [`Self::capture`], reusing the buffer of `capture`.
-    ///
-    /// On screen, the capture holds the scene drawn since the frame started
-    /// or since the previous capture, clipped to `rect`.
     pub fn capture_into(&mut self, rect: Rect, capture: &mut Capture) {
-        self.capture_scene_into(rect, capture, None);
+        self.capture_scene_into(rect, capture, 0);
     }
 
     /// Captures `rect` with only the scene operations drawn by `paint`.
@@ -148,28 +145,16 @@ impl Frame<'_> {
     ) -> R {
         let start = self.pending.len();
         let result = paint(self);
-        self.capture_scene_into(rect, capture, Some(start));
+        self.capture_scene_into(rect, capture, start);
         result
     }
 
-    fn capture_scene_into(
-        &mut self,
-        rect: Rect,
-        capture: &mut Capture,
-        scene_start: Option<usize>,
-    ) {
+    fn capture_scene_into(&mut self, rect: Rect, capture: &mut Capture, start: usize) {
         let area = self.area_rect(rect).to_pixels(self.scale);
         let w = (self.bounds.w * self.scale).round().max(0.0) as i32;
         let h = (self.bounds.h * self.scale).round().max(0.0) as i32;
         let wanted = area.intersect(IntRect::new(0, 0, w, h));
         capture.px = OnceLock::new();
-        let start = if self.on_screen {
-            let start = scene_start.unwrap_or(self.capture_start);
-            self.capture_start = self.pending.len();
-            Some(start)
-        } else {
-            None
-        };
         if wanted.is_empty() {
             capture.area = IntRect::default();
             capture.scene = None;
@@ -178,8 +163,8 @@ impl Frame<'_> {
         }
         capture.area = wanted;
         capture.scale = self.scale;
-        if let Some(start) = start {
-            capture.scene = Some(Arc::from(self.pending[start..].to_vec()));
+        if self.on_screen {
+            capture.scene = Some(Arc::from(&self.pending[start..]));
             return;
         }
         capture.scene = None;
@@ -525,7 +510,7 @@ mod tests {
     }
 
     #[test]
-    fn capture_after_a_base_snapshot_records_only_new_ops() {
+    fn full_capture_still_includes_the_base_after_an_earlier_capture() {
         let fonts = FontSystem::new(&FontSet::default()).unwrap();
         let bounds = Rect::new(0.0, 0.0, 200.0, 100.0);
         let card = Rect::new(40.0, 20.0, 120.0, 50.0);
@@ -561,7 +546,7 @@ mod tests {
         let FrameEnd::Nsh(drawing) = frame.finish() else {
             panic!("expected an NSH drawing");
         };
-        assert_eq!(text_ops(&drawing, "BASE").len(), 1, "{:?}", drawing.ops);
+        assert_eq!(text_ops(&drawing, "BASE").len(), 2, "{:?}", drawing.ops);
         assert_eq!(text_ops(&drawing, "CARD").len(), 2, "{:?}", drawing.ops);
     }
 }

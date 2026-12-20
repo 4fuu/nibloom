@@ -231,8 +231,6 @@ pub struct Frame<'a> {
     pub(crate) cpu: Option<CpuCanvas>,
     pub(crate) cpu_active: bool,
     pub(crate) pending: Vec<SceneOp>,
-    /// Index in `pending` where the next on-screen capture starts.
-    pub(crate) capture_start: usize,
     pub(crate) on_screen: bool,
     /// Physical pixels per logical pixel.
     pub(crate) scale: f32,
@@ -269,7 +267,6 @@ impl<'a> Frame<'a> {
             cpu,
             cpu_active,
             pending: Vec::new(),
-            capture_start: 0,
             on_screen,
             scale,
             bounds,
@@ -284,14 +281,10 @@ impl<'a> Frame<'a> {
     }
 
     pub(crate) fn finish(self) -> FrameEnd {
-        if let Some(mut painter) = self.painter {
-            for run in self.pending.chunk_by(|a, b| {
-                a.clip_rect == b.clip_rect && a.round_clips == b.round_clips
-            }) {
-                painter = nsh_sink::apply(
-                    painter, run, self.fonts, self.target_factor, self.scale, self.bounds,
-                );
-            }
+        if let Some(painter) = self.painter {
+            let painter = nsh_sink::replay(
+                painter, &self.pending, self.fonts, self.target_factor, self.scale, self.bounds,
+            );
             FrameEnd::Nsh(painter.finish())
         } else {
             FrameEnd::Cpu(self.cpu)

@@ -203,21 +203,7 @@ fn wallpaper_pieces(
         .collect()
 }
 
-pub(crate) fn apply(
-    painter: Painter,
-    run: &[SceneOp],
-    fonts: &FontSystem,
-    factor: f32,
-    density: f32,
-    bounds: Rect,
-) -> Painter {
-    clip_wrapper(painter, &run[0], factor, bounds, |p| {
-        run.iter()
-            .fold(p, |p, op| paint(p, op, fonts, factor, density, bounds))
-    })
-}
-
-fn replay(
+pub(crate) fn replay(
     painter: Painter,
     ops: &[SceneOp],
     fonts: &FontSystem,
