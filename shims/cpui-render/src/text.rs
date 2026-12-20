@@ -1495,6 +1495,10 @@ impl FontSystem {
         self.0.borrow_mut().css(font, scale)
     }
 
+    pub(crate) fn char_advance(&self, font: Font, c: char) -> f32 {
+        self.0.borrow_mut().char_advance(font, c)
+    }
+
     pub(crate) fn cpu_chain_for(&self, font: Font) -> CpuChain {
         self.0.borrow_mut().cpu_chain(font)
     }

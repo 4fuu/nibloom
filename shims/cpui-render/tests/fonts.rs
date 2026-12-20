@@ -1,7 +1,8 @@
 use std::path::PathBuf;
 
 use cpui_render::{
-    Color, Font, FontSet, FontSpec, FontStack, FontSystem, FontWeight, Renderer, installed_fonts,
+    Color, Font, FontSet, FontSpec, FontStack, FontSystem, FontWeight, Rect, Renderer,
+    installed_fonts,
 };
 
 fn assets_fonts() -> Option<PathBuf> {
@@ -243,4 +244,52 @@ fn set_fonts_changes_offscreen_rendering_immediately() {
     let after = draw(&mut renderer);
     assert!(before > 0 && after > 0);
     assert_ne!(before, after);
+}
+
+#[test]
+fn ascii_run_draws_the_same_pixels_as_cell_char() {
+    let set = FontSet::default();
+    let white = Color::hex(0xffffff);
+    let run = "z0a [W]中m e\u{301}->==";
+    let paint = |scale: f32, font: Font, x: f32, clip: Option<Rect>, opacity: f32, fast: bool| {
+        let mut renderer = Renderer::offscreen_with(380.0, 120.0, scale, Color::hex(0x0f1117), &set)
+            .unwrap();
+        renderer.draw(|frame| {
+            let bounds = frame.bounds();
+            let clip = clip.unwrap_or(bounds);
+            let cell = frame.metrics(font).on_pixel_grid(scale).cell;
+            frame.with_opacity(opacity, |frame| {
+                if fast {
+                    frame.cell_ascii_run(font, (x, 80.0), cell, run, white, clip);
+                } else {
+                    for (col, c) in run.chars().enumerate() {
+                        let at = (x + col as f32 * cell, 80.0);
+                        frame.cell_char(font, at, cell, 1, c, white, clip);
+                    }
+                }
+            });
+        });
+        renderer.snapshot().unwrap().pixels.clone()
+    };
+    for scale in [1.0, 1.5, 2.0] {
+        for font in [
+            Font::mono(20.0),
+            Font::mono(20.0).bold(),
+            Font::mono(20.0).italic(),
+        ] {
+            for x in [10.0, 10.25] {
+                for (clip, opacity) in [
+                    (None, 1.0),
+                    (Some(Rect::new(15.0, 45.0, 160.0, 50.0)), 0.5),
+                ] {
+                    let from_run = paint(scale, font, x, clip, opacity, true);
+                    let from_chars = paint(scale, font, x, clip, opacity, false);
+                    assert_eq!(
+                        from_run, from_chars,
+                        "scale={scale} x={x} font={font:?} clip={clip:?} opacity={opacity}"
+                    );
+                }
+            }
+        }
+    }
 }
