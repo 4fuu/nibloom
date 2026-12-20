@@ -42,9 +42,8 @@ Open **Nibloom** from the applications menu or run `~/.local/bin/nibloom`. Rerun
 
 Nibloom checks GitHub Releases at launch through NSH. Turn automatic checks off in Settings → About. NSH verifies any download against the release manifest before installation.
 
-- **Scoop** installs only remind you when a newer version is available and show `scoop update nibloom`. Nibloom does not download, install, restart, or run commands for them.
-- **Homebrew** casks also only remind you, with `brew upgrade --cask nibloom`, so Homebrew keeps accurate version records.
-- **Standalone builds and the Linux installer** can enable **Install Updates Automatically** in Settings → About. When enabled, a newer version found at launch downloads in the background and installs when you quit Nibloom through the normal quit flow. Automatic installation is off by default and separate from automatic checks.
+- **Scoop** installs only remind you when a newer version is available and show `scoop update nibloom`. Nibloom reads the release manifest without downloading, installing, restarting, or running commands for them.
+- **Homebrew, standalone builds, and the Linux installer** can enable **Install Updates Automatically** in Settings → About. The Homebrew cask declares `auto_updates true`, so Homebrew expects Nibloom to update itself. When enabled, a newer version found at launch downloads in the background and installs when you quit Nibloom through the normal quit flow. Automatic installation is off by default for new installs and separate from automatic checks; existing NSH prompt preferences are kept.
 
 **Keep standalone builds in a dedicated directory.** The updater replaces that directory. If you installed `winc-nsh`, install `nibloom` separately, and save open work before switching. Rerunning the Linux installer still upgrades it.
 

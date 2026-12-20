@@ -572,50 +572,60 @@ index a3be9dd..08ea025 100644
 +            S::License => SettingsPage::About,
              S::Keymap | S::KeyMatches | S::KeySearch => SettingsPage::Keys,
 diff --git a/crates/winc-app/src/lib.rs b/crates/winc-app/src/lib.rs
-index c66ce83..23de0b6 100644
+index c66ce83..b0d01f0 100644
 --- a/crates/winc-app/src/lib.rs
 +++ b/crates/winc-app/src/lib.rs
-@@ -124,3 +124,3 @@ pub fn run() {
+@@ -71,2 +71,9 @@ use winc::{Envelope, Winc};
+ 
++/// 用应用的代理设置取回 `url`（`curl`，没有时 `wget`），最长等待 `timeout` 秒。
++///
++/// `limit` 是内容长度的上限（字节）。
++pub fn fetch_url(url: &str, timeout: u64, limit: Option<u64>) -> Result<Vec<u8>, String> {
++    web::fetch(url, timeout, limit).map_err(|failure| failure.message())
++}
++
+ /// 运行 winc：按命令行参数或上次的现场打开文件，创建窗口并运行事件循环，直到全部窗口关闭。
+@@ -124,3 +131,3 @@ pub fn run() {
          Ok(args) if args.version => {
 -            println!("winc {}", winc_version::VERSION);
 +            println!("nibloom {}", env!("CARGO_PKG_VERSION"));
              return;
-@@ -171,3 +171,3 @@ pub fn run() {
+@@ -171,3 +178,3 @@ pub fn run() {
      for problem in &problems {
 -        eprintln!("winc: {problem}");
 +        eprintln!("nibloom: {problem}");
      }
-@@ -205,3 +205,3 @@ pub fn run() {
+@@ -205,3 +212,3 @@ pub fn run() {
      if let Err(message) = cli::check_inputs(&args) {
 -        eprintln!("winc: {message}");
 +        eprintln!("nibloom: {message}");
          std::process::exit(1);
-@@ -266,3 +266,3 @@ pub fn run() {
+@@ -266,3 +273,3 @@ pub fn run() {
      for problem in &opened.problems {
 -        eprintln!("winc: {problem}");
 +        eprintln!("nibloom: {problem}");
      }
-@@ -272,3 +272,3 @@ pub fn run() {
+@@ -272,3 +279,3 @@ pub fn run() {
          eprintln!(
 -            "winc: {}",
 +            "nibloom: {}",
              winc_i18n::t!("cmd-cli-wait-needs-openable-file")
-@@ -338,3 +338,3 @@ pub fn run() {
+@@ -338,3 +345,3 @@ pub fn run() {
              eprintln!(
 -                "winc: {}",
 +                "nibloom: {}",
                  winc_i18n::t!("cmd-cli-event-loop-failed", error = e.to_string())
-@@ -394,3 +394,3 @@ pub fn run() {
+@@ -394,3 +401,3 @@ pub fn run() {
      for problem in &theme_problems {
 -        eprintln!("winc: {problem}");
 +        eprintln!("nibloom: {problem}");
      }
-@@ -411,3 +411,3 @@ pub fn run() {
+@@ -411,3 +418,3 @@ pub fn run() {
          Err(e) => {
 -            eprintln!("winc: 无法初始化渲染：{e}");
 +            eprintln!("nibloom: 无法初始化渲染：{e}");
              std::process::exit(1);
-@@ -487,3 +487,3 @@ pub fn run() {
+@@ -487,3 +494,3 @@ pub fn run() {
      if let Err(e) = event_loop.run_app(&mut winc) {
 -        eprintln!("winc: {e}");
 +        eprintln!("nibloom: {e}");
@@ -1053,22 +1063,22 @@ index 52d3e73..b14119e 100644
      }
 diff --git a/crates/winc-config/src/update.rs b/crates/winc-config/src/update.rs
 new file mode 100644
-index 0000000..efdd620
+index 0000000..cb11150
 --- /dev/null
 +++ b/crates/winc-config/src/update.rs
-@@ -0,0 +1,321 @@
+@@ -0,0 +1,202 @@
 +//! 更新渠道与自动更新的偏好。
 +//!
-+//! 应用自己的更新器只负责独立安装和 Linux 安装脚本安装的副本；Scoop 和
-+//! Homebrew 由包管理器维护，只能提醒有更新，不能下载或替换应用目录。
++//! 独立包、Linux 安装脚本和 Homebrew cask 通过 NSH 检查并更新；Scoop 安装
++//! 只读发布清单并提醒，由 Scoop 更新。
 +
 +use std::path::{Path, PathBuf};
 +use std::sync::OnceLock;
 +
 +use crate::{Config, Json};
 +
-+/// 应用 id，与 NSH 数据目录名一致。
-+const APP_ID: &str = "dev.nibloom.app";
++/// 应用 id，与 NSH 数据目录名和发布清单一致。
++pub const APP_ID: &str = "dev.nibloom.app";
 +
 +/// 判定安装渠道时使用的平台。测试可以用临时目录模拟任意平台。
 +#[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1094,17 +1104,13 @@ index 0000000..efdd620
 +    }
 +}
 +
-+/// 当前副本的安装渠道。
++/// 当前副本的更新渠道。
 +#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 +pub enum Channel {
-+    /// Windows 上由 Scoop 安装的副本。
++    /// Windows 上由 Scoop 安装的副本：只读发布清单并提醒，由 Scoop 更新。
 +    Scoop,
-+    /// macOS 上由 Homebrew cask 安装的副本。
-+    Homebrew,
-+    /// Linux 安装脚本放在 `~/.local/opt/nibloom` 下的副本。
-+    LinuxInstaller,
-+    /// 解压到独立目录的独立构建。
-+    Standalone,
++    /// 由应用通过 NSH 更新的安装：独立包、Linux 安装脚本和 Homebrew cask。
++    Direct,
 +    /// 从源码或开发目录运行，没有 NSH 更新配置。
 +    Development,
 +}
@@ -1112,34 +1118,12 @@ index 0000000..efdd620
 +impl Channel {
 +    /// 是否允许应用自己下载并安装更新。
 +    pub const fn supports_auto_update(self) -> bool {
-+        matches!(self, Self::LinuxInstaller | Self::Standalone)
-+    }
-+
-+    /// 是否只能提醒有更新，绝不下载或安装。
-+    pub const fn notify_only(self) -> bool {
-+        matches!(self, Self::Scoop | Self::Homebrew)
-+    }
-+
-+    /// 由包管理器更新时使用的命令。
-+    pub const fn update_command(self) -> Option<&'static str> {
-+        match self {
-+            Self::Scoop => Some("scoop update nibloom"),
-+            Self::Homebrew => Some("brew upgrade --cask nibloom"),
-+            _ => None,
-+        }
++        matches!(self, Self::Direct)
 +    }
 +}
 +
-+/// 判断 `exe` 是否从独立安装的 Nibloom 运行，以及它的渠道。
-+///
-+/// `home` 和 `homebrew_prefix` 用于识别 Linux 安装目录与 Homebrew 的
-+/// Caskroom；都没有时按当前环境推测。
-+pub fn detect(
-+    platform: Platform,
-+    exe: &Path,
-+    home: Option<&Path>,
-+    homebrew_prefix: Option<&Path>,
-+) -> Channel {
++/// 判断 `exe` 的更新渠道。
++pub fn detect(platform: Platform, exe: &Path) -> Channel {
 +    let resolved = exe.canonicalize().ok();
 +    let exe = resolved.as_deref().unwrap_or(exe);
 +    let Some(nsh) = nsh_dir(platform, exe) else {
@@ -1148,32 +1132,14 @@ index 0000000..efdd620
 +    if !nsh.join("app.json").is_file() || !nsh.join("assets/nsh-updater.json").is_file() {
 +        return Channel::Development;
 +    }
-+    match platform {
-+        Platform::Windows => {
-+            let dir = exe.parent().unwrap_or(Path::new(""));
-+            let has = |name: &str| dir.join(name).is_file();
-+            if has("scoop-install.json") || (has("install.json") && has("manifest.json")) {
-+                Channel::Scoop
-+            } else {
-+                Channel::Standalone
-+            }
-+        }
-+        Platform::MacOs => {
-+            if homebrew_cask(homebrew_prefix) {
-+                Channel::Homebrew
-+            } else {
-+                Channel::Standalone
-+            }
-+        }
-+        Platform::Linux => {
-+            let root = home.map(|home| home.join(".local/opt/nibloom"));
-+            if root.is_some_and(|root| under(&root, exe)) {
-+                Channel::LinuxInstaller
-+            } else {
-+                Channel::Standalone
-+            }
++    if platform == Platform::Windows {
++        let dir = exe.parent().unwrap_or(Path::new(""));
++        let has = |name: &str| dir.join(name).is_file();
++        if has("scoop-install.json") || (has("install.json") && has("manifest.json")) {
++            return Channel::Scoop;
 +        }
 +    }
++    Channel::Direct
 +}
 +
 +/// 当前运行副本的渠道。进程运行期间不会改变，首次计算后缓存。
@@ -1181,23 +1147,8 @@ index 0000000..efdd620
 +    static CHANNEL: OnceLock<Channel> = OnceLock::new();
 +    *CHANNEL.get_or_init(|| {
 +        let exe = std::env::current_exe().unwrap_or_default();
-+        let home = home_dir();
-+        let prefix = env_path("HOMEBREW_PREFIX");
-+        detect(
-+            Platform::current(),
-+            &exe,
-+            home.as_deref(),
-+            prefix.as_deref(),
-+        )
++        detect(Platform::current(), &exe)
 +    })
-+}
-+
-+fn home_dir() -> Option<PathBuf> {
-+    if cfg!(windows) {
-+        env_path("USERPROFILE").or_else(|| env_path("HOME"))
-+    } else {
-+        env_path("HOME")
-+    }
 +}
 +
 +fn env_path(name: &str) -> Option<PathBuf> {
@@ -1216,60 +1167,6 @@ index 0000000..efdd620
 +            Some(bundle.join("Contents/Resources/nsh"))
 +        }
 +        Platform::Linux | Platform::Windows => Some(exe.parent()?.join("nsh")),
-+    }
-+}
-+
-+fn homebrew_cask(prefix: Option<&Path>) -> bool {
-+    if let Some(prefix) = prefix {
-+        return prefix.join("Caskroom/nibloom").is_dir();
-+    }
-+    [
-+        Path::new("/opt/homebrew/Caskroom/nibloom"),
-+        Path::new("/usr/local/Caskroom/nibloom"),
-+    ]
-+    .iter()
-+    .any(|path| path.is_dir())
-+}
-+
-+fn under(root: &Path, path: &Path) -> bool {
-+    if path.starts_with(root) {
-+        return true;
-+    }
-+    match (root.canonicalize(), path.canonicalize()) {
-+        (Ok(root), Ok(path)) => path.starts_with(root),
-+        _ => false,
-+    }
-+}
-+
-+/// NSH 的更新提示偏好（`<NSH data dir>/updates/prompt.json`）。
-+#[derive(Debug, Clone, Default, PartialEq, Eq)]
-+pub struct PromptPreferences {
-+    /// 用户选择跳过的版本。
-+    pub skipped: Option<String>,
-+    /// 是否自动下载并在退出时安装更新。
-+    pub automatic: bool,
-+}
-+
-+impl PromptPreferences {
-+    /// 解析 NSH 的偏好文件；无法解析时按默认值处理。
-+    pub fn parse(text: &str) -> Self {
-+        let Some(json) = Json::parse(text) else {
-+            return Self::default();
-+        };
-+        Self {
-+            skipped: json
-+                .get("skipped")
-+                .and_then(Json::as_str)
-+                .map(str::to_owned),
-+            automatic: json.get("automatic").and_then(Json::as_bool).unwrap_or(false),
-+        }
-+    }
-+
-+    /// 从文件读取；文件不存在或无法读取时按默认值处理。
-+    pub fn load(path: &Path) -> Self {
-+        std::fs::read_to_string(path)
-+            .ok()
-+            .map_or_else(Self::default, |text| Self::parse(&text))
 +    }
 +}
 +
@@ -1292,7 +1189,11 @@ index 0000000..efdd620
 +
 +/// 读取偏好文件中的自动安装标志。
 +pub fn prompt_automatic(path: &Path) -> bool {
-+    PromptPreferences::load(path).automatic
++    std::fs::read_to_string(path)
++        .ok()
++        .and_then(|text| Json::parse(&text))
++        .and_then(|json| json.get("automatic").and_then(Json::as_bool))
++        .unwrap_or(false)
 +}
 +
 +/// 设置偏好文件中的自动安装标志，保留跳过版本和其他字段。
@@ -1313,17 +1214,6 @@ index 0000000..efdd620
 +    std::fs::write(path, text)
 +}
 +
-+/// 这个渠道和配置下是否启用自动安装。包管理器维护的渠道始终返回 `false`。
-+pub fn auto_update(config: &Config, channel: Channel, prompt_path: Option<&Path>) -> bool {
-+    if !channel.supports_auto_update() {
-+        return false;
-+    }
-+    match config.update_auto_update {
-+        Some(on) => on,
-+        None => prompt_path.map(prompt_automatic).unwrap_or(false),
-+    }
-+}
-+
 +/// 当前渠道下是否启用自动安装，读取用户的配置与历史 NSH 偏好。
 +pub fn auto_update_enabled(config: &Config) -> bool {
 +    if !channel().supports_auto_update() {
@@ -1336,28 +1226,33 @@ index 0000000..efdd620
 +    *HISTORICAL.get_or_init(|| nsh_prompt_path().is_some_and(|path| prompt_automatic(&path)))
 +}
 +
-+/// 用户显式更改自动更新开关：保存配置，并在支持的渠道上同步到 NSH 偏好。
++/// 用户显式更改自动更新开关：保存配置，并同步到 NSH 偏好。
 +pub fn set_auto_update(config: &mut Config, on: bool) {
 +    config.update_auto_update = Some(on);
 +    if channel().supports_auto_update()
 +        && let Some(path) = nsh_prompt_path()
++        && let Err(error) = set_prompt_automatic(&path, on)
 +    {
-+        let _ = set_prompt_automatic(&path, on);
++        eprintln!("nibloom: cannot save update preference: {error}");
 +    }
 +}
 +
 +/// 启动检查前把显式设置同步到 NSH 偏好；未设置时保留历史偏好。
-+pub fn sync_prompt_preferences(
-+    config: &Config,
-+    channel: Channel,
-+    prompt_path: &Path,
-+) {
-+    if !channel.supports_auto_update() {
-+        return;
-+    }
-+    if let Some(on) = config.update_auto_update {
-+        let _ = set_prompt_automatic(prompt_path, on);
-+    }
++///
++/// 返回是否可以用 `quiet` 启动检查。显式关闭自动安装但写入失败时，若旧偏好
++/// 仍为 `true`，返回 `false`，让 NSH 以询问方式处理，绝不自动安装。
++pub fn sync_prompt_preferences(config: &Config, prompt_path: &Path) -> bool {
++    let Some(on) = config.update_auto_update else {
++        return true;
++    };
++    let saved = match set_prompt_automatic(prompt_path, on) {
++        Ok(()) => true,
++        Err(error) => {
++            eprintln!("nibloom: cannot save update preference: {error}");
++            false
++        }
++    };
++    saved || on || !prompt_automatic(prompt_path)
 +}
 +
 +/// 弹窗标题（当前界面语言）。
@@ -1365,13 +1260,9 @@ index 0000000..efdd620
 +    winc_i18n::t!("settings-updates-title").to_owned()
 +}
 +
-+/// 包管理器渠道的提示正文，包含新版本和更新命令。
-+pub fn update_available_message(channel: Channel, version: &str) -> String {
-+    match channel {
-+        Channel::Scoop => winc_i18n::t!("settings-updates-found-scoop", version = version),
-+        Channel::Homebrew => winc_i18n::t!("settings-updates-found-brew", version = version),
-+        _ => winc_i18n::t!("settings-updates-found", version = version),
-+    }
++/// Scoop 更新提示正文，包含新版本和更新命令。
++pub fn update_available_message(version: &str) -> String {
++    winc_i18n::t!("settings-updates-found-scoop", version = version)
 +}
 +
 +/// 提示窗口的关闭按钮文字。
@@ -1854,7 +1745,7 @@ index f25f7bb..b19b82e 100644
 +        self.refresh_wrap();
          true
 diff --git a/crates/winc-i18n/locales/en-US/settings.ftl b/crates/winc-i18n/locales/en-US/settings.ftl
-index 1be661d..8d5d6ee 100644
+index 1be661d..5510926 100644
 --- a/crates/winc-i18n/locales/en-US/settings.ftl
 +++ b/crates/winc-i18n/locales/en-US/settings.ftl
 @@ -295,2 +295,3 @@ settings-split-preview-position-top = Top
@@ -1869,10 +1760,6 @@ index 1be661d..8d5d6ee 100644
  settings-updates-latest = Winc is up to date
 +settings-updates-title = Update Available
  settings-updates-found = A new version is available: { $version }
-@@ -538,2 +541,3 @@ settings-updates-found-pacman = Version { $version } is available. Run sudo pacm
- settings-updates-found-scoop = Version { $version } is available. Run scoop update winc to update
-+settings-updates-found-brew = Version { $version } is available. Run brew upgrade --cask nibloom to update
- settings-updates-failed = Couldn’t check for updates. Try again later.
 diff --git a/crates/winc-i18n/locales/en-US/workspace.ftl b/crates/winc-i18n/locales/en-US/workspace.ftl
 index 0620570..3e3fd60 100644
 --- a/crates/winc-i18n/locales/en-US/workspace.ftl
@@ -1882,7 +1769,7 @@ index 0620570..3e3fd60 100644
 +workspace-picker-start-failed = Couldn’t start the Windows file chooser. Restart Nibloom and try again.
  workspace-open-folder-failed = Couldn’t open folder “{ $name }”: { $error }
 diff --git a/crates/winc-i18n/locales/zh-CN/settings.ftl b/crates/winc-i18n/locales/zh-CN/settings.ftl
-index e2cfd18..c19c692 100644
+index e2cfd18..d61e0e2 100644
 --- a/crates/winc-i18n/locales/zh-CN/settings.ftl
 +++ b/crates/winc-i18n/locales/zh-CN/settings.ftl
 @@ -295,2 +295,3 @@ settings-split-preview-position-top = 上方
@@ -1897,10 +1784,6 @@ index e2cfd18..c19c692 100644
  settings-updates-latest = Winc 已是最新版本
 +settings-updates-title = 有可用更新
  settings-updates-found = 有可用的新版本：{ $version }
-@@ -538,2 +541,3 @@ settings-updates-found-pacman = 有可用的新版本：{ $version }，运行 su
- settings-updates-found-scoop = 有可用的新版本：{ $version }，运行 scoop update winc 更新
-+settings-updates-found-brew = 有可用的新版本：{ $version }，运行 brew upgrade --cask nibloom 更新
- settings-updates-failed = 无法检查更新，请稍后重试
 diff --git a/crates/winc-i18n/locales/zh-CN/workspace.ftl b/crates/winc-i18n/locales/zh-CN/workspace.ftl
 index 9e0eec5..91c328a 100644
 --- a/crates/winc-i18n/locales/zh-CN/workspace.ftl
@@ -1910,7 +1793,7 @@ index 9e0eec5..91c328a 100644
 +workspace-picker-start-failed = 无法启动 Windows 文件选择器，请重启 Nibloom 后重试。
  workspace-open-folder-failed = 无法打开目录「{ $name }」：{ $error }
 diff --git a/crates/winc-i18n/locales/zh-Hant/settings.ftl b/crates/winc-i18n/locales/zh-Hant/settings.ftl
-index db0c97e..a6b6f26 100644
+index db0c97e..d1112b1 100644
 --- a/crates/winc-i18n/locales/zh-Hant/settings.ftl
 +++ b/crates/winc-i18n/locales/zh-Hant/settings.ftl
 @@ -295,2 +295,3 @@ settings-split-preview-position-top = 上方
@@ -1919,16 +1802,12 @@ index db0c97e..a6b6f26 100644
  settings-system-title-bar = 系統標題欄
 @@ -517,2 +518,3 @@ settings-markdown-image-name-desc = 不含副檔名，可用 { "${filename}" } 
  settings-check-updates-desc = 啟動時及每天檢查一次，有新版本時在狀態列提示
-+settings-auto-update-desc = 在下載背景更新，結束 Nibloom 時安裝
++settings-auto-update-desc = 在背景下載更新，結束 Nibloom 時安裝
  settings-system-title-bar-desc = 由桌面環境繪製標題欄和視窗邊框
 @@ -534,2 +536,3 @@ settings-updates-checking = 正在檢查更新…
  settings-updates-latest = Winc 已是最新版本
 +settings-updates-title = 有可用更新
  settings-updates-found = 有可用的新版本：{ $version }
-@@ -538,2 +541,3 @@ settings-updates-found-pacman = 有可用的新版本：{ $version }，執行 su
- settings-updates-found-scoop = 有可用的新版本：{ $version }，執行 scoop update winc 更新
-+settings-updates-found-brew = 有可用的新版本：{ $version }，執行 brew upgrade --cask nibloom 更新
- settings-updates-failed = 無法檢查更新，請稍後重試
 diff --git a/crates/winc-i18n/locales/zh-Hant/workspace.ftl b/crates/winc-i18n/locales/zh-Hant/workspace.ftl
 index 5425d3c..b9bf317 100644
 --- a/crates/winc-i18n/locales/zh-Hant/workspace.ftl

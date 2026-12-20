@@ -4,6 +4,7 @@ pub mod update;
 
 use nsh_core::prelude::*;
 use nsh_core::runtime::{UpdatePromptOptions, prompt_for_update};
+use winc_config::update::Channel;
 
 /// The application's root component.
 ///
@@ -14,23 +15,25 @@ pub fn App() -> impl IntoElement {
     winc_backend::remote::forbid_blocking();
     let (config, _) = winc_config::Config::load();
     let channel = winc_config::update::channel();
-    if channel.notify_only() {
-        update::install_presenter(channel);
-    } else if let Some(data_dir) = nsh_core::element::data_dir() {
-        winc_config::update::sync_prompt_preferences(
-            &config,
-            channel,
-            &data_dir.join("updates").join("prompt.json"),
-        );
-    }
-    if config.update_auto_check != Some(false) {
-        if channel.notify_only() {
-            spawn(update::prompt_for_update_notify_only());
-        } else {
-            spawn(prompt_for_update(
-                UpdatePromptOptions::default().quiet(true),
-            ));
+    match channel {
+        Channel::Direct => {
+            let prompt_path = nsh_core::element::data_dir()
+                .map(|dir| dir.join("updates").join("prompt.json"));
+            let quiet = prompt_path.as_deref().map_or(true, |path| {
+                winc_config::update::sync_prompt_preferences(&config, path)
+            });
+            if config.update_auto_check != Some(false) {
+                spawn(prompt_for_update(
+                    UpdatePromptOptions::default().quiet(quiet),
+                ));
+            }
         }
+        Channel::Scoop => {
+            if config.update_auto_check != Some(false) {
+                spawn(update::check_scoop_update());
+            }
+        }
+        Channel::Development => {}
     }
     winit::nsh::root()
 }

@@ -26,8 +26,7 @@ if subprocess.run(["git", "-C", checkout, "cat-file", "-e", rev]).returncode:
     git("fetch", "--depth=1", source["git"], rev)
 git("config", "core.autocrlf", "false")
 git("checkout", "-qf", "--detach", rev)
-git("clean", "-qfd")
-git("apply", root / "scripts/nibloom.patch")
+git("apply", "--index", root / "scripts/nibloom.patch")
 
 app = checkout / "crates/winc-app"
 manifest = app / "Cargo.toml"

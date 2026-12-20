@@ -1,19 +1,19 @@
 //! Channel-aware update behavior on top of NSH's updater.
 //!
-//! Nibloom uses NSH to check GitHub Releases and, on channels that can update
-//! themselves, to download and install the update when the app quits. Scoop and
-//! Homebrew installs get a read-only update configuration: NSH still checks
-//! the release, but the installed layout never counts as an installation it
-//! may replace, and the presenter only shows the new version and the package
-//! manager command.
+//! Direct installs use NSH's updater. Scoop installs only read the release
+//! manifest and show a localized notice; NSH's installer is disabled for them.
 
 use std::path::{Path, PathBuf};
 
-use nsh_core::element::{AlertDialogRequest, DialogButton, DialogButtonStyle};
+use nsh_core::element::{AlertDialogRequest, DialogButton, DialogButtonStyle, blocking};
 use nsh_core::image::loader::AssetBase;
-use nsh_core::prelude::spawn;
-use nsh_core::runtime::{UpdatePromptOptions, prompt_for_update};
-use winc_config::update::{Channel, PromptPreferences};
+use winc_config::update::{APP_ID, Channel};
+
+/// The release manifest written by `scripts/update-manifest.sh`.
+const LATEST_MANIFEST_URL: &str =
+    concat!(env!("CARGO_PKG_REPOSITORY"), "/releases/latest/download/latest.json");
+const MANIFEST_TIMEOUT: u64 = 15;
+const MANIFEST_LIMIT: u64 = 128 * 1024;
 
 /// The bundled `nsh/assets` directory for `exe`, when one exists.
 pub fn assets_dir(exe: &Path) -> Option<PathBuf> {
@@ -27,120 +27,107 @@ pub fn assets_dir(exe: &Path) -> Option<PathBuf> {
     assets.is_dir().then_some(assets)
 }
 
-/// The asset base passed to NSH for this channel.
-///
-/// Package-managed channels get a shadow `nsh-updater.json` whose bytes differ
-/// from the installed package's copy. NSH compares the bytes to decide whether
-/// the running app is an installation it can replace, so this makes
-/// `can_install` false: no download, no install, no restart and no automatic
-/// install even when an old preference says so.
+/// The asset base passed to NSH. Scoop and development builds have none, so
+/// NSH's installer is disabled for them.
 pub fn asset_base(exe: &Path, channel: Channel) -> Option<AssetBase> {
-    if channel == Channel::Development {
+    if channel != Channel::Direct {
         return None;
     }
-    let assets = assets_dir(exe)?;
-    if !channel.notify_only() {
-        return Some(AssetBase::Directory(assets));
-    }
-    let cache = winc_config::files::cache_dir()?;
-    let shadow = cache
-        .join("update-assets")
-        .join(match channel {
-            Channel::Scoop => "scoop",
-            Channel::Homebrew => "homebrew",
-            _ => "managed",
-        });
-    match shadow_asset_base(&assets, &shadow) {
-        Ok(base) => base,
-        Err(error) => {
-            eprintln!("nibloom: cannot prepare read-only update configuration: {error}");
-            None
-        }
+    assets_dir(exe).map(AssetBase::Directory)
+}
+
+/// Checks the Scoop release manifest read-only and shows a localized notice.
+pub async fn check_scoop_update() {
+    let found = blocking(|| {
+        check_scoop_manifest(
+            |url| {
+                winc_app::fetch_url(url, MANIFEST_TIMEOUT, Some(MANIFEST_LIMIT))
+                    .and_then(|bytes| String::from_utf8(bytes).map_err(|error| error.to_string()))
+            },
+            env!("CARGO_PKG_VERSION"),
+        )
+    })
+    .await;
+    if let Ok(Ok(Some(version))) = found {
+        notify_update(&version).await;
     }
 }
 
-/// Writes a shadow update configuration that differs from the installed one
-/// by a trailing newline and puts it before the bundled assets.
-pub fn shadow_asset_base(assets: &Path, shadow: &Path) -> std::io::Result<Option<AssetBase>> {
-    let config = match std::fs::read(assets.join("nsh-updater.json")) {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(error),
+fn check_scoop_manifest(
+    fetch: impl FnOnce(&str) -> Result<String, String>,
+    current: &str,
+) -> Result<Option<String>, String> {
+    let manifest = fetch(LATEST_MANIFEST_URL)?;
+    Ok(scoop_update_version(&manifest, current))
+}
+
+fn scoop_update_version(manifest: &str, current: &str) -> Option<String> {
+    let json = winc_config::Json::parse(manifest)?;
+    if json.get("id").and_then(winc_config::Json::as_str) != Some(APP_ID) {
+        return None;
+    }
+    let platforms = json.get("platforms")?.as_object()?;
+    let windows = platforms.get("windows-x86_64")?.as_object()?;
+    let url = windows.get("url").and_then(winc_config::Json::as_str)?;
+    if url.is_empty() {
+        return None;
+    }
+    let version = json.get("version").and_then(winc_config::Json::as_str)?;
+    (date_version(version)? > date_version(current)?).then(|| version.to_owned())
+}
+
+/// Parses `YYYY.MDD.REV` as numeric `(year, month * 100 + day, revision)`.
+fn date_version(version: &str) -> Option<(u64, u64, u64)> {
+    let mut parts = version.split('.');
+    let year = parts.next()?;
+    let month_day = parts.next()?;
+    let revision = parts.next()?;
+    if parts.next().is_some()
+        || year.len() != 4
+        || !year.bytes().all(|byte| byte.is_ascii_digit())
+        || !month_day.bytes().all(|byte| byte.is_ascii_digit())
+        || revision.is_empty()
+        || !revision.bytes().all(|byte| byte.is_ascii_digit())
+    {
+        return None;
+    }
+    let (month, day) = match month_day.len() {
+        3 => (&month_day[..1], &month_day[1..]),
+        4 => (&month_day[..2], &month_day[2..]),
+        _ => return None,
     };
-    std::fs::create_dir_all(shadow)?;
-    let mut shadow_config = config;
-    shadow_config.push(b'\n');
-    std::fs::write(shadow.join("nsh-updater.json"), shadow_config)?;
-    Ok(Some(AssetBase::Directories(vec![
-        shadow.to_path_buf(),
-        assets.to_path_buf(),
-    ])))
-}
-
-/// Runs NSH's quiet update check for a channel that may only notify.
-///
-/// A historical `automatic: true` in NSH's `prompt.json` is disabled for the
-/// duration of the check and restored afterwards. Together with the shadow
-/// update configuration this keeps `can_install` false, so NSH cannot take
-/// the automatic download and install-on-quit path even if the shadow file
-/// disappears.
-pub async fn prompt_for_update_notify_only() {
-    let _restore = suppress_prompt_automatic(winc_config::update::nsh_prompt_path());
-    prompt_for_update(UpdatePromptOptions::default().quiet(true)).await;
-}
-
-fn suppress_prompt_automatic(path: Option<PathBuf>) -> RestorePrompt {
-    let saved = path
-        .filter(|path| PromptPreferences::load(path).automatic)
-        .and_then(|path| std::fs::read(&path).ok().map(|bytes| (path, bytes)));
-    if let Some((path, _)) = &saved {
-        let _ = winc_config::update::set_prompt_automatic(path, false);
+    if month.starts_with('0') {
+        return None;
     }
-    RestorePrompt(saved)
-}
-
-struct RestorePrompt(Option<(PathBuf, Vec<u8>)>);
-
-impl Drop for RestorePrompt {
-    fn drop(&mut self) {
-        if let Some((path, bytes)) = &self.0 {
-            let _ = std::fs::write(path, bytes);
-        }
+    let month: u64 = month.parse().ok()?;
+    let day: u64 = day.parse().ok()?;
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return None;
     }
+    Some((year.parse().ok()?, month * 100 + day, revision.parse().ok()?))
 }
 
-/// Shows a localized notice for channels that cannot update themselves. It
-/// never calls `download`, `install_*` or `open_url`.
-pub fn install_presenter(channel: Channel) {
-    nsh_core::runtime::set_update_presenter(move |prompt| {
-        let title = winc_config::update::update_available_title();
-        let message = winc_config::update::update_available_message(channel, &prompt.version);
-        let close = winc_config::update::update_available_close();
-        let request = AlertDialogRequest {
-            id: 0,
-            title: Some(title),
-            message: Some(message),
-            buttons: vec![DialogButton {
-                text: close,
-                style: DialogButtonStyle::Default,
-            }],
-            cancelable: true,
-            sheet: false,
-            input: None,
-        };
-        let answer = nsh_core::element::dialog(request);
-        spawn(async move {
-            let _ = answer.await;
-        });
-        true
-    });
+async fn notify_update(version: &str) {
+    let request = AlertDialogRequest {
+        id: 0,
+        title: Some(winc_config::update::update_available_title()),
+        message: Some(winc_config::update::update_available_message(version)),
+        buttons: vec![DialogButton {
+            text: winc_config::update::update_available_close(),
+            style: DialogButtonStyle::Default,
+        }],
+        cancelable: true,
+        sheet: false,
+        input: None,
+    };
+    let _ = nsh_core::element::dialog(request).await;
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicU64, Ordering};
-    use winc_config::update::{self, Platform, PromptPreferences};
+    use winc_config::update::{self, Platform, prompt_automatic};
 
     struct TempDir(PathBuf);
 
@@ -178,65 +165,38 @@ mod tests {
     }
 
     #[test]
-    fn detects_scoop_and_other_channels() {
+    fn detects_scoop_and_direct_channels() {
         let temp = TempDir::new("channels");
 
         let scoop = temp.path().join("scoop/apps/nibloom/current");
         package_at(&scoop.join("nsh"));
         std::fs::write(scoop.join("scoop-install.json"), "{}").unwrap();
         let exe = scoop.join("nibloom.exe");
-        assert_eq!(
-            update::detect(Platform::Windows, &exe, None, None),
-            Channel::Scoop
-        );
+        assert_eq!(update::detect(Platform::Windows, &exe), Channel::Scoop);
+        assert!(asset_base(&exe, Channel::Scoop).is_none());
 
         let old_scoop = temp.path().join("old-scoop/current");
         package_at(&old_scoop.join("nsh"));
         std::fs::write(old_scoop.join("install.json"), "{}").unwrap();
         std::fs::write(old_scoop.join("manifest.json"), "{}").unwrap();
         let exe = old_scoop.join("nibloom.exe");
-        assert_eq!(
-            update::detect(Platform::Windows, &exe, None, None),
-            Channel::Scoop
-        );
+        assert_eq!(update::detect(Platform::Windows, &exe), Channel::Scoop);
 
-        let standalone = temp.path().join("standalone");
-        package_at(&standalone.join("nsh"));
-        let exe = standalone.join("nibloom.exe");
-        assert_eq!(
-            update::detect(Platform::Windows, &exe, None, None),
-            Channel::Standalone
-        );
+        let windows = temp.path().join("windows");
+        package_at(&windows.join("nsh"));
+        let exe = windows.join("nibloom.exe");
+        assert_eq!(update::detect(Platform::Windows, &exe), Channel::Direct);
+        assert!(asset_base(&exe, Channel::Direct).is_some());
 
-        let home = temp.path().join("home");
-        let v1 = home.join(".local/opt/nibloom/v1");
-        package_at(&v1.join("nsh"));
-        let exe = v1.join("nibloom");
-        assert_eq!(
-            update::detect(Platform::Linux, &exe, Some(&home), None),
-            Channel::LinuxInstaller
-        );
-        let linux_standalone = temp.path().join("linux-standalone");
-        package_at(&linux_standalone.join("nsh"));
-        let exe = linux_standalone.join("nibloom");
-        assert_eq!(
-            update::detect(Platform::Linux, &exe, Some(&home), None),
-            Channel::Standalone
-        );
+        let linux = temp.path().join("linux");
+        package_at(&linux.join("nsh"));
+        let exe = linux.join("nibloom");
+        assert_eq!(update::detect(Platform::Linux, &exe), Channel::Direct);
 
         let app = temp.path().join("Nibloom.app");
         let exe = app.join("Contents/MacOS/nibloom");
         package_at(&app.join("Contents/Resources/nsh"));
-        assert_eq!(
-            update::detect(Platform::MacOs, &exe, Some(&home), None),
-            Channel::Standalone
-        );
-        let prefix = temp.path().join("homebrew");
-        std::fs::create_dir_all(prefix.join("Caskroom/nibloom/1.0.0")).unwrap();
-        assert_eq!(
-            update::detect(Platform::MacOs, &exe, Some(&home), Some(&prefix)),
-            Channel::Homebrew
-        );
+        assert_eq!(update::detect(Platform::MacOs, &exe), Channel::Direct);
         #[cfg(unix)]
         {
             std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
@@ -245,84 +205,93 @@ mod tests {
             std::fs::create_dir_all(&bin).unwrap();
             let cli = bin.join("nibloom");
             std::os::unix::fs::symlink(&exe, &cli).unwrap();
-            assert_eq!(
-                update::detect(Platform::MacOs, &cli, Some(&home), Some(&prefix)),
-                Channel::Homebrew
-            );
+            assert_eq!(update::detect(Platform::MacOs, &cli), Channel::Direct);
         }
 
         let dev = temp.path().join("target/debug/nibloom");
-        assert_eq!(
-            update::detect(Platform::Linux, &dev, Some(&home), None),
-            Channel::Development
-        );
+        assert_eq!(update::detect(Platform::Linux, &dev), Channel::Development);
         assert!(asset_base(&dev, Channel::Development).is_none());
     }
 
+    fn manifest(id: &str, version: &str, platforms: &str) -> String {
+        format!(r#"{{"id":"{id}","version":"{version}","platforms":{platforms}}}"#)
+    }
+
+    const WINDOWS: &str =
+        r#"{"windows-x86_64":{"url":"https://example.invalid/nibloom.zip","sha256":"abc","size":3}}"#;
+
     #[test]
-    fn managed_channels_reject_auto_update_and_history() {
-        let temp = TempDir::new("policy");
-        let prompt = temp.path().join("updates/prompt.json");
-        std::fs::create_dir_all(prompt.parent().unwrap()).unwrap();
-        std::fs::write(&prompt, r#"{"skipped":"1.0.0","automatic":true}"#).unwrap();
+    fn scoop_manifest_checks_id_platform_and_numeric_version() {
+        let current = "2026.1220.1";
+        let valid = manifest(APP_ID, "2026.1221.0", WINDOWS);
+        assert_eq!(
+            scoop_update_version(&valid, current),
+            Some("2026.1221.0".to_owned())
+        );
+        assert_eq!(scoop_update_version(&valid, "2026.1221.0"), None);
+        assert_eq!(
+            scoop_update_version(&manifest(APP_ID, "2026.1219.9", WINDOWS), current),
+            None
+        );
+        assert_eq!(
+            scoop_update_version(&manifest("other.app", "2026.1221.0", WINDOWS), current),
+            None
+        );
+        assert_eq!(
+            scoop_update_version(
+                &manifest(APP_ID, "2026.1221.0", r#"{"linux-x86_64":{}}"#),
+                current
+            ),
+            None
+        );
+        assert_eq!(
+            scoop_update_version(
+                &manifest(APP_ID, "2026.1221.0", r#"{"windows-x86_64":{}}"#),
+                current
+            ),
+            None
+        );
+        assert_eq!(
+            scoop_update_version(&manifest(APP_ID, "2026.1221", WINDOWS), current),
+            None
+        );
 
-        let mut config = winc_config::Config::default();
-        for channel in [Channel::Scoop, Channel::Homebrew] {
-            assert!(!channel.supports_auto_update());
-            assert!(channel.notify_only());
-            update::sync_prompt_preferences(&config, channel, &prompt);
-            assert!(PromptPreferences::load(&prompt).automatic);
-            assert!(!update::auto_update(&config, channel, Some(&prompt)));
-            config.update_auto_update = Some(true);
-            update::sync_prompt_preferences(&config, channel, &prompt);
-            assert!(!update::auto_update(&config, channel, Some(&prompt)));
-        }
-
-        let mut config = winc_config::Config::default();
-        for channel in [Channel::Standalone, Channel::LinuxInstaller] {
-            assert!(update::auto_update(&config, channel, Some(&prompt)));
-            config.update_auto_update = Some(false);
-            update::sync_prompt_preferences(&config, channel, &prompt);
-            let prefs = PromptPreferences::load(&prompt);
-            assert!(!prefs.automatic);
-            assert_eq!(prefs.skipped.as_deref(), Some("1.0.0"));
-            assert!(!update::auto_update(&config, channel, Some(&prompt)));
-            config.update_auto_update = Some(true);
-            update::sync_prompt_preferences(&config, channel, &prompt);
-            assert!(PromptPreferences::load(&prompt).automatic);
-            assert!(update::auto_update(&config, channel, Some(&prompt)));
-        }
+        let cross_month = manifest(APP_ID, "2026.1001.0", WINDOWS);
+        assert_eq!(
+            scoop_update_version(&cross_month, "2026.930.1"),
+            Some("2026.1001.0".to_owned())
+        );
+        assert_eq!(
+            scoop_update_version(&manifest(APP_ID, "2026.930.1", WINDOWS), "2026.1001.0"),
+            None
+        );
+        assert_eq!(
+            scoop_update_version(&manifest(APP_ID, "2027.101.0", WINDOWS), "2026.1231.0"),
+            Some("2027.101.0".to_owned())
+        );
     }
 
     #[test]
-    fn shadow_config_changes_only_the_install_identity() {
-        let temp = TempDir::new("shadow");
-        let assets = temp.path().join("assets");
-        std::fs::create_dir_all(&assets).unwrap();
-        let original = br#"{"id":"dev.nibloom.app","version":"1.0.0","github":"4fuu/nibloom"}"#;
-        std::fs::write(assets.join("nsh-updater.json"), original).unwrap();
-        std::fs::write(assets.join("icon.svg"), "<svg/>").unwrap();
-        let shadow = temp.path().join("shadow");
+    fn scoop_check_only_fetches_latest_manifest_and_leaves_preferences() {
+        let temp = TempDir::new("scoop");
+        let prompt = temp.path().join("updates/prompt.json");
+        std::fs::create_dir_all(prompt.parent().unwrap()).unwrap();
+        let original = br#"{"automatic":true,"skipped":"1.0.0"}"#;
+        std::fs::write(&prompt, original).unwrap();
 
-        let base = shadow_asset_base(&assets, &shadow).unwrap().unwrap();
-        let AssetBase::Directories(dirs) = &base else {
-            panic!("expected directories");
-        };
-        assert_eq!(dirs, &[shadow.clone(), assets.clone()]);
-        assert_eq!(base.file("nsh-updater.json"), Some(shadow.join("nsh-updater.json")));
-        assert_eq!(base.file("icon.svg"), Some(assets.join("icon.svg")));
-        // The shadow config parses as JSON with the same values, but differs
-        // in bytes from the installed copy NSH compares against.
-        let shadow_bytes = std::fs::read(shadow.join("nsh-updater.json")).unwrap();
-        assert_ne!(shadow_bytes, original);
-        assert!(winc_config::Json::parse(std::str::from_utf8(&shadow_bytes).unwrap()).is_some());
-        assert_eq!(
-            winc_config::Json::parse(std::str::from_utf8(&shadow_bytes).unwrap())
-                .unwrap()
-                .get("id")
-                .and_then(winc_config::Json::as_str),
-            Some("dev.nibloom.app")
+        let mut requested = Vec::new();
+        let result = check_scoop_manifest(
+            |url| {
+                requested.push(url.to_owned());
+                Ok(manifest(APP_ID, "2026.1221.0", WINDOWS))
+            },
+            "2026.1220.1",
         );
+        assert_eq!(result, Ok(Some("2026.1221.0".to_owned())));
+        assert_eq!(requested, vec![LATEST_MANIFEST_URL]);
+        assert!(LATEST_MANIFEST_URL.ends_with("/releases/latest/download/latest.json"));
+        assert_eq!(std::fs::read(&prompt).unwrap(), original.as_slice());
+        assert!(prompt_automatic(&prompt));
     }
 
     #[test]
@@ -344,76 +313,42 @@ mod tests {
     }
 
     #[test]
-    fn notify_only_prompt_disables_and_restores_history() {
+    fn sync_prompt_preferences_safely_disables_auto_update() {
         let temp = TempDir::new("prompt");
         let path = temp.path().join("updates/prompt.json");
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         let original = br#"{"automatic":true,"skipped":"1.0.0"}"#;
         std::fs::write(&path, original).unwrap();
 
-        {
-            let _restore = suppress_prompt_automatic(Some(path.clone()));
-            let prefs = PromptPreferences::load(&path);
-            assert!(!prefs.automatic);
-            assert_eq!(prefs.skipped.as_deref(), Some("1.0.0"));
-        }
+        let mut config = winc_config::Config::default();
+        assert!(update::sync_prompt_preferences(&config, &path));
         assert_eq!(std::fs::read(&path).unwrap(), original.as_slice());
 
-        std::fs::write(&path, br#"{"automatic":false}"#).unwrap();
-        let _restore = suppress_prompt_automatic(Some(path.clone()));
-        assert_eq!(
-            std::fs::read(&path).unwrap(),
-            br#"{"automatic":false}"#.as_slice()
-        );
-    }
+        config.update_auto_update = Some(false);
+        assert!(update::sync_prompt_preferences(&config, &path));
+        assert!(!prompt_automatic(&path));
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("\"skipped\": \"1.0.0\""), "{text}");
 
-    #[test]
-    fn managed_notices_include_version_and_command() {
-        let scoop = update::update_available_message(Channel::Scoop, "2026.1220.2");
-        assert!(scoop.contains("2026.1220.2"), "{scoop}");
-        assert!(scoop.contains("scoop update nibloom"), "{scoop}");
-        let brew = update::update_available_message(Channel::Homebrew, "2026.1220.2");
-        assert!(brew.contains("2026.1220.2"), "{brew}");
-        assert!(brew.contains("brew upgrade --cask nibloom"), "{brew}");
-        assert!(!update::update_available_title().is_empty());
-        assert!(!update::update_available_close().is_empty());
-    }
+        config.update_auto_update = Some(true);
+        assert!(update::sync_prompt_preferences(&config, &path));
+        assert!(prompt_automatic(&path));
 
-    #[test]
-    fn new_messages_exist_in_all_three_languages() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-        for (locale, auto, desc, title, brew) in [
-            (
-                "en-US",
-                "Install Updates Automatically",
-                "Download updates in the background and install them when Nibloom quits",
-                "Update Available",
-                "brew upgrade --cask nibloom",
-            ),
-            (
-                "zh-CN",
-                "自动安装更新",
-                "在后台下载更新，退出 Nibloom 时安装",
-                "有可用更新",
-                "brew upgrade --cask nibloom",
-            ),
-            (
-                "zh-Hant",
-                "自動安裝更新",
-                "在下載背景更新，結束 Nibloom 時安裝",
-                "有可用更新",
-                "brew upgrade --cask nibloom",
-            ),
-        ] {
-            let path = root.join(format!(
-                ".upstream/crates/winc-i18n/locales/{locale}/settings.ftl"
-            ));
-            let text = std::fs::read_to_string(&path).unwrap();
-            assert!(text.contains(&format!("settings-auto-update = {auto}\n")), "{locale}");
-            assert!(text.contains(&format!("settings-auto-update-desc = {desc}\n")), "{locale}");
-            assert!(text.contains(&format!("settings-updates-title = {title}\n")), "{locale}");
-            assert!(text.contains("settings-updates-found-brew = "), "{locale}");
-            assert!(text.contains(brew), "{locale}");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o444)).unwrap();
+            config.update_auto_update = Some(false);
+            assert!(!update::sync_prompt_preferences(&config, &path));
+            assert!(prompt_automatic(&path));
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
         }
+    }
+
+    #[test]
+    fn scoop_notice_contains_version_and_command() {
+        let message = update::update_available_message("2026.1221.0");
+        assert!(message.contains("2026.1221.0"), "{message}");
+        assert!(message.contains("scoop update nibloom"), "{message}");
     }
 }

@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# The cask updates itself; keep the declaration when updating the cask.
+grep -q '^  auto_updates true$' Casks/nibloom.rb
+
 tag=v$(jq -r .version nsh.json)
 base="https://github.com/$(jq -r .updater.github nsh.json)/releases/download/$tag"
 asset() {
