@@ -1131,6 +1131,7 @@ impl FontSystemInner {
     }
 
     fn char_advance(&mut self, font: Font, c: char) -> f32 {
+        self.sync_generation();
         let key = (font_key(font), c);
         if let Some(&width) = self.char_cache.get(&key) {
             return width;

@@ -508,7 +508,7 @@ impl<'a> Frame<'a> {
         true
     }
 
-    fn flush_pending_text(&mut self) {
+    pub(crate) fn flush_pending_text(&mut self) {
         let Some(run) = self.pending_text.take() else {
             return;
         };
@@ -1492,161 +1492,6 @@ impl<'a> Frame<'a> {
         self.push_text_now(draw_font, (x + offset, baseline), single, color, clip);
     }
 
-    /// Draws `run` one character per cell of `cell` logical pixels from `x`.
-    ///
-    /// ASCII letters and digits with stable one-cell advances are buffered
-    /// into shared text runs; spaces, controls, punctuation, non-ASCII
-    /// characters and characters with different advances keep the per-cell
-    /// path so columns and shaping stay unchanged.
-    #[allow(clippy::too_many_arguments)]
-    pub fn cell_ascii_run(
-        &mut self,
-        font: Font,
-        (x, baseline): (f32, f32),
-        cell: f32,
-        run: &str,
-        color: Color,
-        clip: Rect,
-    ) {
-        if run.is_empty() {
-            return;
-        }
-        let faded = self.faded(color);
-        if faded.a <= 0.0 {
-            return;
-        }
-        if !self.on_screen || self.cpu_active {
-            for (col, c) in run.chars().enumerate() {
-                let at = (x + col as f32 * cell, baseline);
-                self.cell_char(font, at, cell, 1, c, color, clip);
-            }
-            return;
-        }
-        let cell_ok = cell.is_finite() && cell > 0.0;
-        let mut batch = String::new();
-        let mut batch_font = font;
-        let mut batch_x = 0.0f32;
-        let mut batch_cols = 0usize;
-        for (col, c) in run.chars().enumerate() {
-            let at_x = x + col as f32 * cell;
-            if c.is_ascii_alphanumeric() && cell_ok {
-                let (draw_font, new_advance) = self.cell_size(font, cell, c);
-                let offset = ((cell - new_advance) / 2.0).max(0.0);
-                let single =
-                    offset == 0.0 && (new_advance - cell).abs() <= TEXT_RUN_EPS;
-                if single {
-                    if !batch.is_empty()
-                        && batch_font == draw_font
-                        && batch.len() < TEXT_RUN_MAX
-                    {
-                        batch.push(c);
-                        batch_cols += 1;
-                        continue;
-                    }
-                    self.flush_ascii_batch(
-                        batch_font,
-                        batch_x,
-                        cell,
-                        &mut batch,
-                        batch_cols,
-                        baseline,
-                        color,
-                        clip,
-                    );
-                    batch_font = draw_font;
-                    batch_x = at_x;
-                    batch.push(c);
-                    batch_cols = 1;
-                } else {
-                    self.flush_ascii_batch(
-                        batch_font,
-                        batch_x,
-                        cell,
-                        &mut batch,
-                        batch_cols,
-                        baseline,
-                        color,
-                        clip,
-                    );
-                    self.cell_char(font, (at_x, baseline), cell, 1, c, color, clip);
-                }
-            } else if c.is_ascii_whitespace() || c.is_ascii_control() {
-                self.flush_ascii_batch(
-                    batch_font,
-                    batch_x,
-                    cell,
-                    &mut batch,
-                    batch_cols,
-                    baseline,
-                    color,
-                    clip,
-                );
-            } else {
-                self.flush_ascii_batch(
-                    batch_font,
-                    batch_x,
-                    cell,
-                    &mut batch,
-                    batch_cols,
-                    baseline,
-                    color,
-                    clip,
-                );
-                self.cell_char(font, (at_x, baseline), cell, 1, c, color, clip);
-            }
-        }
-        self.flush_ascii_batch(
-            batch_font,
-            batch_x,
-            cell,
-            &mut batch,
-            batch_cols,
-            baseline,
-            color,
-            clip,
-        );
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn flush_ascii_batch(
-        &mut self,
-        font: Font,
-        x0: f32,
-        cell: f32,
-        batch: &mut String,
-        cols: usize,
-        baseline: f32,
-        color: Color,
-        clip: Rect,
-    ) {
-        if cols == 0 || batch.is_empty() {
-            batch.clear();
-            return;
-        }
-        let measured = if cols == 1 {
-            cell
-        } else {
-            self.fonts.measure(font, batch)
-        };
-        let target = cols as f32 * cell;
-        if cols == 1 || (measured - target).abs() <= TEXT_RUN_EPS * cols as f32 {
-            self.push_text_now(font, (x0, baseline), batch, color, clip);
-        } else {
-            for (i, c) in batch.chars().enumerate() {
-                let mut buf = [0u8; 4];
-                let single = c.encode_utf8(&mut buf);
-                self.push_text_now(
-                    font,
-                    (x0 + i as f32 * cell, baseline),
-                    single,
-                    color,
-                    clip,
-                );
-            }
-        }
-        batch.clear();
-    }
-
     /// Draws `text` shaped in `cells` cells, centered when narrower.
     #[allow(clippy::too_many_arguments)]
     pub fn cell_text(
@@ -1792,6 +1637,7 @@ fn adjacent_draws_share_only_identical_clips() {
     assert_eq!(ops, "[CFF][CCF]F");
 }
 
+#[cfg(test)]
 fn fill_texts(drawing: &nsh_core::canvas::Drawing) -> Vec<(String, f32)> {
     drawing
         .ops
@@ -1846,7 +1692,7 @@ fn on_screen_ascii_cells_batch_into_words_and_reuse_font_state() {
 }
 
 #[test]
-fn cell_ascii_run_batches_alnum_and_keeps_marks_separate() {
+fn on_screen_cell_char_batches_alnum_and_keeps_marks_separate() {
     use nsh_core::element::Painter;
 
     let fonts = FontSystem::new(&crate::FontSet::default()).unwrap();
@@ -1855,7 +1701,9 @@ fn cell_ascii_run_batches_alnum_and_keeps_marks_separate() {
     let font = Font::mono(12.0);
     let cell = frame.metrics(font).on_pixel_grid(1.0).cell;
     let color = Color::hex(0xffffff);
-    frame.cell_ascii_run(font, (10.0, 30.0), cell, "a中b e\u{301}->==", color, bounds);
+    for (col, c) in "a中b e\u{301}->==".chars().enumerate() {
+        frame.cell_char(font, (10.0 + col as f32 * cell, 30.0), cell, 1, c, color, bounds);
+    }
     let FrameEnd::Nsh(drawing) = frame.finish() else { panic!() };
     let texts = fill_texts(&drawing);
     let strings: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
@@ -1883,12 +1731,17 @@ fn text_state_reuse_follows_canvas_save_and_restore() {
     let mut frame = make();
     let cell = frame.metrics(font).on_pixel_grid(1.0).cell;
     let clip = Rect::new(5.0, 5.0, 120.0, 40.0);
+    let draw = |frame: &mut Frame, (x, y): (f32, f32), text: &str, clip: Rect| {
+        for (col, c) in text.chars().enumerate() {
+            frame.cell_char(font, (x + col as f32 * cell, y), cell, 1, c, color, clip);
+        }
+    };
 
-    frame.cell_ascii_run(font, (10.0, 30.0), cell, "ab", color, bounds);
+    draw(&mut frame, (10.0, 30.0), "ab", bounds);
     frame.within(clip, |frame| {
-        frame.cell_ascii_run(font, (10.0, 30.0), cell, "cd", color, clip);
+        draw(frame, (10.0, 30.0), "cd", clip);
     });
-    frame.cell_ascii_run(font, (10.0, 30.0), cell, "ef", color, bounds);
+    draw(&mut frame, (10.0, 30.0), "ef", bounds);
     let FrameEnd::Nsh(drawing) = frame.finish() else { panic!() };
     assert_eq!(
         drawing.ops.iter().filter(|op| matches!(op, CanvasOp::Font(_))).count(),
@@ -1904,9 +1757,9 @@ fn text_state_reuse_follows_canvas_save_and_restore() {
 
     let mut frame = make();
     frame.within(clip, |frame| {
-        frame.cell_ascii_run(font, (10.0, 30.0), cell, "ab", color, clip);
+        draw(frame, (10.0, 30.0), "ab", clip);
     });
-    frame.cell_ascii_run(font, (10.0, 60.0), cell, "cd", color, bounds);
+    draw(&mut frame, (10.0, 60.0), "cd", bounds);
     let FrameEnd::Nsh(drawing) = frame.finish() else { panic!() };
     assert_eq!(
         drawing.ops.iter().filter(|op| matches!(op, CanvasOp::Font(_))).count(),
