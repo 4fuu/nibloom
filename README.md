@@ -4,7 +4,7 @@
 
 Nibloom is a Rust code editor for Windows, macOS and Linux. It runs on [Native Shell](https://github.com/longbridge/nsh) and keeps Winc’s layout, themes and editing behavior, with Kubai line icons and bundled fonts for English and Chinese.
 
-**Release status:** [2026.1219.0](https://github.com/4fuu/nibloom/releases/tag/v2026.1219.0) still displays the original name and icon. Build from source to try the new branding. Nibloom keeps its own settings and session data. Existing `.winc` project files and plugin manifests remain compatible.
+Upgrading from Winc on NSH? Nibloom keeps its own settings and session data. Existing `.winc` project files and plugin manifests remain compatible. See the [latest release](https://github.com/4fuu/nibloom/releases/latest) for downloads and release notes.
 
 ## Install
 
@@ -40,7 +40,7 @@ Open **Nibloom** from the applications menu or run `~/.local/bin/nibloom`. Rerun
 
 ## Updates
 
-Starting with the first package after `2026.1219.0`, standalone builds check GitHub Releases at launch through NSH. Turn off automatic checks in Settings → About. NSH verifies the download against the release manifest before installation. **Keep the app in a dedicated directory.** The updater replaces that directory.
+Standalone builds check GitHub Releases at launch through NSH. Turn off automatic checks in Settings → About. NSH verifies the download against the release manifest before installation. **Keep the app in a dedicated directory.** The updater replaces that directory.
 
 If you installed `winc-nsh`, install `nibloom` separately. Save open work before switching. For Scoop and Homebrew, use your package manager to keep its version records current.
 

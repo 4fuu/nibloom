@@ -17,7 +17,7 @@ trap 'rm -rf "$tmp"' EXIT
 fetch() { curl --proto '=https' --tlsv1.2 -fsSL "$1" -o "$2"; }
 base=https://github.com/4fuu/nibloom/releases
 fetch "$base/latest/download/SHA256SUMS" "$tmp/SHA256SUMS"
-asset=$(awk '$2 ~ /^nibloom-v[0-9]+\.[0-9]+\.[0-9]+-linux-x64\.tar\.gz$/ || $2 == "winc-nsh-v2026.1219.0-linux-x64.tar.gz" {print $2}' "$tmp/SHA256SUMS")
+asset=$(awk '$2 ~ /^nibloom-v[0-9]+\.[0-9]+\.[0-9]+-linux-x64\.tar\.gz$/ {print $2}' "$tmp/SHA256SUMS")
 [ "$(printf '%s\n' "$asset" | grep -c .)" = 1 ] || fail 'Expected one Linux archive.'
 tag=v${asset#*-v}
 tag=${tag%-linux-x64.tar.gz}
@@ -27,12 +27,7 @@ actual=$(sha256sum "$tmp/$asset")
 [ "${actual%% *}" = "$expected" ] || fail 'Checksum mismatch.'
 tar -xzf "$tmp/$asset" -C "$tmp"
 bundle=$tmp/${asset%.tar.gz}
-helper=nibloom-pty
-if [ "$asset" = winc-nsh-v2026.1219.0-linux-x64.tar.gz ]; then
-    mv "$bundle/winc-nsh" "$bundle/nibloom"
-    helper=winc-pty
-fi
-for exe in nibloom "$helper"; do
+for exe in nibloom nibloom-pty; do
     [ -x "$bundle/$exe" ] || fail "Missing $exe."
 done
 if ldd "$bundle/nibloom" | grep 'not found'; then

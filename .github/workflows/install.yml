@@ -16,7 +16,7 @@ jobs:
           brew tap 4fuu/nibloom https://github.com/4fuu/nibloom
           brew install --cask 4fuu/nibloom/nibloom
           test -x "$(command -v nibloom)"
-          test -x /Applications/Nibloom.app/Contents/MacOS/winc-pty
+          test -x /Applications/Nibloom.app/Contents/MacOS/nibloom-pty
           codesign --verify --deep --strict /Applications/Nibloom.app
           brew uninstall --cask nibloom
   scoop:
@@ -30,7 +30,7 @@ jobs:
           scoop bucket add nibloom https://github.com/4fuu/nibloom
           scoop install nibloom/nibloom
           Get-Command nibloom
-          foreach ($file in 'winc-nsh.exe','winc-pty.exe','conpty.dll','OpenConsole.exe') {
+          foreach ($file in 'nibloom.exe','nibloom-pty.exe','conpty.dll','OpenConsole.exe') {
             Get-Item "$HOME\scoop\apps\nibloom\current\$file"
           }
           Get-Item "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Scoop Apps\Nibloom.lnk"
@@ -46,5 +46,5 @@ jobs:
           sudo apt-get install -y libgtk-4-1 desktop-file-utils
           sh scripts/install.sh
           test -x "$HOME/.local/bin/nibloom"
-          test -x "$HOME/.local/opt/nibloom/current/nibloom-pty" || test -x "$HOME/.local/opt/nibloom/current/winc-pty"
+          test -x "$HOME/.local/opt/nibloom/current/nibloom-pty"
           desktop-file-validate "$HOME/.local/share/applications/dev.nibloom.app.desktop"
