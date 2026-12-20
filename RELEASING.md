@@ -10,6 +10,8 @@ Use `YYYY.MDD.REVISION` in Asia/Hong_Kong time. Omit the month's leading zero, k
 2. Check licenses and notices for changed assets or dependencies. Run `cargo check --workspace --all-targets --locked` and `cargo test --workspace --locked`. Launch `cargo run --locked -- README.md` and check the editor, settings and terminal. Push the reviewed changes to `main`.
 3. Check `gh release list` for an existing draft before running `gh workflow run release.yml --ref main`. Resume an existing draft only if its target matches the intended commit. Rerun failed jobs for transient build failures.
 
+The release build caches Cargo downloads and compiled third-party dependencies on each platform. The cache key ignores package versions and path packages while depending on the Rust toolchain, build environment and external packages in `Cargo.lock`: calendar version bumps keep the same cache, and external dependency changes restore the previous cache so Cargo rebuilds only what changed. Cache entries are branch-scoped, so after merging, the first release on `main` warms the cache and later releases reuse it. Caching does not change the three platform builds, signature checks, Windows checks or the manual draft release gate.
+
 ## Verify the draft
 
 Set `tag` to the intended tag, including `v`. Compare the draft's target with the workflow SHA. In an empty directory, download the actual files and check their hashes:
