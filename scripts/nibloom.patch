@@ -49,15 +49,33 @@ index ee832c4..38ba4f2 100644
 +            eprintln!("nibloom: {reason}");
              self.link.shared.fail_on_exit();
 diff --git a/crates/winc-app/src/app/lifecycle/window.rs b/crates/winc-app/src/app/lifecycle/window.rs
-index cc4d101..0bda24f 100644
+index cc4d101..da6123c 100644
 --- a/crates/winc-app/src/app/lifecycle/window.rs
 +++ b/crates/winc-app/src/app/lifecycle/window.rs
-@@ -839,2 +839,4 @@ pub struct WindowState {
+@@ -788,5 +788,7 @@ impl App {
+     pub(in crate::app) fn bench_wheel_tick(&mut self, now: Instant) -> Option<Instant> {
+-        let (send, next) = self.frame.bench.wheel_due(now);
+-        let loading = self.editor.active().is_some_and(|doc| doc.is_pending());
+-        if send && !loading {
++        let mut next = self.frame.bench.wheel_deadline()?;
++        if self.editor.active().is_some_and(|doc| doc.is_pending()) {
++            return Some(now + std::time::Duration::from_millis(25));
++        }
++        while next <= now {
+             let text = self.layout.text;
+@@ -796,4 +798,5 @@ impl App {
+             self.on_wheel(winit::event::MouseScrollDelta::LineDelta(0.0, -1.0));
++            next = self.frame.bench.wheel_deadline()?;
+         }
+-        next
++        Some(next)
+     }
+@@ -839,2 +842,4 @@ pub struct WindowState {
      pub(in crate::app) handle: Option<Arc<Window>>,
 +    #[cfg(windows)]
 +    pub(in crate::app) picker_pending: bool,
      /// 是否由应用绘制标题栏和窗口按钮（见 `lifecycle::title_bar`）。
-@@ -900,2 +902,4 @@ impl Default for WindowState {
+@@ -900,2 +905,4 @@ impl Default for WindowState {
              handle: None,
 +            #[cfg(windows)]
 +            picker_pending: false,
@@ -1844,3 +1862,68 @@ index 4ff03a8..58f940b 100644
 -    eprintln!("winc-pty: 此平台尚不支持内置终端");
 +    eprintln!("nibloom-pty: 此平台尚不支持内置终端");
      std::process::ExitCode::FAILURE
+diff --git a/crates/winc-app/src/bench.rs b/crates/winc-app/src/bench.rs
+index 9a2ed40..e33af18 100644
+--- a/crates/winc-app/src/bench.rs
++++ b/crates/winc-app/src/bench.rs
+@@ -21,3 +21,3 @@ const WHEEL_NOTCHES: usize = 60;
+ 
+-/// 滚轮测量中相邻两格的间隔。
++/// 滚轮测量中相邻两格的默认间隔，可用 WINC_WHEEL_INTERVAL_MS 覆盖（1–1000）。
+ ///
+@@ -123,2 +123,4 @@ pub struct Bench {
+ struct WheelRun {
++    interval: Duration,
++    delays: Vec<Duration>,
+     /// 下一格的送出时刻。
+@@ -240,3 +242,12 @@ impl Bench {
+                 Mode::Wheel => {
++                    let interval = match std::env::var("WINC_WHEEL_INTERVAL_MS") {
++                        Ok(value) => match value.parse::<u64>() {
++                            Ok(ms @ 1..=1000) => Duration::from_millis(ms),
++                            _ => panic!("WINC_WHEEL_INTERVAL_MS must be 1..=1000"),
++                        },
++                        Err(_) => WHEEL_INTERVAL,
++                    };
+                     self.wheel = Some(WheelRun {
++                        interval,
++                        delays: Vec::with_capacity(WHEEL_NOTCHES),
+                         next: Instant::now(),
+@@ -322,13 +333,5 @@ impl Bench {
+ 
+-    /// 返回滚轮测量中是否已到送出下一格的时刻，以及之后需要唤醒的时刻；不在滚轮测量中或已
+-    /// 全部送出时返回 `(false, None)`。
+-    pub fn wheel_due(&self, now: Instant) -> (bool, Option<Instant>) {
+-        match &self.wheel {
+-            Some(run) if run.sent < WHEEL_NOTCHES => {
+-                let send = now >= run.next;
+-                let next = if send { now + WHEEL_INTERVAL } else { run.next };
+-                (send, Some(next))
+-            }
+-            _ => (false, None),
+-        }
++    pub fn wheel_deadline(&self) -> Option<Instant> {
++        let run = self.wheel.as_ref()?;
++        (run.sent < WHEEL_NOTCHES).then_some(run.next)
+     }
+@@ -339,3 +342,7 @@ impl Bench {
+             let now = Instant::now();
+-            run.next = run.next.max(now) + WHEEL_INTERVAL;
++            if run.sent == 0 {
++                run.next = now;
++            }
++            run.delays.push(now.duration_since(run.next));
++            run.next += run.interval;
+             run.sent += 1;
+@@ -380,2 +387,11 @@ impl Bench {
+         let pick = |v: &[f64], q: f64| v.get(((v.len() - 1) as f64 * q) as usize).copied();
++        let tail = now.duration_since(run.next - run.interval);
++        run.delays.sort_unstable();
++        println!(
++            "WINC wheel_input_ms={} notches={} dispatch_p95_ms={:.2} tail_ms={:.2}",
++            run.interval.as_millis(),
++            run.sent,
++            ms(run.delays[(run.sent - 1) * 95 / 100]),
++            ms(tail),
++        );
+         println!(
