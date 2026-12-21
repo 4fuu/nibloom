@@ -385,7 +385,7 @@ impl<'a> Frame<'a> {
                     font,
                     x,
                     y: baseline,
-                    text: Arc::from(text),
+                    text: self.fonts.text_arc(text),
                     color,
                 },
                 Some(clip),
@@ -1645,4 +1645,65 @@ fn text_state_reuse_follows_canvas_save_and_restore() {
         drawing.ops.iter().filter(|op| matches!(op, CanvasOp::FillStyle(_))).count(),
         2
     );
+}
+
+#[test]
+fn cell_chars_reuse_text_arcs_across_cells_and_frames_until_fonts_change() {
+    use nsh_core::canvas::CanvasOp;
+    use nsh_core::element::Painter;
+
+    let mut fonts = FontSystem::new(&crate::FontSet::default()).unwrap();
+    let bounds = Rect::new(0.0, 0.0, 300.0, 100.0);
+    let font = Font::mono(12.0);
+    let color = Color::hex(0xffffff);
+    let draw = |fonts: &FontSystem| -> Vec<Arc<str>> {
+        let mut frame =
+            Frame::new(fonts, Some(Painter::new()), None, true, 1.0, bounds, None, 1.0);
+        let cell = frame.metrics(font).on_pixel_grid(1.0).cell;
+        for (col, c) in "aa中a中".chars().enumerate() {
+            frame.cell_char(
+                font,
+                (10.0 + col as f32 * cell, 30.0),
+                cell,
+                1,
+                c,
+                color,
+                bounds,
+            );
+        }
+        let FrameEnd::Nsh(drawing) = frame.finish() else { panic!() };
+        drawing
+            .ops
+            .into_iter()
+            .filter_map(|op| match op {
+                CanvasOp::FillText { text, .. } => Some(text),
+                _ => None,
+            })
+            .collect()
+    };
+
+    let first = draw(&fonts);
+    assert_eq!(
+        first.iter().map(|text| &**text).collect::<Vec<_>>(),
+        ["a", "a", "中", "a", "中"]
+    );
+    assert!(Arc::ptr_eq(&first[0], &first[1]));
+    assert!(Arc::ptr_eq(&first[0], &first[3]));
+    assert!(Arc::ptr_eq(&first[2], &first[4]));
+    assert!(!Arc::ptr_eq(&first[0], &first[2]));
+
+    let second = draw(&fonts);
+    assert!(Arc::ptr_eq(&first[0], &second[0]));
+    assert!(Arc::ptr_eq(&first[2], &second[2]));
+
+    let mut set = crate::FontSet::default();
+    set.mono = vec![crate::FontSpec::Name("Maple Mono NF CN".to_owned())];
+    fonts.replace(&set).unwrap();
+    let after = draw(&fonts);
+    assert_eq!(
+        after.iter().map(|text| &**text).collect::<Vec<_>>(),
+        ["a", "a", "中", "a", "中"]
+    );
+    assert!(!Arc::ptr_eq(&first[0], &after[0]));
+    assert!(!Arc::ptr_eq(&first[2], &after[2]));
 }

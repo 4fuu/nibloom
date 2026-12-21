@@ -6,7 +6,7 @@
 //! the same CPU font database the offscreen rasterizer uses.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -965,6 +965,10 @@ fn family_list_css(
     (families.join(", "), style.0, style.1)
 }
 
+const MEASURE_CACHE_LIMIT: usize = 16384;
+const TEXT_ARC_CACHE_LIMIT: usize = 4096;
+const TEXT_ARC_MAX_BYTES: usize = 64;
+
 struct FontSystemInner {
     set: FontSet,
     revision: u64,
@@ -972,8 +976,10 @@ struct FontSystemInner {
     desktop: DesktopTextSettings,
     css_cache: HashMap<(FontKey, u32), Arc<str>>,
     metrics_cache: HashMap<FontKey, Metrics>,
-    measure_cache: HashMap<(FontKey, String), f32>,
+    measure_cache: HashMap<FontKey, HashMap<String, f32>>,
+    measure_cache_len: usize,
     char_cache: HashMap<(FontKey, char), f32>,
+    text_cache: HashSet<Arc<str>>,
     cpu_chains: HashMap<FontKey, CpuChain>,
 }
 
@@ -982,7 +988,9 @@ impl FontSystemInner {
         self.css_cache.clear();
         self.metrics_cache.clear();
         self.measure_cache.clear();
+        self.measure_cache_len = 0;
         self.char_cache.clear();
+        self.text_cache.clear();
         self.cpu_chains.clear();
     }
 
@@ -1098,8 +1106,12 @@ impl FontSystemInner {
             return 0.0;
         }
         self.sync_generation();
-        let key = (font_key(font), text.to_owned());
-        if let Some(&width) = self.measure_cache.get(&key) {
+        let key = font_key(font);
+        if let Some(&width) = self
+            .measure_cache
+            .get(&key)
+            .and_then(|entries| entries.get(text))
+        {
             return width;
         }
         let nsh_width = if self.nsh_ready_for(font) {
@@ -1123,10 +1135,14 @@ impl FontSystemInner {
             }
             None => self.cpu_measure(font, text),
         };
-        if self.measure_cache.len() > 16384 {
+        if self.measure_cache_len > MEASURE_CACHE_LIMIT {
             self.measure_cache.clear();
+            self.measure_cache_len = 0;
         }
-        self.measure_cache.insert(key, width);
+        let entries = self.measure_cache.entry(key).or_default();
+        if entries.insert(text.to_owned(), width).is_none() {
+            self.measure_cache_len += 1;
+        }
         width
     }
 
@@ -1136,12 +1152,29 @@ impl FontSystemInner {
         if let Some(&width) = self.char_cache.get(&key) {
             return width;
         }
-        let width = self.measure_inner(font, c.to_string().as_str());
+        let mut buf = [0u8; 4];
+        let width = self.measure_inner(font, c.encode_utf8(&mut buf));
         if self.char_cache.len() > 4096 {
             self.char_cache.clear();
         }
         self.char_cache.insert(key, width);
         width
+    }
+
+    fn text_arc(&mut self, text: &str) -> Arc<str> {
+        self.sync_generation();
+        if text.len() > TEXT_ARC_MAX_BYTES {
+            return Arc::from(text);
+        }
+        if let Some(cached) = self.text_cache.get(text) {
+            return Arc::clone(cached);
+        }
+        let text: Arc<str> = Arc::from(text);
+        if self.text_cache.len() >= TEXT_ARC_CACHE_LIMIT {
+            self.text_cache.clear();
+        }
+        self.text_cache.insert(Arc::clone(&text));
+        text
     }
 
     fn metrics_inner(&mut self, font: Font) -> Metrics {
@@ -1250,7 +1283,9 @@ impl FontSystem {
             css_cache: HashMap::new(),
             metrics_cache: HashMap::new(),
             measure_cache: HashMap::new(),
+            measure_cache_len: 0,
             char_cache: HashMap::new(),
+            text_cache: HashSet::new(),
             cpu_chains: HashMap::new(),
         }))))
     }
@@ -1498,6 +1533,10 @@ impl FontSystem {
 
     pub(crate) fn char_advance(&self, font: Font, c: char) -> f32 {
         self.0.borrow_mut().char_advance(font, c)
+    }
+
+    pub(crate) fn text_arc(&self, text: &str) -> Arc<str> {
+        self.0.borrow_mut().text_arc(text)
     }
 
     pub(crate) fn cpu_chain_for(&self, font: Font) -> CpuChain {
@@ -1811,5 +1850,79 @@ mod tests {
             "{}",
             system.css_font(Font::ui(13.0), 1.0)
         );
+    }
+
+    #[test]
+    fn measure_cache_reuses_entries_for_mixed_text_and_stays_bounded() {
+        let system = FontSystem::new(&FontSet::default()).unwrap();
+        let font = Font::ui(16.0);
+        let samples = ["Hello", "中文", "Hello 中文", "0xFF"];
+        for sample in samples {
+            let first = system.measure(font, sample);
+            let second = system.measure(font, sample);
+            assert_eq!(first.to_bits(), second.to_bits(), "{sample}");
+        }
+        assert_eq!(system.0.borrow().measure_cache_len, samples.len());
+        let before_mono = system.measure(Font::mono(12.0), "Hello");
+        assert_eq!(system.0.borrow().measure_cache_len, samples.len() + 1);
+        assert_eq!(
+            before_mono.to_bits(),
+            system.measure(Font::mono(12.0), "Hello").to_bits()
+        );
+        let expected_mixed = system.measure(font, "Hello 中文");
+        for i in 0..=MEASURE_CACHE_LIMIT {
+            let text = format!("t{i}");
+            let _ = system.measure(font, &text);
+        }
+        let inner = system.0.borrow();
+        let entries: usize = inner.measure_cache.values().map(HashMap::len).sum();
+        assert_eq!(entries, inner.measure_cache_len);
+        assert!(inner.measure_cache_len <= MEASURE_CACHE_LIMIT + 1);
+        drop(inner);
+        assert_eq!(
+            system.measure(font, "Hello 中文").to_bits(),
+            expected_mixed.to_bits()
+        );
+    }
+
+    #[test]
+    fn font_replacement_clears_measure_and_text_caches() {
+        let mut system = FontSystem::new(&FontSet::default()).unwrap();
+        let before = system.measure(Font::ui(16.0), "iiii");
+        let arc = system.text_arc("glyph");
+        assert!(Arc::ptr_eq(&arc, &system.text_arc("glyph")));
+        assert_eq!(system.0.borrow().measure_cache_len, 1);
+        assert_eq!(system.0.borrow().text_cache.len(), 1);
+
+        let mut set = FontSet::default();
+        set.ui = vec![FontSpec::Name("Maple Mono CN".to_owned())];
+        system.replace(&set).unwrap();
+        assert_eq!(system.0.borrow().measure_cache_len, 0);
+        assert!(system.0.borrow().text_cache.is_empty());
+
+        let after = system.measure(Font::ui(16.0), "iiii");
+        let fresh = FontSystem::new(&set).unwrap().measure(Font::ui(16.0), "iiii");
+        assert_eq!(after.to_bits(), fresh.to_bits());
+        assert_ne!(before.to_bits(), after.to_bits());
+        assert!(!Arc::ptr_eq(&arc, &system.text_arc("glyph")));
+    }
+
+    #[test]
+    fn text_arc_cache_is_bounded_and_bypasses_long_strings() {
+        let system = FontSystem::new(&FontSet::default()).unwrap();
+        let first = system.text_arc("中a");
+        let second = system.text_arc("中a");
+        assert!(Arc::ptr_eq(&first, &second));
+
+        let long = "x".repeat(TEXT_ARC_MAX_BYTES + 1);
+        let long_first = system.text_arc(&long);
+        let long_second = system.text_arc(&long);
+        assert!(!Arc::ptr_eq(&long_first, &long_second));
+
+        for i in 0..=TEXT_ARC_CACHE_LIMIT {
+            let _ = system.text_arc(&format!("t{i}"));
+        }
+        assert!(system.0.borrow().text_cache.len() <= TEXT_ARC_CACHE_LIMIT);
+        assert!(Arc::ptr_eq(&system.text_arc("中a"), &system.text_arc("中a")));
     }
 }
