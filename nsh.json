@@ -3,8 +3,8 @@
   "id": "dev.nibloom.app",
   "icon": "assets/icon.svg",
   "updater": { "github": "4fuu/nibloom" },
-  "version": "2026.1220.1",
-  "build": 3,
+  "version": "2026.1221.0",
+  "build": 4,
   "nsh": ">=0.10",
   "rust": ".",
   "root": "App"
