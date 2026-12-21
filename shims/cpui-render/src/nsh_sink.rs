@@ -13,7 +13,7 @@ use nsh_core::Color as NshColor;
 
 use crate::frame::{shadow_layers, ImageFilter, SceneKind, SceneOp};
 use crate::text::FontSystem;
-use crate::vector::{FillRule, Path};
+use crate::vector::Path;
 use crate::frame::RoundedClip;
 use crate::{Color, ColorStop, Corners, GradientShape, LineCap, LineJoin, Rect};
 
@@ -28,6 +28,7 @@ struct CanvasState {
     miter_limit: Option<f32>,
     dash: Option<Arc<[Points]>>,
     dash_offset: Option<f32>,
+    transformed: bool,
 }
 
 /// A canvas recording sink that skips repeated state changes.
@@ -35,14 +36,24 @@ struct Sink {
     painter: NshPainter,
     state: CanvasState,
     stack: Vec<CanvasState>,
+    rect_device_scale: Option<f64>,
+}
+
+fn plain_rect_scale(factor: f32, density: f32) -> Option<f64> {
+    if !(factor.is_finite() && factor > 0.0 && density.is_finite() && density > 0.0) {
+        return None;
+    }
+    let scale = f64::from(density) / f64::from(factor);
+    (scale.is_finite() && scale >= 1.0 && scale.fract() == 0.0).then_some(scale)
 }
 
 impl Sink {
-    fn new(painter: NshPainter) -> Self {
+    fn new(painter: NshPainter, factor: f32, density: f32) -> Self {
         Sink {
             painter,
             state: CanvasState::default(),
             stack: Vec::new(),
+            rect_device_scale: plain_rect_scale(factor, density),
         }
     }
 
@@ -67,6 +78,11 @@ impl Sink {
             CanvasOp::MiterLimit(_) => self.state.miter_limit = None,
             CanvasOp::LineDash(_) => self.state.dash = None,
             CanvasOp::LineDashOffset(_) => self.state.dash_offset = None,
+            CanvasOp::Translate(..)
+            | CanvasOp::Scale(..)
+            | CanvasOp::Rotate(_)
+            | CanvasOp::Transform(_)
+            | CanvasOp::SetTransform(_) => self.state.transformed = true,
             _ => {}
         }
         self.painter = self.painter.op(op);
@@ -168,6 +184,21 @@ impl Sink {
         }
         self
     }
+
+    fn plain_rect_args(&self, rect: Rect, radii: Corners, factor: f32) -> Option<[Num; 4]> {
+        if self.state.transformed {
+            return None;
+        }
+        exact_rect_args(rect, radii, factor, self.rect_device_scale?)
+    }
+
+    fn rect_path_ops(&self, rect: Rect, factor: f32) -> Arc<[PathOp]> {
+        if let Some([x, y, w, h]) = self.plain_rect_args(rect, Corners::default(), factor) {
+            Arc::from([PathOp::Rect([x, y, w, h])])
+        } else {
+            plain_rect_path(rect, factor)
+        }
+    }
 }
 
 type Painter = Sink;
@@ -200,7 +231,20 @@ fn zero_radii(radii: Corners) -> bool {
     radii.to_array().into_iter().all(|r| r <= 0.0)
 }
 
-fn exact_rect_args(rect: Rect, radii: Corners, factor: f32) -> Option<[Num; 4]> {
+fn cairo_fixed(v: f32, device_scale: f64) -> Option<i64> {
+    let fixed = f64::from(v) * device_scale * 256.0;
+    if !fixed.is_finite() || fixed.abs() > 100_000_000.0 {
+        return None;
+    }
+    Some(fixed.round_ties_even() as i64)
+}
+
+fn exact_rect_args(
+    rect: Rect,
+    radii: Corners,
+    factor: f32,
+    device_scale: f64,
+) -> Option<[Num; 4]> {
     if !zero_radii(radii)
         || !(rect.w > 0.0 && rect.h > 0.0)
         || !(rect.x.is_finite() && rect.y.is_finite() && rect.w.is_finite() && rect.h.is_finite())
@@ -219,26 +263,28 @@ fn exact_rect_args(rect: Rect, radii: Corners, factor: f32) -> Option<[Num; 4]> 
     {
         return None;
     }
-    // FillRect reaches Cairo as x and w separately; use it only when their
-    // double-precision sum is the path's exact f32 right/bottom corner.
     if f64::from(x) + f64::from(w) != f64::from(right)
         || f64::from(y) + f64::from(h) != f64::from(bottom)
     {
         return None;
     }
+    // Cairo's rectangle uses relative edges quantized separately from its
+    // origin, while the old path quantizes each corner. Use the rectangle
+    // only when both produce the same fixed-point corners.
+    let fx = cairo_fixed(x, device_scale)?;
+    let fy = cairo_fixed(y, device_scale)?;
+    let fw = cairo_fixed(w, device_scale)?;
+    let fh = cairo_fixed(h, device_scale)?;
+    let fright = cairo_fixed(right, device_scale)?;
+    let fbottom = cairo_fixed(bottom, device_scale)?;
+    if fx + fw != fright || fy + fh != fbottom {
+        return None;
+    }
     Some([Num::Const(x), Num::Const(y), Num::Const(w), Num::Const(h)])
 }
 
-fn path_ops_rect(rect: Rect, factor: f32) -> Arc<[PathOp]> {
-    if let Some([x, y, w, h]) = exact_rect_args(rect, Corners::default(), factor) {
-        Arc::from([PathOp::Rect([x, y, w, h])])
-    } else {
-        plain_rect_path(rect, factor)
-    }
-}
-
 fn fill_rect_or_rounded(p: Painter, rect: Rect, radii: Corners, factor: f32) -> Painter {
-    if let Some(args) = exact_rect_args(rect, radii, factor) {
+    if let Some(args) = p.plain_rect_args(rect, radii, factor) {
         push(p, CanvasOp::FillRect(args))
     } else {
         push(
@@ -362,9 +408,10 @@ fn clip_wrapper(
     }
     let mut p = p.save();
     if !full_clip {
+        let clip_path = p.rect_path_ops(op.clip_rect, factor);
         p = push(
             p,
-            CanvasOp::Clip(Some(path_ops_rect(op.clip_rect, factor)), NshFillRule::NonZero),
+            CanvasOp::Clip(Some(clip_path), NshFillRule::NonZero),
         );
     }
     for clip in op.round_clips.iter() {
@@ -436,7 +483,7 @@ pub(crate) fn replay(
     bounds: Rect,
 ) -> NshPainter {
     replay_sink(
-        Sink::new(painter),
+        Sink::new(painter, factor, density),
         ops,
         fonts,
         factor,
@@ -822,7 +869,8 @@ fn _keep(_: (NshColor, ImageFilter, RoundedClip, LineCap, LineJoin)) {}
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::frame::OwnedStrokeStyle;
+    use crate::frame::{FrameEnd, OwnedStrokeStyle};
+    use crate::{Capture, Frame};
     use nsh_core::canvas::Drawing;
     use nsh_core::element::Painter as NshPainter;
 
@@ -835,9 +883,18 @@ mod tests {
         }
     }
 
-    fn replay_drawing(ops: &[SceneOp], factor: f32, bounds: Rect) -> Drawing {
+    fn replay_drawing_at(
+        ops: &[SceneOp],
+        factor: f32,
+        density: f32,
+        bounds: Rect,
+    ) -> Drawing {
         let fonts = FontSystem::new(&crate::FontSet::default()).unwrap();
-        replay(NshPainter::new(), ops, &fonts, factor, 1.0, bounds).finish()
+        replay(NshPainter::new(), ops, &fonts, factor, density, bounds).finish()
+    }
+
+    fn replay_drawing(ops: &[SceneOp], factor: f32, bounds: Rect) -> Drawing {
+        replay_drawing_at(ops, factor, 1.0, bounds)
     }
 
     fn count(drawing: &Drawing, f: impl Fn(&CanvasOp) -> bool) -> usize {
@@ -980,6 +1037,252 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn fixed_rounding_mismatch_uses_old_paths() {
+        let bounds = Rect::new(0.0, 0.0, 64.0, 64.0);
+        let color = Color::hex(0xffffff);
+        let mismatched = Rect::new(0.2, 0.1, 0.2, 0.1);
+        let mut mismatched_op = op(
+            SceneKind::Rect {
+                rect: mismatched,
+                radii: Corners::default(),
+                color,
+            },
+            bounds,
+        );
+        mismatched_op.clip_rect = mismatched;
+        let drawing = replay_drawing(&[mismatched_op], 1.0, bounds);
+        assert_eq!(count(&drawing, |op| matches!(op, CanvasOp::FillRect(_))), 0);
+        let fills: Vec<usize> = drawing
+            .ops
+            .iter()
+            .filter_map(|op| match op {
+                CanvasOp::Fill(Some(path), _) => Some(path.len()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(fills, vec![6]);
+        let clip_path = drawing
+            .ops
+            .iter()
+            .find_map(|op| match op {
+                CanvasOp::Clip(Some(path), NshFillRule::NonZero) => Some(Arc::clone(path)),
+                _ => None,
+            })
+            .expect("clip path");
+        assert_eq!(clip_path.len(), 6);
+        assert!(matches!(clip_path[0], PathOp::MoveTo(..)));
+
+        let aligned = Rect::new(0.25, 0.25, 0.5, 0.5);
+        let mut aligned_op = op(
+            SceneKind::Rect {
+                rect: aligned,
+                radii: Corners::default(),
+                color,
+            },
+            bounds,
+        );
+        aligned_op.clip_rect = aligned;
+        let drawing = replay_drawing(&[aligned_op], 1.0, bounds);
+        assert_eq!(count(&drawing, |op| matches!(op, CanvasOp::FillRect(_))), 1);
+        let clip_path = drawing
+            .ops
+            .iter()
+            .find_map(|op| match op {
+                CanvasOp::Clip(Some(path), NshFillRule::NonZero) => Some(Arc::clone(path)),
+                _ => None,
+            })
+            .expect("clip path");
+        assert_eq!(
+            clip_path.as_ref(),
+            &[PathOp::Rect([
+                Num::Const(0.25),
+                Num::Const(0.25),
+                Num::Const(0.5),
+                Num::Const(0.5),
+            ])]
+        );
+    }
+
+    #[test]
+    fn non_integer_dpi_uses_old_paths() {
+        let bounds = Rect::new(0.0, 0.0, 64.0, 64.0);
+        let rect = Rect::new(4.0, 10.0, 4.0, 20.0);
+        let color = Color::hex(0xffffff);
+        let mut clipped_op = op(
+            SceneKind::Rect {
+                rect,
+                radii: Corners::default(),
+                color,
+            },
+            bounds,
+        );
+        clipped_op.clip_rect = rect;
+        for density in [1.1, 1.25, 1.5] {
+            let drawing = replay_drawing_at(&[clipped_op.clone()], 1.0, density, bounds);
+            assert_eq!(
+                count(&drawing, |op| matches!(op, CanvasOp::FillRect(_))),
+                0,
+                "density {density}"
+            );
+            let fills: Vec<usize> = drawing
+                .ops
+                .iter()
+                .filter_map(|op| match op {
+                    CanvasOp::Fill(Some(path), _) => Some(path.len()),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(fills, vec![6], "density {density}");
+            let clip_path = drawing
+                .ops
+                .iter()
+                .find_map(|op| match op {
+                    CanvasOp::Clip(Some(path), NshFillRule::NonZero) => Some(Arc::clone(path)),
+                    _ => None,
+                })
+                .expect("clip path");
+            assert_eq!(clip_path.len(), 6, "density {density}");
+            assert!(matches!(clip_path[0], PathOp::MoveTo(..)), "density {density}");
+        }
+
+        let drawing = replay_drawing_at(&[clipped_op], 1.0, 2.0, bounds);
+        assert_eq!(count(&drawing, |op| matches!(op, CanvasOp::FillRect(_))), 1);
+        let clip_path = drawing
+            .ops
+            .iter()
+            .find_map(|op| match op {
+                CanvasOp::Clip(Some(path), NshFillRule::NonZero) => Some(Arc::clone(path)),
+                _ => None,
+            })
+            .expect("clip path");
+        assert_eq!(
+            clip_path.as_ref(),
+            &[PathOp::Rect([
+                Num::Const(4.0),
+                Num::Const(10.0),
+                Num::Const(4.0),
+                Num::Const(20.0),
+            ])]
+        );
+    }
+
+    #[test]
+    fn nested_blend_uses_old_paths_for_rects_and_clips() {
+        let fonts = FontSystem::new(&crate::FontSet::default()).unwrap();
+        let bounds = Rect::new(0.0, 0.0, 64.0, 64.0);
+        let rect = Rect::new(4.0, 10.0, 4.0, 20.0);
+        let color = Color::hex(0xffffff).alpha(0.5);
+        let k = 0.95_f32 + 0.05_f32 * 0.5;
+        assert_eq!(k, 0.974999964237_f32);
+        let inner = {
+            let mut frame = Frame::new(
+                &fonts,
+                Some(NshPainter::new()),
+                None,
+                true,
+                1.0,
+                bounds,
+                None,
+                1.0,
+            );
+            let mut capture = Capture::default();
+            frame.capture_draw(bounds, &mut capture, |frame| {
+                frame.rect_clipped(rect, 0.0, color, rect);
+            });
+            capture
+        };
+        let outer = {
+            let mut frame = Frame::new(
+                &fonts,
+                Some(NshPainter::new()),
+                None,
+                true,
+                1.0,
+                bounds,
+                None,
+                1.0,
+            );
+            let mut capture = Capture::default();
+            frame.capture_draw(bounds, &mut capture, |frame| {
+                frame.blend(&inner, 0.0, 0.5, k);
+            });
+            capture
+        };
+        let mut frame = Frame::new(
+            &fonts,
+            Some(NshPainter::new()),
+            None,
+            true,
+            1.0,
+            bounds,
+            None,
+            1.0,
+        );
+        frame.blend(&outer, 0.0, 0.5, k);
+        frame.rect_clipped(rect, 0.0, color, rect);
+        let FrameEnd::Nsh(drawing) = frame.finish() else {
+            panic!("expected an NSH drawing");
+        };
+
+        let mut transformed = false;
+        let mut stack = Vec::new();
+        let mut inside_fills = 0;
+        let mut inside_clips = 0;
+        let mut outside_fill_rects = 0;
+        let mut outside_rect_clips = 0;
+        let mut scales = Vec::new();
+        let mut translates = Vec::new();
+        for op in &drawing.ops {
+            match op {
+                CanvasOp::Save => stack.push(transformed),
+                CanvasOp::Restore => {
+                    if let Some(previous) = stack.pop() {
+                        transformed = previous;
+                    }
+                }
+                CanvasOp::Translate(Num::Const(x), Num::Const(y)) => {
+                    translates.push((*x, *y));
+                    transformed = true;
+                }
+                CanvasOp::Scale(Num::Const(x), Num::Const(y)) => {
+                    scales.push((*x, *y));
+                    transformed = true;
+                }
+                CanvasOp::Rotate(_) | CanvasOp::Transform(_) | CanvasOp::SetTransform(_) => {
+                    transformed = true;
+                }
+                CanvasOp::FillRect(rect) => {
+                    assert!(!transformed, "FillRect inside a Blend transform: {rect:?}");
+                    outside_fill_rects += 1;
+                }
+                CanvasOp::Fill(Some(path), _) if transformed => {
+                    inside_fills += 1;
+                    assert_eq!(path.len(), 6);
+                }
+                CanvasOp::Clip(Some(path), _) => {
+                    if transformed {
+                        inside_clips += 1;
+                        assert_eq!(path.len(), 6);
+                        assert!(!path.iter().any(|op| matches!(op, PathOp::Rect(_))));
+                    } else if path.len() == 1 && matches!(path[0], PathOp::Rect(_)) {
+                        outside_rect_clips += 1;
+                    }
+                }
+                _ => {}
+            }
+        }
+        assert_eq!(outside_fill_rects, 1);
+        assert_eq!(outside_rect_clips, 1);
+        assert_eq!(inside_fills, 1);
+        assert!(inside_clips >= 2, "expected nested clips, got {inside_clips}");
+        assert_eq!(scales, vec![(k, k), (k, k)]);
+        assert_eq!(translates.len(), 2);
+        assert!(translates
+            .iter()
+            .all(|&(x, y)| x == 0.800001144409_f32 && y == 0.800001144409_f32));
     }
 
     #[test]
