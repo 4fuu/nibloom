@@ -1,5 +1,9 @@
 //! Records scene operations into an NSH `Painter`.
 
+use std::collections::hash_map::DefaultHasher;
+use std::hash::Hasher;
+use std::io::Write;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 
 use nsh_core::canvas::{
@@ -229,32 +233,307 @@ fn clip_wrapper(
     body(p).restore()
 }
 
-static IMAGE_FILES: LazyLock<Mutex<std::collections::HashMap<u64, std::path::PathBuf>>> =
-    LazyLock::new(Default::default);
+const IMAGE_CACHE_BYTES: usize = 32 << 20;
+const IMAGE_CACHE_ENTRIES: usize = 64;
+const IMAGE_CACHE_OUTPUTS: usize = 8;
 
-fn image_uri(width: u32, height: u32, rgba: &[u8]) -> String {
-    let hash = crate::wallpaper::fnv(rgba)
-        ^ (u64::from(width) << 40)
-        ^ (u64::from(height) << 16);
-    if let Some(path) = IMAGE_FILES
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .get(&hash)
+struct CachedOutput {
+    size: (u32, u32),
+    uri: Arc<str>,
+}
+
+struct CachedImage {
+    width: u32,
+    height: u32,
+    hash: u64,
+    rgba: Arc<[u8]>,
+    outputs: Vec<CachedOutput>,
+}
+
+struct ImageCache {
+    entries: Vec<CachedImage>,
+    bytes: usize,
+    max_bytes: usize,
+    max_entries: usize,
+    max_outputs: usize,
+}
+
+impl ImageCache {
+    fn new(max_bytes: usize, max_entries: usize, max_outputs: usize) -> Self {
+        ImageCache {
+            entries: Vec::new(),
+            bytes: 0,
+            max_bytes,
+            max_entries,
+            max_outputs,
+        }
+    }
+
+    fn touch(&mut self, index: usize) {
+        if index != 0 {
+            let entry = self.entries.remove(index);
+            self.entries.insert(0, entry);
+        }
+    }
+
+    fn matches(&self, index: usize, width: u32, height: u32, rgba: &Arc<[u8]>) -> bool {
+        let entry = &self.entries[index];
+        entry.width == width
+            && entry.height == height
+            && entry.rgba.len() == rgba.len()
+            && (Arc::ptr_eq(&entry.rgba, rgba) || entry.rgba.as_ref() == rgba.as_ref())
+    }
+
+    fn output_uri(&mut self, index: usize, out: (u32, u32)) -> Option<Arc<str>> {
+        let entry = &mut self.entries[index];
+        let pos = entry.outputs.iter().position(|o| o.size == out)?;
+        let output = entry.outputs.remove(pos);
+        let uri = Arc::clone(&output.uri);
+        entry.outputs.push(output);
+        Some(uri)
+    }
+
+    fn forget_uri(&mut self, uri: &str) {
+        for entry in &mut self.entries {
+            entry.outputs.retain(|output| &*output.uri != uri);
+        }
+    }
+
+    fn lookup(
+        &mut self,
+        width: u32,
+        height: u32,
+        rgba: &Arc<[u8]>,
+        out: (u32, u32),
+    ) -> Result<Arc<str>, u64> {
+        if !self.entries.is_empty() && self.matches(0, width, height, rgba) {
+            let hash = self.entries[0].hash;
+            return match self.output_uri(0, out) {
+                Some(uri) => Ok(uri),
+                None => Err(hash),
+            };
+        }
+        let hash = image_hash(width, height, rgba);
+        let index = self.entries.iter().enumerate().find_map(|(index, entry)| {
+            (entry.width == width
+                && entry.height == height
+                && entry.rgba.len() == rgba.len()
+                && entry.hash == hash
+                && self.matches(index, width, height, rgba))
+            .then_some(index)
+        });
+        let Some(index) = index else {
+            return Err(hash);
+        };
+        self.touch(index);
+        match self.output_uri(0, out) {
+            Some(uri) => Ok(uri),
+            None => Err(hash),
+        }
+    }
+
+    fn remember(
+        &mut self,
+        width: u32,
+        height: u32,
+        rgba: &Arc<[u8]>,
+        hash: u64,
+        out: (u32, u32),
+        uri: Arc<str>,
+    ) {
+        if self.max_entries == 0 || self.max_outputs == 0 || rgba.len() > self.max_bytes {
+            return;
+        }
+        let index = self.entries.iter().enumerate().find_map(|(index, entry)| {
+            (entry.width == width
+                && entry.height == height
+                && entry.rgba.len() == rgba.len()
+                && entry.hash == hash
+                && self.matches(index, width, height, rgba))
+            .then_some(index)
+        });
+        let index = match index {
+            Some(index) => {
+                self.touch(index);
+                0
+            }
+            None => {
+                while !self.entries.is_empty()
+                    && (self.entries.len() >= self.max_entries
+                        || self.bytes + rgba.len() > self.max_bytes)
+                {
+                    if let Some(old) = self.entries.pop() {
+                        self.bytes -= old.rgba.len();
+                    }
+                }
+                self.bytes += rgba.len();
+                self.entries.insert(
+                    0,
+                    CachedImage {
+                        width,
+                        height,
+                        hash,
+                        rgba: Arc::clone(rgba),
+                        outputs: Vec::new(),
+                    },
+                );
+                0
+            }
+        };
+        let entry = &mut self.entries[index];
+        if let Some(pos) = entry.outputs.iter().position(|o| o.size == out) {
+            let mut output = entry.outputs.remove(pos);
+            output.uri = uri;
+            entry.outputs.push(output);
+        } else {
+            while entry.outputs.len() >= self.max_outputs {
+                entry.outputs.remove(0);
+            }
+            entry.outputs.push(CachedOutput { size: out, uri });
+        }
+    }
+}
+
+fn image_file_ready(path: &std::path::Path) -> bool {
+    std::fs::metadata(path).is_ok_and(|meta| meta.is_file() && meta.len() > 0)
+}
+
+fn resample_nearest(rgba: &[u8], width: u32, height: u32, tw: u32, th: u32) -> Vec<u8> {
+    let mut out = vec![0u8; (tw as usize) * (th as usize) * 4];
+    for y in 0..th {
+        let sy = ((u64::from(y) * u64::from(height)) / u64::from(th)) as u32;
+        for x in 0..tw {
+            let sx = ((u64::from(x) * u64::from(width)) / u64::from(tw)) as u32;
+            let src = ((sy * width + sx) * 4) as usize;
+            let dst = ((y * tw + x) * 4) as usize;
+            out[dst..dst + 4].copy_from_slice(&rgba[src..src + 4]);
+        }
+    }
+    out
+}
+
+static IMAGE_CACHE: LazyLock<Mutex<ImageCache>> = LazyLock::new(|| {
+    Mutex::new(ImageCache::new(
+        IMAGE_CACHE_BYTES,
+        IMAGE_CACHE_ENTRIES,
+        IMAGE_CACHE_OUTPUTS,
+    ))
+});
+
+fn image_hash(width: u32, height: u32, rgba: &[u8]) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    hasher.write_u32(width);
+    hasher.write_u32(height);
+    hasher.write_usize(rgba.len());
+    hasher.write(rgba);
+    hasher.finish()
+}
+
+static IMAGE_TEMP: AtomicU64 = AtomicU64::new(0);
+
+fn image_dir() -> std::path::PathBuf {
+    std::env::temp_dir().join("nibloom-cpui-render")
+}
+
+fn write_image_file(path: &std::path::Path, png: &[u8]) -> bool {
+    let Some(dir) = path.parent() else {
+        return false;
+    };
+    let tmp = dir.join(format!(
+        ".image-{}-{}.tmp",
+        std::process::id(),
+        IMAGE_TEMP.fetch_add(1, Ordering::Relaxed)
+    ));
+    let mut file = match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&tmp)
     {
-        return path.to_string_lossy().into_owned();
+        Ok(file) => file,
+        Err(_) => return false,
+    };
+    let written = file.write_all(png);
+    drop(file);
+    if written.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+        return false;
     }
-    let dir = std::env::temp_dir().join("nibloom-cpui-render");
-    let _ = std::fs::create_dir_all(&dir);
+    if std::fs::rename(&tmp, path).is_ok() {
+        return true;
+    }
+    let _ = std::fs::remove_file(&tmp);
+    image_file_ready(path)
+}
+
+fn image_uri(
+    dir: &std::path::Path,
+    width: u32,
+    height: u32,
+    rgba: &[u8],
+    hash: u64,
+) -> Option<Arc<str>> {
+    std::fs::create_dir_all(dir).ok()?;
     let path = dir.join(format!("image-{hash:016x}.png"));
-    if !path.is_file() {
+    if !image_file_ready(&path) {
         let png = nsh_core::image::rgba_png(width, height, rgba);
-        let _ = std::fs::write(&path, png);
+        if !write_image_file(&path, &png) {
+            return None;
+        }
     }
-    IMAGE_FILES
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .insert(hash, path.clone());
-    path.to_string_lossy().into_owned()
+    Some(Arc::from(path.to_string_lossy().as_ref()))
+}
+
+fn image_uri_for_in(
+    cache: &Mutex<ImageCache>,
+    dir: &std::path::Path,
+    width: u32,
+    height: u32,
+    rgba: &Arc<[u8]>,
+    out: (u32, u32),
+) -> Option<Arc<str>> {
+    let limit = cache.lock().unwrap_or_else(|e| e.into_inner()).max_bytes;
+    if out != (width, height) && rgba.len() > limit {
+        let need = (width as usize) * (height as usize) * 4;
+        if rgba.len() < need {
+            return None;
+        }
+        let scaled = resample_nearest(&rgba[..need], width, height, out.0, out.1);
+        let hash = image_hash(out.0, out.1, &scaled);
+        return image_uri(dir, out.0, out.1, &scaled, hash);
+    }
+    let lookup = {
+        let mut cache = cache.lock().unwrap_or_else(|e| e.into_inner());
+        cache.lookup(width, height, rgba, out)
+    };
+    let hash = match lookup {
+        Ok(uri) => {
+            if image_file_ready(std::path::Path::new(&*uri)) {
+                return Some(uri);
+            }
+            {
+                let mut cache = cache.lock().unwrap_or_else(|e| e.into_inner());
+                cache.forget_uri(&uri);
+            }
+            image_hash(width, height, rgba)
+        }
+        Err(hash) => hash,
+    };
+    let uri = if out == (width, height) {
+        image_uri(dir, width, height, rgba, hash)?
+    } else {
+        let need = (width as usize) * (height as usize) * 4;
+        if rgba.len() < need {
+            return None;
+        }
+        let scaled = resample_nearest(&rgba[..need], width, height, out.0, out.1);
+        let out_hash = image_hash(out.0, out.1, &scaled);
+        image_uri(dir, out.0, out.1, &scaled, out_hash)?
+    };
+    {
+        let mut cache = cache.lock().unwrap_or_else(|e| e.into_inner());
+        cache.remember(width, height, rgba, hash, out, Arc::clone(&uri));
+    }
+    Some(uri)
 }
 
 fn wallpaper_pieces(
@@ -604,33 +883,19 @@ fn paint(
             if dest.is_empty() || *width == 0 || *height == 0 {
                 return p;
             }
-            let (out_w, out_h, pixels): (u32, u32, Option<Vec<u8>>) =
-                if matches!(filter, ImageFilter::Nearest) {
-                    let tw = (dest.w * density).round().max(1.0) as u32;
-                    let th = (dest.h * density).round().max(1.0) as u32;
-                    if (tw, th) != (*width, *height) {
-                        let need = (*width as usize) * (*height as usize) * 4;
-                        if rgba.len() < need {
-                            return p;
-                        }
-                        let mut out = vec![0u8; (tw as usize) * (th as usize) * 4];
-                        for y in 0..th {
-                            let sy = ((u64::from(y) * u64::from(*height)) / u64::from(th)) as u32;
-                            for x in 0..tw {
-                                let sx = ((u64::from(x) * u64::from(*width)) / u64::from(tw)) as u32;
-                                let src = ((sy * *width + sx) * 4) as usize;
-                                let dst = ((y * tw + x) * 4) as usize;
-                                out[dst..dst + 4].copy_from_slice(&rgba[src..src + 4]);
-                            }
-                        }
-                        (tw, th, Some(out))
-                    } else {
-                        (*width, *height, None)
-                    }
-                } else {
-                    (*width, *height, None)
-                };
-            let uri = image_uri(out_w, out_h, pixels.as_deref().unwrap_or(rgba));
+            let out = if matches!(filter, ImageFilter::Nearest) {
+                (
+                    (dest.w * density).round().max(1.0) as u32,
+                    (dest.h * density).round().max(1.0) as u32,
+                )
+            } else {
+                (*width, *height)
+            };
+            let Some(uri) =
+                image_uri_for_in(&IMAGE_CACHE, &image_dir(), *width, *height, rgba, out)
+            else {
+                return p;
+            };
             let dest = [
                 Num::Const(dest.x * factor),
                 Num::Const(dest.y * factor),
@@ -640,7 +905,7 @@ fn paint(
             push(
                 p,
                 CanvasOp::DrawImage {
-                    image: CanvasImage { uri: uri.into() },
+                    image: CanvasImage { uri },
                     source: None,
                     dest,
                 },
@@ -690,3 +955,6 @@ fn paint(
 
 #[allow(dead_code)]
 fn _keep(_: (NshColor, ImageFilter, RoundedClip, LineCap, LineJoin)) {}
+
+#[cfg(test)]
+mod image_tests;
