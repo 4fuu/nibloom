@@ -1,6 +1,6 @@
 cask "nibloom" do
-  version "2026.1220.1"
-  sha256 "d6062b6b91f97f1aa9aa94b79e4602f34938d61e6c51607c5296b849b3777422"
+  version "2026.1221.0"
+  sha256 "74e00813a2037a8e57f8af2642a76af8a798c097626e7c4377107a91f97e0617"
 
   auto_updates true
   url "https://github.com/4fuu/nibloom/releases/download/v#{version}/nibloom-v#{version}-macos-arm64.zip"
