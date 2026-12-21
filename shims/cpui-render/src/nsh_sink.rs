@@ -1,5 +1,9 @@
 //! Records scene operations into an NSH `Painter`.
 
+use std::collections::hash_map::DefaultHasher;
+use std::hash::Hasher;
+use std::io::Write;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 
 use nsh_core::canvas::{
@@ -232,7 +236,6 @@ fn clip_wrapper(
 const IMAGE_CACHE_BYTES: usize = 32 << 20;
 const IMAGE_CACHE_ENTRIES: usize = 64;
 const IMAGE_CACHE_OUTPUTS: usize = 8;
-const IMAGE_FILES_MAX: usize = 4096;
 
 struct CachedOutput {
     size: (u32, u32),
@@ -391,18 +394,6 @@ impl ImageCache {
     }
 }
 
-use std::collections::hash_map::DefaultHasher;
-use std::hash::Hasher;
-use std::sync::atomic::{AtomicU64, Ordering};
-
-fn image_hash_state(width: u32, height: u32, len: usize) -> DefaultHasher {
-    let mut hasher = DefaultHasher::new();
-    hasher.write_u32(width);
-    hasher.write_u32(height);
-    hasher.write_usize(len);
-    hasher
-}
-
 fn image_file_ready(path: &std::path::Path) -> bool {
     std::fs::metadata(path).is_ok_and(|meta| meta.is_file() && meta.len() > 0)
 }
@@ -429,11 +420,11 @@ static IMAGE_CACHE: LazyLock<Mutex<ImageCache>> = LazyLock::new(|| {
     ))
 });
 
-static IMAGE_FILES: LazyLock<Mutex<std::collections::HashMap<u64, Arc<str>>>> =
-    LazyLock::new(Default::default);
-
 fn image_hash(width: u32, height: u32, rgba: &[u8]) -> u64 {
-    let mut hasher = image_hash_state(width, height, rgba.len());
+    let mut hasher = DefaultHasher::new();
+    hasher.write_u32(width);
+    hasher.write_u32(height);
+    hasher.write_usize(rgba.len());
     hasher.write(rgba);
     hasher.finish()
 }
@@ -453,14 +444,16 @@ fn write_image_file(path: &std::path::Path, png: &[u8]) -> bool {
         std::process::id(),
         IMAGE_TEMP.fetch_add(1, Ordering::Relaxed)
     ));
-    let written = std::fs::OpenOptions::new()
+    let mut file = match std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(&tmp)
-        .and_then(|mut file| {
-            use std::io::Write;
-            file.write_all(png)
-        });
+    {
+        Ok(file) => file,
+        Err(_) => return false,
+    };
+    let written = file.write_all(png);
+    drop(file);
     if written.is_err() {
         let _ = std::fs::remove_file(&tmp);
         return false;
@@ -472,41 +465,13 @@ fn write_image_file(path: &std::path::Path, png: &[u8]) -> bool {
     image_file_ready(path)
 }
 
-fn image_uri(width: u32, height: u32, rgba: &[u8]) -> Option<Arc<str>> {
-    image_uri_in(&image_dir(), width, height, rgba)
-}
-
-fn image_uri_in(
-    dir: &std::path::Path,
-    width: u32,
-    height: u32,
-    rgba: &[u8],
-) -> Option<Arc<str>> {
-    let hash = image_hash(width, height, rgba);
-    image_uri_hashed(dir, width, height, rgba, hash)
-}
-
-fn image_uri_hashed(
+fn image_uri(
     dir: &std::path::Path,
     width: u32,
     height: u32,
     rgba: &[u8],
     hash: u64,
 ) -> Option<Arc<str>> {
-    let cached = IMAGE_FILES
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .get(&hash)
-        .cloned();
-    if let Some(uri) = cached {
-        if image_file_ready(std::path::Path::new(&*uri)) {
-            return Some(uri);
-        }
-        let mut files = IMAGE_FILES.lock().unwrap_or_else(|e| e.into_inner());
-        if files.get(&hash).is_some_and(|current| Arc::ptr_eq(current, &uri)) {
-            files.remove(&hash);
-        }
-    }
     std::fs::create_dir_all(dir).ok()?;
     let path = dir.join(format!("image-{hash:016x}.png"));
     if !image_file_ready(&path) {
@@ -515,23 +480,7 @@ fn image_uri_hashed(
             return None;
         }
     }
-    let uri: Arc<str> = Arc::from(path.to_string_lossy().as_ref());
-    let mut files = IMAGE_FILES.lock().unwrap_or_else(|e| e.into_inner());
-    if files.len() >= IMAGE_FILES_MAX {
-        files.clear();
-    }
-    let uri = Arc::clone(files.entry(hash).or_insert(uri));
-    Some(uri)
-}
-
-fn image_uri_for(
-    cache: &Mutex<ImageCache>,
-    width: u32,
-    height: u32,
-    rgba: &Arc<[u8]>,
-    out: (u32, u32),
-) -> Option<Arc<str>> {
-    image_uri_for_in(cache, &image_dir(), width, height, rgba, out)
+    Some(Arc::from(path.to_string_lossy().as_ref()))
 }
 
 fn image_uri_for_in(
@@ -542,6 +491,16 @@ fn image_uri_for_in(
     rgba: &Arc<[u8]>,
     out: (u32, u32),
 ) -> Option<Arc<str>> {
+    let limit = cache.lock().unwrap_or_else(|e| e.into_inner()).max_bytes;
+    if out != (width, height) && rgba.len() > limit {
+        let need = (width as usize) * (height as usize) * 4;
+        if rgba.len() < need {
+            return None;
+        }
+        let scaled = resample_nearest(&rgba[..need], width, height, out.0, out.1);
+        let hash = image_hash(out.0, out.1, &scaled);
+        return image_uri(dir, out.0, out.1, &scaled, hash);
+    }
     let lookup = {
         let mut cache = cache.lock().unwrap_or_else(|e| e.into_inner());
         cache.lookup(width, height, rgba, out)
@@ -560,14 +519,15 @@ fn image_uri_for_in(
         Err(hash) => hash,
     };
     let uri = if out == (width, height) {
-        image_uri_hashed(dir, width, height, rgba, hash)?
+        image_uri(dir, width, height, rgba, hash)?
     } else {
         let need = (width as usize) * (height as usize) * 4;
         if rgba.len() < need {
             return None;
         }
         let scaled = resample_nearest(&rgba[..need], width, height, out.0, out.1);
-        image_uri_in(dir, out.0, out.1, &scaled)?
+        let out_hash = image_hash(out.0, out.1, &scaled);
+        image_uri(dir, out.0, out.1, &scaled, out_hash)?
     };
     {
         let mut cache = cache.lock().unwrap_or_else(|e| e.into_inner());
@@ -931,7 +891,9 @@ fn paint(
             } else {
                 (*width, *height)
             };
-            let Some(uri) = image_uri_for(&IMAGE_CACHE, *width, *height, rgba, out) else {
+            let Some(uri) =
+                image_uri_for_in(&IMAGE_CACHE, &image_dir(), *width, *height, rgba, out)
+            else {
                 return p;
             };
             let dest = [

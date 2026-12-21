@@ -193,21 +193,21 @@ fn image_cache_bounds_entries_outputs_and_keeps_files() {
     assert!(!Arc::ptr_eq(&a, &a_again));
 
     let cache = Mutex::new(ImageCache::new(8, 2, 2));
-    let uri_a = image_uri_for(&cache, 1, 1, &a, (1, 1)).unwrap();
+    let uri_a = image_uri_for_in(&cache, &image_dir(), 1, 1, &a, (1, 1)).unwrap();
     assert_eq!(
-        image_uri_for(&cache, 1, 1, &a_again, (1, 1)).unwrap(),
+        image_uri_for_in(&cache, &image_dir(), 1, 1, &a_again, (1, 1)).unwrap(),
         uri_a
     );
     assert_eq!(cache.lock().unwrap().entries.len(), 1);
 
-    let uri_a2 = image_uri_for(&cache, 1, 1, &a, (2, 2)).unwrap();
-    let uri_a3 = image_uri_for(&cache, 1, 1, &a, (3, 3)).unwrap();
+    let uri_a2 = image_uri_for_in(&cache, &image_dir(), 1, 1, &a, (2, 2)).unwrap();
+    let uri_a3 = image_uri_for_in(&cache, &image_dir(), 1, 1, &a, (3, 3)).unwrap();
     assert_ne!(uri_a, uri_a2);
     assert_ne!(uri_a2, uri_a3);
     assert_eq!(cache.lock().unwrap().entries[0].outputs.len(), 2);
     assert!(std::path::Path::new(&*uri_a).is_file());
     assert_eq!(
-        image_uri_for(&cache, 1, 1, &a, (1, 1)).unwrap(),
+        image_uri_for_in(&cache, &image_dir(), 1, 1, &a, (1, 1)).unwrap(),
         uri_a
     );
     assert_eq!(
@@ -215,14 +215,14 @@ fn image_cache_bounds_entries_outputs_and_keeps_files() {
         nsh_core::image::rgba_png(1, 1, &a)
     );
 
-    let uri_b = image_uri_for(&cache, 1, 1, &b, (1, 1)).unwrap();
+    let uri_b = image_uri_for_in(&cache, &image_dir(), 1, 1, &b, (1, 1)).unwrap();
     assert_ne!(uri_b, uri_a);
     {
         let state = cache.lock().unwrap();
         assert_eq!(state.entries.len(), 2);
         assert_eq!(state.bytes, 8);
     }
-    let uri_c = image_uri_for(&cache, 1, 1, &c, (1, 1)).unwrap();
+    let uri_c = image_uri_for_in(&cache, &image_dir(), 1, 1, &c, (1, 1)).unwrap();
     assert_ne!(uri_c, uri_b);
     assert!(std::path::Path::new(&*uri_c).is_file());
     {
@@ -240,7 +240,7 @@ fn image_cache_bounds_entries_outputs_and_keeps_files() {
     );
 
     let big: Arc<[u8]> = Arc::from([0u8; 12].as_slice());
-    let uri_big = image_uri_for(&cache, 3, 1, &big, (3, 1)).unwrap();
+    let uri_big = image_uri_for_in(&cache, &image_dir(), 3, 1, &big, (3, 1)).unwrap();
     assert!(std::path::Path::new(&*uri_big).is_file());
     {
         let mut state = cache.lock().unwrap();
@@ -286,13 +286,13 @@ fn image_cache_verifies_full_content_on_hash_match() {
         });
         state.bytes = 16;
     }
-    let square = image_uri_for(&cache, 2, 2, &shared, (2, 2)).unwrap();
+    let square = image_uri_for_in(&cache, &image_dir(), 2, 2, &shared, (2, 2)).unwrap();
     assert_ne!(square, stale);
     assert_eq!(
         std::fs::read(&*square).unwrap(),
         nsh_core::image::rgba_png(2, 2, &shared)
     );
-    let wide = image_uri_for(&cache, 4, 1, &shared, (4, 1)).unwrap();
+    let wide = image_uri_for_in(&cache, &image_dir(), 4, 1, &shared, (4, 1)).unwrap();
     assert_ne!(square, wide);
     assert_eq!(
         std::fs::read(&*wide).unwrap(),
@@ -301,23 +301,83 @@ fn image_cache_verifies_full_content_on_hash_match() {
 }
 
 #[test]
-fn image_uri_shares_its_cached_path() {
+fn oversized_scaled_image_skips_cache() {
+    let root = std::env::temp_dir().join(format!(
+        "nibloom-image-tests-{}-oversized-scaled",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let rgba = [
+        255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255,
+    ];
+    let shared: Arc<[u8]> = Arc::from(rgba.as_slice());
+    let cache = Mutex::new(ImageCache::new(8, 8, 4));
+    let uri = image_uri_for_in(&cache, &root, 2, 2, &shared, (1, 1)).unwrap();
+    assert!(cache.lock().unwrap().entries.is_empty());
+    assert_eq!(
+        std::fs::read(&*uri).unwrap(),
+        nsh_core::image::rgba_png(1, 1, &[255, 0, 0, 255])
+    );
+    let again = image_uri_for_in(&cache, &root, 2, 2, &shared, (1, 1)).unwrap();
+    assert_eq!(uri, again);
+    assert!(cache.lock().unwrap().entries.is_empty());
+
+    let fake = root.join("fake.png");
+    std::fs::write(&fake, b"fake").unwrap();
+    let hash = image_hash(2, 2, &shared);
+    {
+        let mut state = cache.lock().unwrap();
+        state.entries.push(CachedImage {
+            width: 2,
+            height: 2,
+            hash,
+            rgba: Arc::clone(&shared),
+            outputs: vec![CachedOutput {
+                size: (1, 1),
+                uri: Arc::from(fake.to_string_lossy().as_ref()),
+            }],
+        });
+        state.bytes = 16;
+    }
+    let bypassed = image_uri_for_in(&cache, &root, 2, 2, &shared, (1, 1)).unwrap();
+    assert_ne!(bypassed.as_ref(), fake.to_string_lossy().as_ref());
+    assert_eq!(
+        std::fs::read(&*bypassed).unwrap(),
+        nsh_core::image::rgba_png(1, 1, &[255, 0, 0, 255])
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn image_uri_uses_content_addressed_path() {
+    let root = std::env::temp_dir().join(format!(
+        "nibloom-image-tests-{}-content-path",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
     let rgba = [
         10u8, 20, 30, 255, 40, 50, 60, 255, 70, 80, 90, 255, 100, 110, 120, 255,
     ];
-    let first = image_uri(2, 2, &rgba).unwrap();
-    let second = image_uri(2, 2, &rgba).unwrap();
-    assert!(Arc::ptr_eq(&first, &second));
-    assert!(std::path::Path::new(&*first).is_file());
+    let hash = image_hash(2, 2, &rgba);
+    let expected = root.join(format!("image-{hash:016x}.png"));
+    let uri = image_uri(&root, 2, 2, &rgba, hash).unwrap();
+    assert_eq!(std::path::Path::new(&*uri), expected);
+    assert!(expected.is_file());
     assert_eq!(
-        std::fs::read(&*first).unwrap(),
+        std::fs::read(&expected).unwrap(),
         nsh_core::image::rgba_png(2, 2, &rgba)
     );
     let mut tail = vec![0u8; 17 * 13 * 4];
-    let before = image_uri(17, 13, &tail).unwrap();
+    let before_hash = image_hash(17, 13, &tail);
+    let before = image_uri(&root, 17, 13, &tail, before_hash).unwrap();
     *tail.last_mut().unwrap() = 1;
-    let after = image_uri(17, 13, &tail).unwrap();
+    let after_hash = image_hash(17, 13, &tail);
+    assert_ne!(before_hash, after_hash);
+    let after = image_uri(&root, 17, 13, &tail, after_hash).unwrap();
     assert_ne!(before, after);
+    let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]
@@ -337,8 +397,8 @@ fn missing_image_file_is_rebuilt_and_failures_are_not_retained() {
 
     let uri = image_uri_for_in(&cache, &root, 2, 2, &shared, (2, 2)).unwrap();
     let path = std::path::PathBuf::from(&*uri);
+    assert_eq!(path, root.join(format!("image-{hash:016x}.png")));
     assert!(path.is_file());
-    assert!(IMAGE_FILES.lock().unwrap().contains_key(&hash));
     assert_eq!(cache.lock().unwrap().entries.len(), 1);
 
     std::fs::remove_file(&path).unwrap();
@@ -349,12 +409,10 @@ fn missing_image_file_is_rebuilt_and_failures_are_not_retained() {
         std::fs::read(&path).unwrap(),
         nsh_core::image::rgba_png(2, 2, &rgba)
     );
-    assert!(IMAGE_FILES.lock().unwrap().contains_key(&hash));
 
     std::fs::remove_file(&path).unwrap();
     std::fs::create_dir(&path).unwrap();
     assert!(image_uri_for_in(&cache, &root, 2, 2, &shared, (2, 2)).is_none());
-    assert!(!IMAGE_FILES.lock().unwrap().contains_key(&hash));
     assert!(cache
         .lock()
         .unwrap()
@@ -370,7 +428,6 @@ fn missing_image_file_is_rebuilt_and_failures_are_not_retained() {
         std::fs::read(&path).unwrap(),
         nsh_core::image::rgba_png(2, 2, &rgba)
     );
-    IMAGE_FILES.lock().unwrap().remove(&hash);
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -403,25 +460,6 @@ fn many_changed_images_have_distinct_uris() {
     }
     assert_eq!(uris.len(), 64);
     assert_eq!(cache.lock().unwrap().entries.len(), 64);
-    let hashes: Vec<u64> = (0..64u64)
-        .map(|step| {
-            if step > 0 {
-                let at = len - 16;
-                pixels[at..at + 8].copy_from_slice(&step.to_le_bytes());
-            } else {
-                for (i, byte) in pixels.iter_mut().enumerate() {
-                    *byte = (i % 251) as u8;
-                }
-            }
-            image_hash(width, height, &pixels)
-        })
-        .collect();
-    {
-        let mut files = IMAGE_FILES.lock().unwrap();
-        for hash in hashes {
-            files.remove(&hash);
-        }
-    }
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -443,18 +481,16 @@ fn failed_image_writes_are_not_cached_and_retry_succeeds() {
     let blocker = root.join("blocker");
     std::fs::write(&blocker, b"not a directory").unwrap();
     let blocked_dir = blocker.join("images");
-    assert!(image_uri_in(&blocked_dir, 2, 2, &rgba).is_none());
+    assert!(image_uri(&blocked_dir, 2, 2, &rgba, hash).is_none());
     assert!(image_uri_for_in(&cache, &blocked_dir, 2, 2, &shared, (2, 2)).is_none());
-    assert!(!IMAGE_FILES.lock().unwrap().contains_key(&hash));
     assert!(cache.lock().unwrap().entries.is_empty());
 
     let dir = root.join("images");
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join(format!("image-{hash:016x}.png"));
     std::fs::create_dir(&path).unwrap();
-    assert!(image_uri_in(&dir, 2, 2, &rgba).is_none());
+    assert!(image_uri(&dir, 2, 2, &rgba, hash).is_none());
     assert!(image_uri_for_in(&cache, &dir, 2, 2, &shared, (2, 2)).is_none());
-    assert!(!IMAGE_FILES.lock().unwrap().contains_key(&hash));
     assert!(cache.lock().unwrap().entries.is_empty());
     assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
     std::fs::remove_dir(&path).unwrap();
@@ -465,8 +501,6 @@ fn failed_image_writes_are_not_cached_and_retry_succeeds() {
         std::fs::read(&*uri).unwrap(),
         nsh_core::image::rgba_png(2, 2, &rgba)
     );
-    assert!(IMAGE_FILES.lock().unwrap().contains_key(&hash));
     assert_eq!(cache.lock().unwrap().entries.len(), 1);
-    IMAGE_FILES.lock().unwrap().remove(&hash);
     let _ = std::fs::remove_dir_all(&root);
 }
