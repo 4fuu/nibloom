@@ -1461,7 +1461,7 @@ fn adjacent_draws_share_only_identical_clips() {
     let ops: String = drawing.ops.iter().filter_map(|op| match op {
         CanvasOp::Save => Some('['),
         CanvasOp::Clip(..) => Some('C'),
-        CanvasOp::Fill(..) => Some('F'),
+        CanvasOp::Fill(..) | CanvasOp::FillRect(_) => Some('F'),
         CanvasOp::Restore => Some(']'),
         _ => None,
     }).collect();
