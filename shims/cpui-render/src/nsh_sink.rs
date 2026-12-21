@@ -8,7 +8,7 @@ use nsh_core::canvas::{
 };
 use nsh_core::color::Hsla;
 use nsh_core::element::Painter as NshPainter;
-use nsh_core::geometry::{bounds as nsh_bounds, point, px, size, Percentage, ScaledPixels};
+use nsh_core::geometry::{bounds as nsh_bounds, point, px, size, Percentage, Points, ScaledPixels};
 use nsh_core::Color as NshColor;
 
 use crate::frame::{shadow_layers, ImageFilter, SceneKind, SceneOp};
@@ -17,20 +17,31 @@ use crate::vector::{FillRule, Path};
 use crate::frame::RoundedClip;
 use crate::{Color, ColorStop, Corners, GradientShape, LineCap, LineJoin, Rect};
 
-/// A canvas recording sink that skips repeated font and fill state changes.
-struct Sink {
-    painter: NshPainter,
+#[derive(Clone, Default)]
+struct CanvasState {
     font: Option<Arc<str>>,
     fill: Option<Color>,
-    stack: Vec<(Option<Arc<str>>, Option<Color>)>,
+    stroke: Option<Color>,
+    line_width: Option<f32>,
+    cap: Option<NshLineCap>,
+    join: Option<NshLineJoin>,
+    miter_limit: Option<f32>,
+    dash: Option<Arc<[Points]>>,
+    dash_offset: Option<f32>,
+}
+
+/// A canvas recording sink that skips repeated state changes.
+struct Sink {
+    painter: NshPainter,
+    state: CanvasState,
+    stack: Vec<CanvasState>,
 }
 
 impl Sink {
     fn new(painter: NshPainter) -> Self {
         Sink {
             painter,
-            font: None,
-            fill: None,
+            state: CanvasState::default(),
             stack: Vec::new(),
         }
     }
@@ -41,15 +52,21 @@ impl Sink {
 
     fn op(mut self, op: CanvasOp) -> Self {
         match &op {
-            CanvasOp::Save => self.stack.push((self.font.clone(), self.fill)),
+            CanvasOp::Save => self.stack.push(self.state.clone()),
             CanvasOp::Restore => {
-                if let Some((font, fill)) = self.stack.pop() {
-                    self.font = font;
-                    self.fill = fill;
+                if let Some(state) = self.stack.pop() {
+                    self.state = state;
                 }
             }
-            CanvasOp::Font(_) => self.font = None,
-            CanvasOp::FillStyle(_) => self.fill = None,
+            CanvasOp::Font(_) => self.state.font = None,
+            CanvasOp::FillStyle(_) => self.state.fill = None,
+            CanvasOp::StrokeStyle(_) => self.state.stroke = None,
+            CanvasOp::LineWidth(_) => self.state.line_width = None,
+            CanvasOp::LineCap(_) => self.state.cap = None,
+            CanvasOp::LineJoin(_) => self.state.join = None,
+            CanvasOp::MiterLimit(_) => self.state.miter_limit = None,
+            CanvasOp::LineDash(_) => self.state.dash = None,
+            CanvasOp::LineDashOffset(_) => self.state.dash_offset = None,
             _ => {}
         }
         self.painter = self.painter.op(op);
@@ -65,16 +82,80 @@ impl Sink {
     }
 
     fn fill_color(mut self, color: Color) -> Self {
-        if self.fill == Some(color) {
+        if self.state.fill == Some(color) {
             return self;
         }
-        self.painter = self.painter.op(CanvasOp::FillStyle(NshPaint::Color(color.to_nsh())));
-        self.fill = Some(color);
+        self = self.op(CanvasOp::FillStyle(NshPaint::Color(color.to_nsh())));
+        self.state.fill = Some(color);
+        self
+    }
+
+    fn stroke_color(mut self, color: Color) -> Self {
+        if self.state.stroke == Some(color) {
+            return self;
+        }
+        self = self.op(CanvasOp::StrokeStyle(NshPaint::Color(color.to_nsh())));
+        self.state.stroke = Some(color);
+        self
+    }
+
+    fn line_width(mut self, width: f32) -> Self {
+        if !(width > 0.0 && width.is_finite()) || self.state.line_width == Some(width) {
+            return self;
+        }
+        self = self.op(CanvasOp::LineWidth(Num::Const(width)));
+        self.state.line_width = Some(width);
+        self
+    }
+
+    fn line_cap(mut self, cap: NshLineCap) -> Self {
+        if self.state.cap == Some(cap) {
+            return self;
+        }
+        self = self.op(CanvasOp::LineCap(cap));
+        self.state.cap = Some(cap);
+        self
+    }
+
+    fn line_join(mut self, join: NshLineJoin) -> Self {
+        if self.state.join == Some(join) {
+            return self;
+        }
+        self = self.op(CanvasOp::LineJoin(join));
+        self.state.join = Some(join);
+        self
+    }
+
+    fn miter_limit(mut self, limit: f32) -> Self {
+        if self.state.miter_limit == Some(limit) {
+            return self;
+        }
+        self = self.op(CanvasOp::MiterLimit(limit));
+        self.state.miter_limit = Some(limit);
+        self
+    }
+
+    fn line_dash(mut self, dashes: Arc<[Points]>) -> Self {
+        if self.state.dash.as_deref() == Some(dashes.as_ref()) {
+            return self;
+        }
+        self = self.op(CanvasOp::LineDash(Arc::clone(&dashes)));
+        self.state.dash = Some(dashes);
+        self
+    }
+
+    fn line_dash_offset(mut self, offset: f32) -> Self {
+        if self.state.dash_offset == Some(offset) {
+            return self;
+        }
+        self = self.op(CanvasOp::LineDashOffset(Num::Const(offset)));
+        self.state.dash_offset = Some(offset);
         self
     }
 
     fn font_css(mut self, css: &Arc<str>) -> Self {
         if self
+            .state
             .font
             .as_ref()
             .is_some_and(|font| font.as_ref() == css.as_ref())
@@ -82,8 +163,8 @@ impl Sink {
             return self;
         }
         if let Some(font) = CanvasFont::parse(css) {
-            self.painter = self.painter.op(CanvasOp::Font(font));
-            self.font = Some(Arc::clone(css));
+            self = self.op(CanvasOp::Font(font));
+            self.state.font = Some(Arc::clone(css));
         }
         self
     }
@@ -101,8 +182,73 @@ fn path_ops_rounded(rect: Rect, radii: Corners, factor: f32) -> Arc<[PathOp]> {
     path.to_nsh_ops(factor).into()
 }
 
+fn plain_rect_path(rect: Rect, factor: f32) -> Arc<[PathOp]> {
+    let scaled = |v: f32| Num::Const((v + 0.0) * factor);
+    let (x0, y0) = (scaled(rect.x), scaled(rect.y));
+    let (x1, y1) = (scaled(rect.right()), scaled(rect.bottom()));
+    Arc::from([
+        PathOp::MoveTo(x0, y0),
+        PathOp::LineTo(x1, y0),
+        PathOp::LineTo(x1, y1),
+        PathOp::LineTo(x0, y1),
+        PathOp::LineTo(x0, y0),
+        PathOp::Close,
+    ])
+}
+
+fn zero_radii(radii: Corners) -> bool {
+    radii.to_array().into_iter().all(|r| r <= 0.0)
+}
+
+fn exact_rect_args(rect: Rect, radii: Corners, factor: f32) -> Option<[Num; 4]> {
+    if !zero_radii(radii)
+        || !(rect.w > 0.0 && rect.h > 0.0)
+        || !(rect.x.is_finite() && rect.y.is_finite() && rect.w.is_finite() && rect.h.is_finite())
+    {
+        return None;
+    }
+    let x = (rect.x + 0.0) * factor;
+    let y = (rect.y + 0.0) * factor;
+    let w = rect.w * factor;
+    let h = rect.h * factor;
+    let right = (rect.right() + 0.0) * factor;
+    let bottom = (rect.bottom() + 0.0) * factor;
+    if !(x.is_finite() && y.is_finite() && w.is_finite() && h.is_finite()
+        && right.is_finite() && bottom.is_finite())
+        || !(w > 0.0 && h > 0.0)
+    {
+        return None;
+    }
+    // FillRect reaches Cairo as x and w separately; use it only when their
+    // double-precision sum is the path's exact f32 right/bottom corner.
+    if f64::from(x) + f64::from(w) != f64::from(right)
+        || f64::from(y) + f64::from(h) != f64::from(bottom)
+    {
+        return None;
+    }
+    Some([Num::Const(x), Num::Const(y), Num::Const(w), Num::Const(h)])
+}
+
 fn path_ops_rect(rect: Rect, factor: f32) -> Arc<[PathOp]> {
-    path_ops_rounded(rect, Corners::default(), factor)
+    if let Some([x, y, w, h]) = exact_rect_args(rect, Corners::default(), factor) {
+        Arc::from([PathOp::Rect([x, y, w, h])])
+    } else {
+        plain_rect_path(rect, factor)
+    }
+}
+
+fn fill_rect_or_rounded(p: Painter, rect: Rect, radii: Corners, factor: f32) -> Painter {
+    if let Some(args) = exact_rect_args(rect, radii, factor) {
+        push(p, CanvasOp::FillRect(args))
+    } else {
+        push(
+            p,
+            CanvasOp::Fill(
+                Some(rounded_path(rect, radii, factor)),
+                NshFillRule::NonZero,
+            ),
+        )
+    }
 }
 
 fn set_fill(p: Painter, color: Color) -> Painter {
@@ -110,7 +256,7 @@ fn set_fill(p: Painter, color: Color) -> Painter {
 }
 
 fn set_stroke(p: Painter, color: Color) -> Painter {
-    push(p, CanvasOp::StrokeStyle(NshPaint::Color(color.to_nsh())))
+    p.stroke_color(color)
 }
 
 fn gradient(shape: GradientShape, stops: &[ColorStop], area: Rect, factor: f32) -> Option<CanvasGradient> {
@@ -149,7 +295,11 @@ fn gradient(shape: GradientShape, stops: &[ColorStop], area: Rect, factor: f32) 
 }
 
 fn rounded_path(rect: Rect, radii: Corners, factor: f32) -> Arc<[PathOp]> {
-    path_ops_rounded(rect, radii, factor)
+    if zero_radii(radii) {
+        plain_rect_path(rect, factor)
+    } else {
+        path_ops_rounded(rect, radii, factor)
+    }
 }
 
 /// Draws a radial gradient whose normalized radius is `sqrt(2)` over the
@@ -327,13 +477,7 @@ fn paint(
         SceneKind::Rect { rect, radii, color } => {
             let area = rect.translate(op.shift.0, op.shift.1);
             let p = set_fill(p, *color);
-            push(
-                p,
-                CanvasOp::Fill(
-                    Some(rounded_path(area, *radii, factor)),
-                    NshFillRule::NonZero,
-                ),
-            )
+            fill_rect_or_rounded(p, area, *radii, factor)
         }
         SceneKind::WallpaperFill { wallpaper, window } => {
             let png = wallpaper.png_path();
@@ -385,22 +529,19 @@ fn paint(
         } => {
             let off = (offset.0 + op.shift.0, offset.1 + op.shift.1);
             let mut p = set_stroke(p, *color);
-            p = push(p, CanvasOp::LineWidth(Num::Const(style.width * factor)));
-            p = push(p, CanvasOp::LineCap(style.cap.to_nsh()));
-            p = push(p, CanvasOp::LineJoin(style.join.to_nsh()));
-            p = push(p, CanvasOp::MiterLimit(style.miter_limit.max(1.0)));
-            let dashes: Arc<[nsh_core::geometry::Points]> = if style.dashes.len() >= 2
+            p = p.line_width(style.width * factor);
+            p = p.line_cap(style.cap.to_nsh());
+            p = p.line_join(style.join.to_nsh());
+            p = p.miter_limit(style.miter_limit.max(1.0));
+            let dashes: Arc<[Points]> = if style.dashes.len() >= 2
                 && style.dashes.len() % 2 == 0
             {
                 style.dashes.iter().map(|d| px(d * factor)).collect()
             } else {
                 Arc::from([])
             };
-            p = push(p, CanvasOp::LineDash(dashes));
-            p = push(
-                p,
-                CanvasOp::LineDashOffset(Num::Const(style.dash_offset * factor)),
-            );
+            p = p.line_dash(dashes);
+            p = p.line_dash_offset(style.dash_offset * factor);
             push(
                 p,
                 CanvasOp::Stroke(Some(path.to_nsh_ops_offset(off, factor).into())),
@@ -439,12 +580,11 @@ fn paint(
                 }
             }
             let mut p = set_stroke(p, *color);
-            p = push(p, CanvasOp::LineWidth(Num::Const(width * factor)));
-            p = push(p, CanvasOp::LineCap(NshLineCap::Round));
-            p = push(p, CanvasOp::LineJoin(NshLineJoin::Round));
-            p = push(p, CanvasOp::LineDash(Arc::from([])));
-            p = push(p, CanvasOp::Stroke(Some(path.to_nsh_ops(factor).into())));
-            p
+            p = p.line_width(width * factor);
+            p = p.line_cap(NshLineCap::Round);
+            p = p.line_join(NshLineJoin::Round);
+            p = p.line_dash(Arc::from([]));
+            push(p, CanvasOp::Stroke(Some(path.to_nsh_ops(factor).into())))
         }
         SceneKind::Polygon { points, color } => {
             let mut path = Path::new();
@@ -494,13 +634,7 @@ fn paint(
                 return p;
             };
             let p = push(p, CanvasOp::FillStyle(NshPaint::Gradient(Arc::new(g))));
-            push(
-                p,
-                CanvasOp::Fill(
-                    Some(rounded_path(area, *radii, factor)),
-                    NshFillRule::NonZero,
-                ),
-            )
+            fill_rect_or_rounded(p, area, *radii, factor)
         }
         SceneKind::PathGradient {
             path,
@@ -559,13 +693,7 @@ fn paint(
                 shadow_layers(moved, *radii, *blur, *offset, *color)
             {
                 p = set_fill(p, layer_color);
-                p = push(
-                    p,
-                    CanvasOp::Fill(
-                        Some(rounded_path(layer_rect, layer_radii, factor)),
-                        NshFillRule::NonZero,
-                    ),
-                );
+                p = fill_rect_or_rounded(p, layer_rect, layer_radii, factor);
             }
             p
         }
@@ -690,3 +818,378 @@ fn paint(
 
 #[allow(dead_code)]
 fn _keep(_: (NshColor, ImageFilter, RoundedClip, LineCap, LineJoin)) {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::frame::OwnedStrokeStyle;
+    use nsh_core::canvas::Drawing;
+    use nsh_core::element::Painter as NshPainter;
+
+    fn op(kind: SceneKind, bounds: Rect) -> SceneOp {
+        SceneOp {
+            clip_rect: bounds,
+            round_clips: Arc::from([]),
+            shift: (0.0, 0.0),
+            kind,
+        }
+    }
+
+    fn replay_drawing(ops: &[SceneOp], factor: f32, bounds: Rect) -> Drawing {
+        let fonts = FontSystem::new(&crate::FontSet::default()).unwrap();
+        replay(NshPainter::new(), ops, &fonts, factor, 1.0, bounds).finish()
+    }
+
+    fn count(drawing: &Drawing, f: impl Fn(&CanvasOp) -> bool) -> usize {
+        drawing.ops.iter().filter(|op| f(*op)).count()
+    }
+
+    fn style(
+        width: f32,
+        cap: LineCap,
+        join: LineJoin,
+        miter_limit: f32,
+        dashes: Vec<f32>,
+        dash_offset: f32,
+    ) -> OwnedStrokeStyle {
+        OwnedStrokeStyle {
+            width,
+            cap,
+            join,
+            miter_limit,
+            dashes,
+            dash_offset,
+        }
+    }
+
+    fn stroke_path_op(
+        bounds: Rect,
+        color: Color,
+        style: OwnedStrokeStyle,
+    ) -> SceneOp {
+        let mut path = Path::new();
+        path.move_to(2.0, 2.0);
+        path.line_to(20.0, 2.0);
+        op(
+            SceneKind::StrokePath {
+                path,
+                offset: (0.0, 0.0),
+                style,
+                color,
+            },
+            bounds,
+        )
+    }
+
+    fn stroke_shapes_op(bounds: Rect, color: Color, width: f32) -> SceneOp {
+        op(
+            SceneKind::StrokeShapes {
+                shapes: vec![crate::Stroke::Line(2.0, 2.0, 20.0, 2.0)],
+                width,
+                color,
+            },
+            bounds,
+        )
+    }
+
+    #[test]
+    fn plain_rects_use_fill_rect_without_paths() {
+        let bounds = Rect::new(0.0, 0.0, 200.0, 100.0);
+        let color = Color::hex(0x112233);
+        let ops = vec![
+            op(
+                SceneKind::Rect {
+                    rect: Rect::new(4.0, 6.0, 30.0, 20.0),
+                    radii: Corners::default(),
+                    color,
+                },
+                bounds,
+            ),
+            op(
+                SceneKind::Rect {
+                    rect: Rect::new(40.0, 6.0, 30.0, 20.0),
+                    radii: Corners::default(),
+                    color,
+                },
+                bounds,
+            ),
+            op(
+                SceneKind::Rect {
+                    rect: Rect::new(4.0, 30.0, 30.0, 20.0),
+                    radii: Corners::all(4.0),
+                    color,
+                },
+                bounds,
+            ),
+            op(
+                SceneKind::Rect {
+                    rect: Rect::new(0.1, 0.2, 0.2, 0.1),
+                    radii: Corners::default(),
+                    color,
+                },
+                bounds,
+            ),
+        ];
+        let drawing = replay_drawing(&ops, 1.0, bounds);
+        let fill_rects: Vec<[Num; 4]> = drawing
+            .ops
+            .iter()
+            .filter_map(|op| match op {
+                CanvasOp::FillRect(rect) => Some(*rect),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            fill_rects,
+            vec![
+                [Num::Const(4.0), Num::Const(6.0), Num::Const(30.0), Num::Const(20.0)],
+                [Num::Const(40.0), Num::Const(6.0), Num::Const(30.0), Num::Const(20.0)],
+            ]
+        );
+        let fills: Vec<usize> = drawing
+            .ops
+            .iter()
+            .filter_map(|op| match op {
+                CanvasOp::Fill(Some(path), _) => Some(path.len()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(fills.len(), 2);
+        assert!(fills[0] > 6);
+        assert_eq!(fills[1], 6);
+        assert_eq!(
+            count(&drawing, |op| matches!(op, CanvasOp::FillStyle(_))),
+            1
+        );
+    }
+
+    #[test]
+    fn plain_rect_path_matches_the_zero_radius_path() {
+        for rect in [
+            Rect::new(0.1, 0.2, 0.3, 0.4),
+            Rect::new(4.0, 6.0, 30.0, 20.0),
+            Rect::new(-2.5, 7.25, 0.1, 3.3),
+        ] {
+            for factor in [1.0, 1.25, 2.0] {
+                let expected = path_ops_rounded(rect, Corners::default(), factor);
+                assert_eq!(plain_rect_path(rect, factor), expected, "{rect:?} x {factor}");
+                assert_eq!(
+                    rounded_path(rect, Corners::all(-1.0), factor),
+                    expected,
+                    "{rect:?} x {factor}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn plain_rect_clip_uses_single_rect_path_op() {
+        let bounds = Rect::new(0.0, 0.0, 200.0, 100.0);
+        let color = Color::hex(0xffffff);
+        let mut exact = op(
+            SceneKind::Rect {
+                rect: Rect::new(10.0, 10.0, 20.0, 10.0),
+                radii: Corners::default(),
+                color,
+            },
+            bounds,
+        );
+        exact.clip_rect = Rect::new(5.0, 3.0, 45.0, 20.0);
+        let drawing = replay_drawing(&[exact], 1.0, bounds);
+        let clip_path = drawing
+            .ops
+            .iter()
+            .find_map(|op| match op {
+                CanvasOp::Clip(Some(path), NshFillRule::NonZero) => Some(Arc::clone(path)),
+                _ => None,
+            })
+            .expect("clip path");
+        assert_eq!(
+            clip_path.as_ref(),
+            &[PathOp::Rect([
+                Num::Const(5.0),
+                Num::Const(3.0),
+                Num::Const(45.0),
+                Num::Const(20.0),
+            ])]
+        );
+
+        let mut fractional = op(
+            SceneKind::Rect {
+                rect: Rect::new(10.0, 10.0, 20.0, 10.0),
+                radii: Corners::default(),
+                color,
+            },
+            bounds,
+        );
+        fractional.clip_rect = Rect::new(0.1, 0.2, 0.2, 0.1);
+        let drawing = replay_drawing(&[fractional], 1.0, bounds);
+        let clip_path = drawing
+            .ops
+            .iter()
+            .find_map(|op| match op {
+                CanvasOp::Clip(Some(path), NshFillRule::NonZero) => Some(Arc::clone(path)),
+                _ => None,
+            })
+            .expect("clip path");
+        assert_eq!(clip_path.len(), 6);
+        assert!(matches!(clip_path[0], PathOp::MoveTo(..)));
+    }
+
+    #[test]
+    fn repeated_stroke_state_is_emitted_once() {
+        let bounds = Rect::new(0.0, 0.0, 200.0, 100.0);
+        let red = Color::hex(0xff0000);
+        let blue = Color::hex(0x0000ff);
+        let first = style(2.0, LineCap::Butt, LineJoin::Miter, 4.0, vec![4.0, 2.0], 1.5);
+        let second = style(3.0, LineCap::Round, LineJoin::Bevel, 6.0, vec![], 0.0);
+        let ops = vec![
+            stroke_shapes_op(bounds, red, 2.0),
+            stroke_shapes_op(bounds, red, 2.0),
+            stroke_path_op(bounds, red, first.clone()),
+            stroke_path_op(bounds, red, first),
+            stroke_path_op(bounds, blue, second.clone()),
+            stroke_path_op(bounds, blue, second),
+        ];
+        let drawing = replay_drawing(&ops, 1.0, bounds);
+        assert_eq!(count(&drawing, |op| matches!(op, CanvasOp::StrokeStyle(_))), 2);
+        assert_eq!(count(&drawing, |op| matches!(op, CanvasOp::LineWidth(_))), 2);
+        assert_eq!(count(&drawing, |op| matches!(op, CanvasOp::LineCap(_))), 3);
+        assert_eq!(count(&drawing, |op| matches!(op, CanvasOp::LineJoin(_))), 3);
+        assert_eq!(count(&drawing, |op| matches!(op, CanvasOp::MiterLimit(_))), 2);
+        assert_eq!(count(&drawing, |op| matches!(op, CanvasOp::LineDash(_))), 3);
+        assert_eq!(
+            count(&drawing, |op| matches!(op, CanvasOp::LineDashOffset(_))),
+            2
+        );
+        assert_eq!(count(&drawing, |op| matches!(op, CanvasOp::Stroke(_))), 6);
+        let dashes: Vec<Vec<Points>> = drawing
+            .ops
+            .iter()
+            .filter_map(|op| match op {
+                CanvasOp::LineDash(dash) => Some(dash.to_vec()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(dashes.len(), 3);
+        assert!(dashes[0].is_empty());
+        assert_eq!(dashes[1].len(), 2);
+        assert_eq!((dashes[1][0].0, dashes[1][1].0), (4.0, 2.0));
+        assert!(dashes[2].is_empty());
+    }
+
+    #[test]
+    fn stroke_state_follows_nested_save_and_restore() {
+        let bounds = Rect::new(0.0, 0.0, 200.0, 100.0);
+        let red = Color::hex(0xff0000);
+        let blue = Color::hex(0x0000ff);
+        let outer_style = style(2.0, LineCap::Butt, LineJoin::Miter, 4.0, vec![4.0, 2.0], 1.0);
+        let inner_style = style(3.0, LineCap::Round, LineJoin::Bevel, 6.0, vec![], 0.0);
+        let outer = stroke_path_op(bounds, red, outer_style);
+        let inner = stroke_path_op(bounds, blue, inner_style);
+        let blend = op(
+            SceneKind::Blend {
+                ops: Arc::from([inner]),
+                logical: bounds,
+                scale: 1.0,
+                opacity: 1.0,
+            },
+            bounds,
+        );
+        let ops = vec![outer.clone(), blend, outer];
+        let drawing = replay_drawing(&ops, 1.0, bounds);
+        assert_eq!(count(&drawing, |op| matches!(op, CanvasOp::StrokeStyle(_))), 2);
+        assert_eq!(count(&drawing, |op| matches!(op, CanvasOp::LineWidth(_))), 2);
+        assert_eq!(count(&drawing, |op| matches!(op, CanvasOp::LineCap(_))), 2);
+        assert_eq!(count(&drawing, |op| matches!(op, CanvasOp::LineJoin(_))), 2);
+        assert_eq!(count(&drawing, |op| matches!(op, CanvasOp::MiterLimit(_))), 2);
+        assert_eq!(count(&drawing, |op| matches!(op, CanvasOp::LineDash(_))), 2);
+        assert_eq!(
+            count(&drawing, |op| matches!(op, CanvasOp::LineDashOffset(_))),
+            2
+        );
+        assert_eq!(count(&drawing, |op| matches!(op, CanvasOp::Stroke(_))), 3);
+        let restore = drawing
+            .ops
+            .iter()
+            .rposition(|op| matches!(op, CanvasOp::Restore))
+            .unwrap();
+        assert!(matches!(
+            drawing.ops.get(restore + 1),
+            Some(CanvasOp::Stroke(_))
+        ));
+        assert_eq!(restore + 2, drawing.ops.len());
+    }
+
+    #[test]
+    fn gradient_fills_keep_color_state_and_use_fill_rect_when_plain() {
+        let bounds = Rect::new(0.0, 0.0, 200.0, 100.0);
+        let color = Color::hex(0xabcdef);
+        let stops = [
+            ColorStop::new(Color::hex(0x000000), 0.0),
+            ColorStop::new(Color::hex(0xffffff), 1.0),
+        ];
+        let ops = vec![
+            op(
+                SceneKind::Rect {
+                    rect: Rect::new(4.0, 4.0, 20.0, 10.0),
+                    radii: Corners::default(),
+                    color,
+                },
+                bounds,
+            ),
+            op(
+                SceneKind::RectGradient {
+                    rect: Rect::new(30.0, 4.0, 20.0, 10.0),
+                    radii: Corners::default(),
+                    shape: GradientShape::Linear(90.0),
+                    stops: stops.to_vec(),
+                },
+                bounds,
+            ),
+            op(
+                SceneKind::Rect {
+                    rect: Rect::new(60.0, 4.0, 20.0, 10.0),
+                    radii: Corners::default(),
+                    color,
+                },
+                bounds,
+            ),
+            op(
+                SceneKind::RectGradient {
+                    rect: Rect::new(90.0, 4.0, 20.0, 10.0),
+                    radii: Corners::all(3.0),
+                    shape: GradientShape::Linear(90.0),
+                    stops: stops.to_vec(),
+                },
+                bounds,
+            ),
+        ];
+        let drawing = replay_drawing(&ops, 1.0, bounds);
+        assert_eq!(
+            count(&drawing, |op| matches!(op, CanvasOp::FillStyle(_))),
+            4
+        );
+        assert_eq!(count(&drawing, |op| matches!(op, CanvasOp::FillRect(_))), 3);
+        assert_eq!(count(&drawing, |op| matches!(op, CanvasOp::Fill(..))), 1);
+    }
+
+    #[test]
+    fn plain_shadow_layers_use_fill_rect() {
+        let bounds = Rect::new(0.0, 0.0, 200.0, 100.0);
+        let color = Color::hex(0x000000).alpha(0.5);
+        let ops = [op(
+            SceneKind::Shadow {
+                rect: Rect::new(10.0, 10.0, 40.0, 20.0),
+                radii: Corners::default(),
+                blur: 0.0,
+                offset: 2.0,
+                color,
+            },
+            bounds,
+        )];
+        let drawing = replay_drawing(&ops, 1.0, bounds);
+        assert_eq!(count(&drawing, |op| matches!(op, CanvasOp::FillRect(_))), 1);
+        assert_eq!(count(&drawing, |op| matches!(op, CanvasOp::Fill(..))), 0);
+    }
+}
