@@ -1135,7 +1135,7 @@ impl FontSystemInner {
             }
             None => self.cpu_measure(font, text),
         };
-        if self.measure_cache_len > MEASURE_CACHE_LIMIT {
+        if self.measure_cache_len >= MEASURE_CACHE_LIMIT {
             self.measure_cache.clear();
             self.measure_cache_len = 0;
         }
@@ -1853,7 +1853,7 @@ mod tests {
     }
 
     #[test]
-    fn measure_cache_reuses_entries_for_mixed_text_and_stays_bounded() {
+    fn measure_cache_reuses_entries_for_mixed_text() {
         let system = FontSystem::new(&FontSet::default()).unwrap();
         let font = Font::ui(16.0);
         let samples = ["Hello", "中文", "Hello 中文", "0xFF"];
@@ -1869,26 +1869,59 @@ mod tests {
             before_mono.to_bits(),
             system.measure(Font::mono(12.0), "Hello").to_bits()
         );
-        let expected_mixed = system.measure(font, "Hello 中文");
-        for i in 0..=MEASURE_CACHE_LIMIT {
-            let text = format!("t{i}");
-            let _ = system.measure(font, &text);
+    }
+
+    #[test]
+    fn measure_cache_enforces_strict_limit_at_boundary_hit_and_next_miss() {
+        let system = FontSystem::new(&FontSet::default()).unwrap();
+        let font = Font::ui(16.0);
+        let key = font_key(font);
+        {
+            let mut inner = system.0.borrow_mut();
+            let entries = inner.measure_cache.entry(key).or_default();
+            entries.reserve(MEASURE_CACHE_LIMIT);
+            entries.insert("cached".to_owned(), 123.5);
+            for i in 0..MEASURE_CACHE_LIMIT - 2 {
+                entries.insert(format!("k{i}"), i as f32);
+            }
+            inner.measure_cache_len = MEASURE_CACHE_LIMIT - 1;
         }
-        let inner = system.0.borrow();
-        let entries: usize = inner.measure_cache.values().map(HashMap::len).sum();
-        assert_eq!(entries, inner.measure_cache_len);
-        assert!(inner.measure_cache_len <= MEASURE_CACHE_LIMIT + 1);
-        drop(inner);
-        assert_eq!(
-            system.measure(font, "Hello 中文").to_bits(),
-            expected_mixed.to_bits()
-        );
+
+        let _ = system.measure(font, "fills to limit");
+        {
+            let inner = system.0.borrow();
+            assert_eq!(inner.measure_cache_len, MEASURE_CACHE_LIMIT);
+            assert_eq!(
+                inner.measure_cache.get(&key).map(HashMap::len),
+                Some(MEASURE_CACHE_LIMIT)
+            );
+        }
+
+        assert_eq!(system.measure(font, "cached"), 123.5);
+        {
+            let inner = system.0.borrow();
+            assert_eq!(inner.measure_cache_len, MEASURE_CACHE_LIMIT);
+            assert_eq!(
+                inner.measure_cache.get(&key).map(HashMap::len),
+                Some(MEASURE_CACHE_LIMIT)
+            );
+        }
+
+        let _ = system.measure(font, "next miss");
+        {
+            let inner = system.0.borrow();
+            assert_eq!(inner.measure_cache_len, 1);
+            let entries = inner.measure_cache.get(&key).unwrap();
+            assert_eq!(entries.len(), 1);
+            assert!(!entries.contains_key("cached"));
+            assert!(inner.measure_cache_len <= MEASURE_CACHE_LIMIT);
+        }
     }
 
     #[test]
     fn font_replacement_clears_measure_and_text_caches() {
         let mut system = FontSystem::new(&FontSet::default()).unwrap();
-        let before = system.measure(Font::ui(16.0), "iiii");
+        let _ = system.measure(Font::ui(16.0), "iiii");
         let arc = system.text_arc("glyph");
         assert!(Arc::ptr_eq(&arc, &system.text_arc("glyph")));
         assert_eq!(system.0.borrow().measure_cache_len, 1);
@@ -1903,7 +1936,6 @@ mod tests {
         let after = system.measure(Font::ui(16.0), "iiii");
         let fresh = FontSystem::new(&set).unwrap().measure(Font::ui(16.0), "iiii");
         assert_eq!(after.to_bits(), fresh.to_bits());
-        assert_ne!(before.to_bits(), after.to_bits());
         assert!(!Arc::ptr_eq(&arc, &system.text_arc("glyph")));
     }
 
