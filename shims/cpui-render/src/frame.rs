@@ -585,7 +585,7 @@ impl<'a> Frame<'a> {
                 rect,
                 width,
                 height,
-                rgba: Arc::from(pixels),
+                rgba: pixels,
                 filter: ImageFilter::Nearest,
             },
             Some(clip),
@@ -617,7 +617,7 @@ impl<'a> Frame<'a> {
                 rect,
                 width,
                 height,
-                rgba: Arc::from(pixels),
+                rgba: pixels,
                 filter: ImageFilter::Nearest,
             },
             Some(clip),
@@ -1420,13 +1420,13 @@ pub(crate) enum FrameEnd {
     Cpu(Option<CpuCanvas>),
 }
 
-fn scale_alpha(rgba: &[u8], opacity: f32) -> Vec<u8> {
-    if opacity >= 1.0 {
-        return rgba.to_vec();
-    }
-    let mut out = rgba.to_vec();
-    for px in out.chunks_exact_mut(4) {
-        px[3] = (f32::from(px[3]) * opacity).round() as u8;
+fn scale_alpha(rgba: &[u8], opacity: f32) -> Arc<[u8]> {
+    let mut out: Arc<[u8]> = Arc::from(rgba);
+    if !(opacity >= 1.0) {
+        let pixels = Arc::get_mut(&mut out).expect("new image buffer is unique");
+        for px in pixels.chunks_exact_mut(4) {
+            px[3] = (f32::from(px[3]) * opacity).round() as u8;
+        }
     }
     out
 }
@@ -1466,6 +1466,61 @@ fn adjacent_draws_share_only_identical_clips() {
         _ => None,
     }).collect();
     assert_eq!(ops, "[CFF][CCF]F");
+}
+
+#[test]
+fn scale_alpha_keeps_opaque_pixels_and_scales_alpha() {
+    let rgba = [10, 20, 30, 255, 40, 50, 60, 128, 70, 80, 90, 0];
+    assert_eq!(&*scale_alpha(&rgba, 1.0), &rgba);
+    assert_eq!(
+        &*scale_alpha(&rgba, 0.5),
+        &[10, 20, 30, 128, 40, 50, 60, 64, 70, 80, 90, 0]
+    );
+    assert_eq!(
+        &*scale_alpha(&rgba, f32::NAN),
+        &[10, 20, 30, 0, 40, 50, 60, 0, 70, 80, 90, 0]
+    );
+}
+
+#[test]
+fn pixels_copy_source_bytes_and_apply_opacity() {
+    use nsh_core::element::Painter;
+
+    let fonts = FontSystem::new(&crate::FontSet::default()).unwrap();
+    let bounds = Rect::new(0.0, 0.0, 40.0, 40.0);
+    let mut frame = Frame::new(&fonts, Some(Painter::new()), None, true, 1.0, bounds, None, 1.0);
+    let mut rgba = [
+        1u8, 2, 3, 255, 4, 5, 6, 128, 7, 8, 9, 64, 10, 11, 12, 255, 99, 99, 99, 99,
+    ];
+    frame.pixels((0.0, 0.0), 2, 2, &rgba, bounds);
+    rgba[0] = 200;
+    frame.with_opacity(0.5, |frame| {
+        frame.pixels_scaled(Rect::new(0.0, 0.0, 8.0, 8.0), 2, 2, &rgba, bounds);
+    });
+    let images: Vec<_> = frame
+        .pending
+        .iter()
+        .filter_map(|op| match &op.kind {
+            SceneKind::Image {
+                rgba,
+                width,
+                height,
+                ..
+            } => Some((Arc::clone(rgba), *width, *height)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(images.len(), 2);
+    assert_eq!((images[0].1, images[0].2), (2, 2));
+    assert_eq!(
+        &*images[0].0,
+        &[1, 2, 3, 255, 4, 5, 6, 128, 7, 8, 9, 64, 10, 11, 12, 255]
+    );
+    assert_eq!((images[1].1, images[1].2), (2, 2));
+    assert_eq!(
+        &*images[1].0,
+        &[200, 2, 3, 128, 4, 5, 6, 64, 7, 8, 9, 32, 10, 11, 12, 128]
+    );
 }
 
 #[cfg(test)]
