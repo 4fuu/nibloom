@@ -1,7 +1,8 @@
 use std::path::PathBuf;
 
 use cpui_render::{
-    Color, Font, FontSet, FontSpec, FontStack, FontSystem, FontWeight, Renderer, installed_fonts,
+    Color, Font, FontFeature, FontPreload, FontSet, FontSpec, FontStack, FontSystem, FontWeight,
+    FontWeights, Renderer, installed_fonts,
 };
 
 fn assets_fonts() -> Option<PathBuf> {
@@ -216,6 +217,54 @@ fn explicit_terminal_and_ui_fallbacks_use_builtins() {
         cjk_ink > 0,
         "a user UI font should fall back to embedded Noto Sans SC"
     );
+}
+
+#[test]
+fn preloaded_fonts_match_direct_font_system() {
+    let mut set = FontSet::default();
+    set.mono = vec![FontSpec::Name("Maple Mono CN".to_owned())];
+    set.weights = FontWeights::uniform(FontWeight(500));
+    set.features.mono = vec![FontFeature::on(*b"zero")];
+    let terminal =
+        set.add(FontStack::monospaced(Vec::new()).features([FontFeature::off(*b"calt")]));
+    let preload = std::thread::spawn({
+        let set = set.clone();
+        move || FontPreload::new(&set)
+    })
+    .join()
+    .expect("preload thread panicked")
+    .expect("preload failed");
+    let from_preload = FontSystem::from_preload(preload);
+    let direct = FontSystem::new(&set).unwrap();
+    assert_eq!(
+        from_preload
+            .measure(Font::mono(13.0), "Hello 中文")
+            .to_bits(),
+        direct.measure(Font::mono(13.0), "Hello 中文").to_bits()
+    );
+    assert_eq!(
+        from_preload
+            .measure(Font::new(terminal, 13.0), "Hello")
+            .to_bits(),
+        direct.measure(Font::new(terminal, 13.0), "Hello").to_bits()
+    );
+    assert_eq!(
+        from_preload.metrics(Font::ui(16.0)).cell.to_bits(),
+        direct.metrics(Font::ui(16.0)).cell.to_bits()
+    );
+}
+
+#[test]
+fn font_features_keep_their_tags_and_values() {
+    let alternate = FontFeature::new(*b"cv01", 2);
+    assert_eq!((alternate.tag, alternate.value), (*b"cv01", 2));
+    assert_eq!(FontFeature::on(*b"ss01").value, 1);
+    assert_eq!(FontFeature::off(*b"calt").value, 0);
+    let mut set = FontSet::default();
+    set.features.ui = vec![FontFeature::on(*b"smcp")];
+    let stack = FontStack::monospaced(Vec::new()).features([FontFeature::off(*b"liga")]);
+    assert_eq!(set.features.ui, [FontFeature::on(*b"smcp")]);
+    assert_eq!(stack.features, [FontFeature::off(*b"liga")]);
 }
 
 #[test]

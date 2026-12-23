@@ -52,6 +52,35 @@ impl Stroke {
     }
 }
 
+/// How many cells a glyph owns and how many empty cells to its right it may borrow when wider
+/// than its own cells.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CellSpan {
+    /// Logical cells the glyph owns (used for centering when it fits).
+    pub cells: usize,
+    /// Extra empty cells to the right that an oversized glyph may borrow before shrinking.
+    pub spare: usize,
+}
+
+impl CellSpan {
+    /// A span of `cells` cells with no spare cells to borrow.
+    pub const fn new(cells: usize) -> Self {
+        Self { cells, spare: 0 }
+    }
+
+    /// Allows an oversized glyph to extend into up to `spare` empty cells to its right.
+    #[must_use]
+    pub const fn with_spare(self, spare: usize) -> Self {
+        Self { spare, ..self }
+    }
+}
+
+impl From<usize> for CellSpan {
+    fn from(cells: usize) -> Self {
+        Self::new(cells)
+    }
+}
+
 /// Pixels an opaque rounded rectangle covers, for skipping drawing beneath it.
 #[derive(Debug, Clone, Copy)]
 pub struct Covered {
@@ -1286,41 +1315,87 @@ impl<'a> Frame<'a> {
 
     // ---- Cells and clusters ----------------------------------------------
 
-    fn cell_size(&self, font: Font, width: f32, c: char) -> (Font, f32) {
-        let advance = self.fonts.char_advance(font, c);
-        let mut draw_font = font;
-        if advance > width && advance > 0.0 {
-            draw_font.size *= width / advance;
-        }
-        let new_advance = if draw_font == font {
-            advance
-        } else {
-            self.fonts.char_advance(draw_font, c)
-        };
-        (draw_font, new_advance)
-    }
-
     /// Draws `c` in `cells` cells of `cell` logical pixels from `x`.
     #[allow(clippy::too_many_arguments)]
     pub fn cell_char(
         &mut self,
         font: Font,
-        (x, baseline): (f32, f32),
+        at: (f32, f32),
         cell: f32,
         cells: usize,
         c: char,
         color: Color,
         clip: Rect,
     ) {
-        if c.is_whitespace() || c.is_control() || cells == 0 || cell <= 0.0 {
+        self.cell_char_in(font, at, cell, CellSpan::new(cells), c, color, clip);
+    }
+
+    /// Draws `c` in `span`, allowing an oversized glyph to borrow up to `span.spare` empty cells
+    /// to its right before narrowing or scaling down.
+    #[allow(clippy::too_many_arguments)]
+    pub fn cell_char_in(
+        &mut self,
+        font: Font,
+        (x, baseline): (f32, f32),
+        cell: f32,
+        span: CellSpan,
+        c: char,
+        color: Color,
+        clip: Rect,
+    ) {
+        if c.is_whitespace() || c.is_control() || span.cells == 0 || cell <= 0.0 {
             return;
         }
-        let width = cell * cells as f32;
-        let (draw_font, new_advance) = self.cell_size(font, width, c);
-        let offset = ((width - new_advance) / 2.0).max(0.0);
+        let width = cell * span.cells as f32;
+        let max_width = cell * span.cells.saturating_add(span.spare) as f32;
+        let advance = self.fonts.char_advance(font, c);
+        let mut draw_font = font;
+        if advance > max_width && advance > 0.0 {
+            draw_font.size *= max_width / advance;
+        }
+        let new_advance = if draw_font == font {
+            advance
+        } else {
+            self.fonts.char_advance(draw_font, c)
+        };
+        let offset = if advance <= width {
+            ((width - advance) / 2.0).max(0.0)
+        } else if advance <= max_width {
+            0.0
+        } else {
+            ((max_width - new_advance) / 2.0).max(0.0)
+        };
         let mut s = [0u8; 4];
         let single = c.encode_utf8(&mut s);
         self.push_text_now(draw_font, (x + offset, baseline), single, color, clip);
+    }
+
+    /// Draws `run` one character per cell of `cell` logical pixels from `x`.
+    ///
+    /// `(x, baseline)` is the left end of the first cell on the baseline. Each character,
+    /// including spaces and controls, takes one cell and is drawn as [`Self::cell_char`] draws
+    /// it in one cell. Spaces and controls are skipped; characters outside ASCII are drawn
+    /// with [`Self::cell_char`].
+    #[allow(clippy::too_many_arguments)]
+    pub fn cell_ascii_run(
+        &mut self,
+        font: Font,
+        (x, baseline): (f32, f32),
+        cell: f32,
+        run: &str,
+        color: Color,
+        clip: Rect,
+    ) {
+        if run.is_empty() {
+            return;
+        }
+        for (column, c) in run.chars().enumerate() {
+            let at = (x + column as f32 * cell, baseline);
+            if c.is_ascii() && (c.is_ascii_whitespace() || c.is_ascii_control()) {
+                continue;
+            }
+            self.cell_char(font, at, cell, 1, c, color, clip);
+        }
     }
 
     /// Draws `text` shaped in `cells` cells, centered when narrower.
@@ -1576,6 +1651,72 @@ fn on_screen_ascii_cells_keep_columns_and_reuse_font_state() {
         drawing.ops.iter().filter(|op| matches!(op, CanvasOp::FillStyle(_))).count(),
         1
     );
+}
+
+#[test]
+fn cell_ascii_run_advances_columns_and_delegates_non_ascii() {
+    use nsh_core::element::Painter;
+
+    let fonts = FontSystem::new(&crate::FontSet::default()).unwrap();
+    let bounds = Rect::new(0.0, 0.0, 300.0, 100.0);
+    let mut frame = Frame::new(&fonts, Some(Painter::new()), None, true, 1.0, bounds, None, 1.0);
+    let font = Font::mono(12.0);
+    let cell = frame.metrics(font).on_pixel_grid(1.0).cell;
+    let color = Color::hex(0xffffff);
+    frame.cell_ascii_run(font, (10.0, 30.0), cell, "a b中c", color, bounds);
+    let FrameEnd::Nsh(drawing) = frame.finish() else { panic!() };
+    let texts = fill_texts(&drawing);
+    assert_eq!(
+        texts.iter().map(|(text, _)| text.as_str()).collect::<Vec<_>>(),
+        ["a", "b", "中", "c"]
+    );
+    for ((_, x), col) in texts.iter().zip([0, 2, 3, 4]) {
+        assert!(
+            (x - (10.0 + col as f32 * cell)).abs() < 1e-4,
+            "col {col} x={x}"
+        );
+    }
+}
+
+#[test]
+fn cell_char_in_spare_keeps_full_size_oversized_glyph() {
+    use nsh_core::element::Painter;
+
+    let fonts = FontSystem::new(&crate::FontSet::default()).unwrap();
+    let bounds = Rect::new(0.0, 0.0, 200.0, 80.0);
+    let color = Color::hex(0xffffff);
+    let font = Font::ui(20.0);
+    let make = || Frame::new(&fonts, Some(Painter::new()), None, true, 1.0, bounds, None, 1.0);
+    let mut probe = make();
+    let advance = probe.advance(font, 'W');
+    let cell = advance * 0.75;
+
+    let mut scaled = make();
+    scaled.cell_char(font, (10.0, 30.0), cell, 1, 'W', color, bounds);
+    let mut borrowed = make();
+    borrowed.cell_char_in(
+        font,
+        (10.0, 30.0),
+        cell,
+        CellSpan::new(1).with_spare(1),
+        'W',
+        color,
+        bounds,
+    );
+    let font_size = |frame: &Frame<'_>| {
+        frame
+            .pending
+            .iter()
+            .find_map(|op| match &op.kind {
+                SceneKind::Text { font, .. } => Some(font.size),
+                _ => None,
+            })
+            .unwrap()
+    };
+    assert!(font_size(&scaled) < font.size);
+    assert_eq!(font_size(&borrowed), font.size);
+    let span = CellSpan::new(1).with_spare(1);
+    assert_eq!((span.cells, span.spare), (1, 1));
 }
 
 #[test]

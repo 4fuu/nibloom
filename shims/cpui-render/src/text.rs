@@ -201,6 +201,43 @@ pub enum FontKind {
     Custom(u8),
 }
 
+/// An OpenType feature to turn on or off in text, such as `ss01`, `cv01` or `zero`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub struct FontFeature {
+    /// The four-character OpenType tag, such as `*b"ss01"`.
+    pub tag: [u8; 4],
+    /// The value: 0 turns the feature off, 1 turns it on, and higher values choose alternates.
+    pub value: u32,
+}
+
+impl FontFeature {
+    /// Returns `tag` with `value`.
+    pub const fn new(tag: [u8; 4], value: u32) -> FontFeature {
+        FontFeature { tag, value }
+    }
+
+    /// Returns `tag` turned on, with value 1.
+    pub const fn on(tag: [u8; 4]) -> FontFeature {
+        FontFeature::new(tag, 1)
+    }
+
+    /// Returns `tag` turned off, with value 0.
+    pub const fn off(tag: [u8; 4]) -> FontFeature {
+        FontFeature::new(tag, 0)
+    }
+}
+
+/// OpenType features for each kind of text.
+#[derive(Debug, Clone, Default, PartialEq)]
+#[non_exhaustive]
+pub struct FontFeatures {
+    /// Features for interface and math text.
+    pub ui: Vec<FontFeature>,
+    /// Features for monospaced text.
+    pub mono: Vec<FontFeature>,
+}
+
 /// The weights of text, from 100 to 900 with 400 regular.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -237,6 +274,8 @@ pub struct FontStack {
     pub weight: Option<FontWeight>,
     /// Whether text is laid out in cells.
     pub monospaced: bool,
+    /// OpenType features for this stack, in place of the set's for its kind.
+    pub features: Vec<FontFeature>,
 }
 
 impl FontStack {
@@ -246,6 +285,7 @@ impl FontStack {
             fonts,
             weight: None,
             monospaced: false,
+            features: Vec::new(),
         }
     }
 
@@ -255,6 +295,7 @@ impl FontStack {
             fonts,
             weight: None,
             monospaced: true,
+            features: Vec::new(),
         }
     }
 
@@ -262,6 +303,13 @@ impl FontStack {
     #[must_use]
     pub fn weight(mut self, weight: FontWeight) -> FontStack {
         self.weight = Some(weight);
+        self
+    }
+
+    /// Sets the OpenType features applied to text of this stack.
+    #[must_use]
+    pub fn features(mut self, features: impl IntoIterator<Item = FontFeature>) -> FontStack {
+        self.features = features.into_iter().collect();
         self
     }
 }
@@ -277,6 +325,8 @@ pub struct FontSet {
     pub mono: Vec<FontSpec>,
     /// The weights of interface and monospaced text.
     pub weights: FontWeights,
+    /// OpenType features for interface and monospaced text.
+    pub features: FontFeatures,
     /// The stacks of [`FontKind::Custom`].
     pub stacks: Vec<FontStack>,
     /// The language that picks the glyph forms of Han characters.
@@ -974,6 +1024,7 @@ struct FontSystemInner {
     revision: u64,
     nsh_generation: u64,
     desktop: DesktopTextSettings,
+    contrast: Option<u16>,
     css_cache: HashMap<(FontKey, u32), Arc<str>>,
     metrics_cache: HashMap<FontKey, Metrics>,
     measure_cache: HashMap<FontKey, HashMap<String, f32>>,
@@ -1254,6 +1305,37 @@ fn next_revision() -> u64 {
 #[derive(Clone)]
 pub struct FontSystem(pub(crate) Rc<RefCell<FontSystemInner>>);
 
+/// Fonts loaded on any thread ahead of a [`FontSystem`].
+///
+/// [`FontPreload::new`] discovers the fonts and opens configured files, which
+/// can be slow; call it on a background thread during startup, then hand the
+/// result to [`FontSystem::from_preload`] on the thread that draws. It is
+/// [`Send`] and holds no glyph cache. NSH and CoreText font registration stays
+/// in [`FontSystem::from_preload`] on the drawing thread.
+pub struct FontPreload {
+    set: FontSet,
+}
+
+impl FontPreload {
+    /// Loads the fonts and weights in `fonts`; [`FontSet::default`] uses the platform's.
+    ///
+    /// # Errors
+    ///
+    /// When no usable font is found. Configured fonts that are missing are skipped, not an error.
+    pub fn new(fonts: &FontSet) -> Result<FontPreload, Error> {
+        fonts_cpu::preload(fonts);
+        let resolved = resolve_kind(fonts, FontKind::Ui);
+        let weight = effective_weight(&resolved, Font::ui(16.0));
+        let chain = fonts_cpu::resolve_chain(&resolved.specs, resolved.generic, weight, false);
+        if chain.is_empty() && !nsh_available() {
+            return Err(Error::NoFont {
+                tried: tried_paths(fonts),
+            });
+        }
+        Ok(FontPreload { set: fonts.clone() })
+    }
+}
+
 fn register_fonts_in(set: &FontSet) {
     fonts_cpu::ensure_specs_registered(&set.ui);
     fonts_cpu::ensure_specs_registered(&set.mono);
@@ -1265,21 +1347,24 @@ fn register_fonts_in(set: &FontSet) {
 impl FontSystem {
     /// Loads the fonts and weights in `fonts`.
     pub fn new(fonts: &FontSet) -> Result<FontSystem, Error> {
-        fonts_cpu::initialize_fonts(fonts);
-        register_fonts_in(fonts);
-        let resolved = resolve_kind(fonts, FontKind::Ui);
-        let weight = effective_weight(&resolved, Font::ui(16.0));
-        let chain = fonts_cpu::resolve_chain(&resolved.specs, resolved.generic, weight, false);
-        if chain.is_empty() && !nsh_available() {
-            return Err(Error::NoFont {
-                tried: tried_paths(fonts),
-            });
-        }
-        Ok(FontSystem(Rc::new(RefCell::new(FontSystemInner {
-            set: fonts.clone(),
+        Ok(FontSystem::from_preload(FontPreload::new(fonts)?))
+    }
+
+    /// Creates a font system from fonts loaded ahead by [`FontPreload`].
+    ///
+    /// Unlike [`Self::new`], font discovery and file loading already ran on the
+    /// preload thread; this runs the NSH/CoreText registration on the calling
+    /// thread and creates the caches.
+    pub fn from_preload(preload: FontPreload) -> FontSystem {
+        let fonts = preload.set;
+        fonts_cpu::initialize_fonts(&fonts);
+        register_fonts_in(&fonts);
+        FontSystem(Rc::new(RefCell::new(FontSystemInner {
+            set: fonts,
             revision: next_revision(),
             nsh_generation: fonts_cpu::nsh_generation(),
             desktop: DesktopTextSettings::default(),
+            contrast: None,
             css_cache: HashMap::new(),
             metrics_cache: HashMap::new(),
             measure_cache: HashMap::new(),
@@ -1287,7 +1372,7 @@ impl FontSystem {
             char_cache: HashMap::new(),
             text_cache: HashSet::new(),
             cpu_chains: HashMap::new(),
-        }))))
+        })))
     }
 
     pub(crate) fn replace(&mut self, fonts: &FontSet) -> Result<(), Error> {
@@ -1330,6 +1415,18 @@ impl FontSystem {
 
     pub(crate) fn desktop_settings(&self) -> DesktopTextSettings {
         self.0.borrow().desktop
+    }
+
+    /// Sets the text contrast override (`1000..=2200`, default `1400`; `None`
+    /// restores the renderer default). Returns whether it changed.
+    pub fn set_text_contrast(&self, contrast: Option<u16>) -> bool {
+        let mut inner = self.0.borrow_mut();
+        if inner.contrast == contrast {
+            false
+        } else {
+            inner.contrast = contrast;
+            true
+        }
     }
 
     /// Returns the width of `text` in logical pixels.

@@ -50,16 +50,17 @@ pub mod doctest {
 pub use color::Color;
 pub use effects::Capture;
 pub use error::Error;
-pub use frame::{Covered, Frame, Stroke};
+pub use frame::{CellSpan, Covered, Frame, Stroke};
 pub use geometry::{Corners, Rect};
 pub use gradient::{ColorStop, GradientShape};
 pub use renderer::{Renderer, Snapshot};
 pub use text::FontSystem;
 pub use text::{
-    DesktopAntialias, DesktopTextSettings, Direction, Font, FontError, FontFamily, FontKind,
-    FontSet, FontSpec, FontStack, FontWeight, FontWeights, GenericFamily, Metrics,
-    OutlineFont, OutlineFonts, OutlineGlyph, OutlineMetrics, SubpixelOrder, TextAntialias,
-    TextCluster, installed_fonts, refresh_installed_fonts, squeezable, tab_stop,
+    DesktopAntialias, DesktopTextSettings, Direction, Font, FontError, FontFamily, FontFeature,
+    FontFeatures, FontKind, FontPreload, FontSet, FontSpec, FontStack, FontWeight, FontWeights,
+    GenericFamily, Metrics, OutlineFont, OutlineFonts, OutlineGlyph, OutlineMetrics,
+    SubpixelOrder, TextAntialias, TextCluster, installed_fonts, refresh_installed_fonts,
+    squeezable, tab_stop,
 };
 pub use vector::{FillRule, LineCap, LineJoin, Path, PathList, StrokeStyle};
 pub use wallpaper::{Wallpaper, WallpaperFit};
