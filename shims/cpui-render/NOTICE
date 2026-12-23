@@ -1,13 +1,15 @@
-cpui-render 0.4.0 API shim
+cpui-render 0.4.3 API shim
 https://github.com/DEEIX-AI/cpui
 Copyright 2026 Chenyme (https://github.com/chenyme) and DEEIX AI (https://deeix.com)
 Upstream cpui-render is licensed under the Apache License, Version 2.0; see the
 repository root NOTICE and LICENSE for the project's notices and terms.
 
-This crate reimplements cpui-render 0.4.0's public API for the NSH canvas. Its
-public type names, method signatures, constants and drawing rules follow the
-upstream crate so that Winc's unmodified calls behave the same: for example the
-synthetic weight and oblique constants, rounded-rectangle and shadow geometry,
+This crate implements the cpui-render 0.4.3 public API used by Winc for the NSH
+canvas, retaining the public API, metadata and drawing rules derived from
+cpui-render 0.4.0. Its public type names, method signatures, constants and
+drawing rules follow the upstream crate so that Winc's unmodified calls behave
+the same: for example the synthetic weight and oblique constants,
+rounded-rectangle and shadow geometry,
 gradient layout (including the radial ellipse reaching its last stop at the
 corners) and premultiplied gradient interpolation. No upstream source files
 were copied verbatim, and none of the upstream rasterizer, text shaper or

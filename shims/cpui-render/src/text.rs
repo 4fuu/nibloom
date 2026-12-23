@@ -201,7 +201,11 @@ pub enum FontKind {
     Custom(u8),
 }
 
-/// An OpenType feature to turn on or off in text, such as `ss01`, `cv01` or `zero`.
+/// An OpenType feature recorded for API compatibility, such as `ss01`, `cv01`
+/// or `zero`.
+///
+/// NSH's canvas does not execute custom OpenType features, so the shim stores
+/// these values without changing glyph rendering.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub struct FontFeature {
@@ -228,13 +232,16 @@ impl FontFeature {
     }
 }
 
-/// OpenType features for each kind of text.
+/// OpenType features recorded for each kind of text for API compatibility.
+///
+/// NSH's canvas does not execute custom OpenType features, so these values are
+/// stored without changing glyph rendering.
 #[derive(Debug, Clone, Default, PartialEq)]
 #[non_exhaustive]
 pub struct FontFeatures {
-    /// Features for interface and math text.
+    /// Features recorded for interface and math text.
     pub ui: Vec<FontFeature>,
-    /// Features for monospaced text.
+    /// Features recorded for monospaced text.
     pub mono: Vec<FontFeature>,
 }
 
@@ -274,7 +281,8 @@ pub struct FontStack {
     pub weight: Option<FontWeight>,
     /// Whether text is laid out in cells.
     pub monospaced: bool,
-    /// OpenType features for this stack, in place of the set's for its kind.
+    /// OpenType features recorded for API compatibility; NSH does not execute
+    /// custom OpenType features.
     pub features: Vec<FontFeature>,
 }
 
@@ -306,7 +314,8 @@ impl FontStack {
         self
     }
 
-    /// Sets the OpenType features applied to text of this stack.
+    /// Records the OpenType features for this stack; NSH does not execute
+    /// custom OpenType features.
     #[must_use]
     pub fn features(mut self, features: impl IntoIterator<Item = FontFeature>) -> FontStack {
         self.features = features.into_iter().collect();
@@ -325,7 +334,8 @@ pub struct FontSet {
     pub mono: Vec<FontSpec>,
     /// The weights of interface and monospaced text.
     pub weights: FontWeights,
-    /// OpenType features for interface and monospaced text.
+    /// OpenType features recorded for API compatibility; NSH does not execute
+    /// custom OpenType features.
     pub features: FontFeatures,
     /// The stacks of [`FontKind::Custom`].
     pub stacks: Vec<FontStack>,
@@ -1024,7 +1034,6 @@ struct FontSystemInner {
     revision: u64,
     nsh_generation: u64,
     desktop: DesktopTextSettings,
-    contrast: Option<u16>,
     css_cache: HashMap<(FontKey, u32), Arc<str>>,
     metrics_cache: HashMap<FontKey, Metrics>,
     measure_cache: HashMap<FontKey, HashMap<String, f32>>,
@@ -1364,7 +1373,6 @@ impl FontSystem {
             revision: next_revision(),
             nsh_generation: fonts_cpu::nsh_generation(),
             desktop: DesktopTextSettings::default(),
-            contrast: None,
             css_cache: HashMap::new(),
             metrics_cache: HashMap::new(),
             measure_cache: HashMap::new(),
@@ -1415,18 +1423,6 @@ impl FontSystem {
 
     pub(crate) fn desktop_settings(&self) -> DesktopTextSettings {
         self.0.borrow().desktop
-    }
-
-    /// Sets the text contrast override (`1000..=2200`, default `1400`; `None`
-    /// restores the renderer default). Returns whether it changed.
-    pub fn set_text_contrast(&self, contrast: Option<u16>) -> bool {
-        let mut inner = self.0.borrow_mut();
-        if inner.contrast == contrast {
-            false
-        } else {
-            inner.contrast = contrast;
-            true
-        }
     }
 
     /// Returns the width of `text` in logical pixels.
