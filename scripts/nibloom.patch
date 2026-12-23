@@ -39,6 +39,17 @@ index 204f87d..1a3fc9c 100644
                  let reply = ai::complete(&endpoint, &system, &input, curl, &cancel);
                  reply.map_err(|error| describe(error, endpoint.verify_certificate))
              });
+diff --git a/crates/winc-app/src/app/input/keyboard/ime.rs b/crates/winc-app/src/app/input/keyboard/ime.rs
+--- a/crates/winc-app/src/app/input/keyboard/ime.rs
++++ b/crates/winc-app/src/app/input/keyboard/ime.rs
+@@ -119,6 +119,7 @@ impl App {
+             return true;
+         }
+         match self.focus {
++            Focus::KeySearch if self.settings.recording => false,
+             Focus::SearchDialog | Focus::SearchMask if self.search_dialog_normal() => false,
+             Focus::Terminal => self.terminal.tab().is_some_and(|t| t.ended.is_none()),
+             Focus::Editor
 diff --git a/crates/winc-app/src/app/lifecycle/events.rs b/crates/winc-app/src/app/lifecycle/events.rs
 index a48d166..7b41bcb 100644
 --- a/crates/winc-app/src/app/lifecycle/events.rs
