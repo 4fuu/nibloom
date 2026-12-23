@@ -680,6 +680,23 @@ fn font_specs_of(set: &FontSet) -> impl Iterator<Item = &FontSpec> {
         .chain(set.stacks.iter().flat_map(|stack| stack.fonts.iter()))
 }
 
+/// Loads the font database and configured font files on any thread, ahead of
+/// [`FontSystem::from_preload`](crate::FontSystem::from_preload).
+pub(crate) fn preload(set: &FontSet) {
+    let mut db = lock(&DB);
+    for spec in font_specs_of(set) {
+        match spec {
+            FontSpec::Path(path) => {
+                let _ = load_path_ids(&mut db, path);
+            }
+            FontSpec::Bytes(bytes) => {
+                let _ = load_bytes_ids(&mut db, bytes);
+            }
+            _ => {}
+        }
+    }
+}
+
 /// Prepares embedded and configured fonts on the first `FontSystem::new`:
 /// batch-registers the Linux canvas fonts, registers bundled CoreText fonts on
 /// macOS, and records the configured files for `Root::font`.
