@@ -18,7 +18,10 @@
 //! to consuming only while the proxy holds NSH's keyboard focus; otherwise
 //! keys continue to the root's raw handlers as before. Unmodified character
 //! keys are deliberately not bound: they reach `on_text_input` through the
-//! input method. While an input method composes, every binding becomes
+//! input method. On Linux, `Ctrl+Shift+U` is left unbound because NSH runs
+//! window keymap bindings before the input method sees a key; the chord then
+//! reaches GTK's Unicode input instead of being forwarded as Winc's Toggle
+//! Case shortcut. While an input method composes, every binding becomes
 //! pass-through again so the composition receives Enter, Escape, arrows and
 //! character keys for candidate selection and commit/cancel.
 //!
@@ -216,6 +219,18 @@ pub(crate) fn shifted_char(c: char) -> char {
 }
 
 fn should_bind(logical: SyntheticLogical, mods: BindingMods) -> bool {
+    // NSH checks window keymap bindings before the focused view's input
+    // method, so binding this chord would keep GTK's Unicode input from
+    // seeing it and forward it to Winc's Toggle Case shortcut instead.
+    #[cfg(target_os = "linux")]
+    if mods.ctrl
+        && mods.shift
+        && !mods.alt
+        && !mods.cmd
+        && matches!(logical, SyntheticLogical::Char('u'))
+    {
+        return false;
+    }
     match logical {
         SyntheticLogical::Char(_) | SyntheticLogical::Named(NamedKey::Space) => {
             mods.ctrl || mods.alt || mods.cmd
@@ -486,5 +501,37 @@ impl WindowShared {
         if was_composing {
             self.emit_window_event(WindowEvent::Ime(Ime::Preedit(String::new(), None)));
         }
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn linux_keeps_ctrl_shift_u_for_gtk_input_methods() {
+        let ctrl_shift = BindingMods {
+            ctrl: true,
+            shift: true,
+            ..BindingMods::default()
+        };
+        assert!(!should_bind(SyntheticLogical::Char('u'), ctrl_shift));
+        assert!(should_bind(SyntheticLogical::Char('s'), ctrl_shift));
+        assert!(should_bind(
+            SyntheticLogical::Char('u'),
+            BindingMods {
+                ctrl: true,
+                ..BindingMods::default()
+            }
+        ));
+        assert!(should_bind(
+            SyntheticLogical::Char('u'),
+            BindingMods {
+                ctrl: true,
+                alt: true,
+                shift: true,
+                ..BindingMods::default()
+            }
+        ));
     }
 }
