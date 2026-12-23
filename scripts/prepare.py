@@ -28,13 +28,15 @@ git("config", "core.autocrlf", "false")
 git("checkout", "-qf", "--detach", rev)
 git("apply", "--index", root / "scripts/nibloom.patch")
 
+for crate in ("winc-app", "winc-layout"):
+    manifest = checkout / "crates" / crate / "Cargo.toml"
+    metadata = manifest.read_text(encoding="utf-8")
+    metadata = metadata.replace('[package]', f'[package]\nversion = "{package["version"]}"')
+    for key in ("repository", "homepage"):
+        metadata = metadata.replace(f'{key}.workspace = true', f'{key} = "{package["repository"]}"')
+    manifest.write_text(metadata, encoding="utf-8")
+
 app = checkout / "crates/winc-app"
-manifest = app / "Cargo.toml"
-metadata = manifest.read_text(encoding="utf-8")
-metadata = metadata.replace('[package]', f'[package]\nversion = "{package["version"]}"')
-for key in ("repository", "homepage"):
-    metadata = metadata.replace(f'{key}.workspace = true', f'{key} = "{package["repository"]}"')
-manifest.write_text(metadata, encoding="utf-8")
 for target, icon in [("icon.svg", "icon.svg"), ("winc.ico", "icon.ico")]:
     (app / "assets" / target).write_bytes((root / "assets" / icon).read_bytes())
 
