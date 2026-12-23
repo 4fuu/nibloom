@@ -1,13 +1,13 @@
 {
-    "version": "2026.1223.0",
+    "version": "2026.1224.0",
     "description": "Nibloom desktop code editor on Native Shell",
     "homepage": "https://github.com/4fuu/nibloom",
     "license": "GPL-3.0-or-later",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/4fuu/nibloom/releases/download/v2026.1223.0/nibloom-v2026.1223.0-windows-x64.zip",
-            "hash": "13d61e73d2e79cb6f94f5d5f7863f86d7d2341cf5850089103ba8b8085ccfa33",
-            "extract_dir": "nibloom-v2026.1223.0-windows-x64"
+            "url": "https://github.com/4fuu/nibloom/releases/download/v2026.1224.0/nibloom-v2026.1224.0-windows-x64.zip",
+            "hash": "408e774224f5031becdffdf40bd89c8047bd76daccb94a432afa3d5dcc386835",
+            "extract_dir": "nibloom-v2026.1224.0-windows-x64"
         }
     },
     "bin": "nibloom.exe",
