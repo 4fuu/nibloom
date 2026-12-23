@@ -62,6 +62,8 @@ Windows and macOS, and Linux uses the view origin by default. While the view is
 focused, named keys and modified character keys are forwarded as synthetic key
 events built from the US layout, with an immediate release and `repeat: false`,
 and unmodified character keys arrive as `Ime::Commit`. A modified character
-that a layout would type (AltGr, Option) is taken as a shortcut. Winc's Windows
+that a layout would type (AltGr, Option) is taken as a shortcut. On Linux,
+`Ctrl+Shift+U` stays with GTK's input method so it can compose a Unicode
+character instead of triggering Winc's Toggle Case shortcut. Winc's Windows
 code input never passes through NSH's native `Input`, so NSH's default
 autocorrection does not alter it.
