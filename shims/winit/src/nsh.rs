@@ -1874,11 +1874,8 @@ fn window_content(shared: Arc<WindowShared>) -> AnyElement {
     });
 
     #[cfg(target_os = "macos")]
-    {
-        let queue = shared.dialog_queue.clone();
-        if let Some(rx) = queue.take_rx() {
-            nsh_core::element::spawn(crate::dialog::run(rx, queue));
-        }
+    if let Some(rx) = shared.dialog_queue.take_rx() {
+        nsh_core::element::spawn(crate::dialog::run(rx));
     }
 
     let state_shared = shared.clone();
