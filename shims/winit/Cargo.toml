@@ -12,7 +12,7 @@ bitflags = "2"
 cursor-icon = "1.1"
 dpi = "0.1.1"
 log = "0.4"
-nsh-core = "=0.10.1"
+nsh-core = "=0.11.0"
 raw-window-handle = "0.6"
 smol_str = "0.2"
 tokio = { version = "1", default-features = false, features = ["sync", "macros"] }
@@ -21,13 +21,13 @@ tokio = { version = "1", default-features = false, features = ["sync", "macros"]
 tokio = { version = "1", default-features = false, features = ["rt", "time"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-nsh-platform-linux = { version = "=0.10.1", default-features = false, features = ["svg", "net"] }
+nsh-platform-linux = { version = "=0.11.0", default-features = false, features = ["svg", "net"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-nsh-platform-macos = { version = "=0.10.1", default-features = false, features = ["svg"] }
+nsh-platform-macos = { version = "=0.11.0", default-features = false, features = ["svg"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging"] }
 
 [target.'cfg(target_os = "windows")'.dev-dependencies]
-nsh-platform-windows = { version = "=0.10.1", default-features = false, features = ["svg", "net"] }
+nsh-platform-windows = { version = "=0.11.0", default-features = false, features = ["svg", "net"] }

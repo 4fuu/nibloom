@@ -8,7 +8,7 @@ publish = false
 name = "cpui_render"
 
 [dependencies]
-nsh-core = "=0.10.1"
+nsh-core = "=0.11.0"
 winit = { path = "../winit" }
 fontdb = "0.24"
 skrifa = "0.44"
@@ -20,4 +20,4 @@ unicode-segmentation = "1"
 pangocairo = "0.22"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-nsh-platform-macos = { version = "=0.10.1", default-features = false, features = ["svg"] }
+nsh-platform-macos = { version = "=0.11.0", default-features = false, features = ["svg"] }
