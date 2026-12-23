@@ -6,7 +6,7 @@ use std::time::Instant;
 use crate::cpu::CpuCanvas;
 use crate::frame::{Frame, FrameEnd};
 pub use crate::text::FontSystem;
-use crate::{Color, Error, FontPreload, FontSet, Rect, TextAntialias, Wallpaper};
+use crate::{Color, Error, FontSet, Rect, TextAntialias, Wallpaper};
 
 /// A frame rendered offscreen; each pixel is `0xAARRGGBB`, premultiplied.
 pub struct Snapshot {
@@ -93,15 +93,6 @@ impl Renderer {
         })
     }
 
-    /// Creates a renderer presenting to `window`, with fonts loaded ahead by [`FontPreload`].
-    pub fn with_preload(
-        window: Arc<winit::window::Window>,
-        background: Color,
-        fonts: FontPreload,
-    ) -> Result<Renderer, Error> {
-        Self::with_font_system(window, background, FontSystem::from_preload(fonts))
-    }
-
     /// Returns the fonts and glyph caches.
     pub fn font_system(&self) -> &FontSystem {
         &self.fonts
@@ -162,46 +153,6 @@ impl Renderer {
             threads: 0,
             _hinting: true,
         })
-    }
-
-    /// Creates an offscreen renderer with fonts loaded ahead by [`FontPreload`].
-    pub fn offscreen_with_preload(
-        width: f32,
-        height: f32,
-        scale: f32,
-        background: Color,
-        fonts: FontPreload,
-    ) -> Renderer {
-        let scale = if scale.is_finite() && scale > 0.0 {
-            scale
-        } else {
-            1.0
-        };
-        let w = ((width * scale) as u32).max(0);
-        let h = ((height * scale) as u32).max(0);
-        let snapshot = Snapshot {
-            pixels: vec![0; (w as usize) * (h as usize)],
-            width: w,
-            height: h,
-        };
-        Renderer {
-            window_id: None,
-            window: None,
-            background,
-            fonts: FontSystem::from_preload(fonts),
-            text_antialias: TextAntialias::Grayscale,
-            transparent: false,
-            stale: true,
-            wallpaper: None,
-            display: scale,
-            zoom: 1.0,
-            scale,
-            window_points: (width, height),
-            offscreen: Some((w, h)),
-            snapshot: Some(snapshot),
-            threads: 0,
-            _hinting: true,
-        }
     }
 
     /// Rotates `buffers` offscreen images (accepted for compatibility).

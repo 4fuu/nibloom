@@ -1,8 +1,10 @@
 # cpui-icons shim
 
-This crate implements cpui-icons 0.4.0's public API backed by Kubai Icons line
+This crate implements the cpui-icons 0.4.1 public API backed by Kubai Icons line
 geometry, so Winc runs on NSH unmodified. The crate name and version stay
-`cpui-icons` / `0.4.0` for the `[patch.crates-io]` entry in `.cargo/config.toml`.
+`cpui-icons` / `0.4.1` for the `[patch.crates-io]` entry in `.cargo/config.toml`;
+the icon metadata, upstream extents and placement behavior remain sourced from
+cpui-icons 0.4.0, whose public API and 313 icons are unchanged in 0.4.1.
 
 ## Files
 
