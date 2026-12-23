@@ -15,7 +15,7 @@ brew tap 4fuu/nibloom https://github.com/4fuu/nibloom
 brew install --cask 4fuu/nibloom/nibloom
 ```
 
-Open **Nibloom** in Applications. The app is ad hoc signed and not notarized, so Gatekeeper may block the first launch. Native file dialogs currently report cancellation. Update with `brew upgrade --cask nibloom` or remove with `brew uninstall --cask nibloom`.
+Open **Nibloom** in Applications. The app is ad hoc signed and not notarized, so Gatekeeper may block the first launch. Update with `brew upgrade --cask nibloom` or remove with `brew uninstall --cask nibloom`.
 
 ### Windows (x64)
 
