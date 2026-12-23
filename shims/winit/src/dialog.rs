@@ -16,69 +16,85 @@ type Done = Box<dyn FnOnce(Option<PathBuf>) + Send>;
 
 pub(crate) struct FileDialogRequest {
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    options: OwnedOptions,
-    done: Done,
+    spec: DialogSpec,
+    completion: Completion,
 }
 
-struct OwnedOptions {
+struct DialogSpec {
+    dialog: nsh_core::file_dialog::FileDialog,
     mode: FileDialogMode,
-    directory: Option<PathBuf>,
-    file_name: Option<String>,
-    extensions: Vec<String>,
-    button_label: Option<String>,
 }
 
-impl OwnedOptions {
+impl DialogSpec {
     fn new(options: FileDialogOptions<'_>) -> Self {
-        Self {
-            mode: options.mode,
-            directory: options.directory.map(PathBuf::from),
-            file_name: options.file_name.map(str::to_owned),
-            extensions: options
-                .extensions
-                .iter()
-                .map(|extension| (*extension).to_owned())
-                .collect(),
-            button_label: options.button_label.map(str::to_owned),
-        }
-    }
-
-    fn filter(&self) -> Option<nsh_core::file_dialog::FileFilter> {
-        if self.mode == FileDialogMode::OpenFolder || self.extensions.is_empty() {
-            return None;
-        }
-        Some(nsh_core::file_dialog::FileFilter::new(
-            "Files",
-            self.extensions.iter().cloned(),
-        ))
-    }
-
-    fn dialog(&self) -> nsh_core::file_dialog::FileDialog {
         let mut dialog = nsh_core::element::file_dialog();
-        if let Some(label) = &self.button_label {
-            dialog = dialog.button_label(label.clone());
+        if let Some(label) = options.button_label {
+            dialog = dialog.button_label(label);
         }
-        if let Some(directory) = &self.directory {
-            dialog = dialog.directory(directory.clone());
+        if let Some(directory) = options.directory {
+            dialog = dialog.directory(directory);
         }
-        if self.mode == FileDialogMode::SaveFile {
-            if let Some(name) = &self.file_name {
-                dialog = dialog.file_name(name.clone());
+        if options.mode == FileDialogMode::SaveFile {
+            if let Some(name) = options.file_name {
+                dialog = dialog.file_name(name);
             }
         }
-        if let Some(filter) = self.filter() {
-            dialog = dialog.filter(filter);
+        if options.mode != FileDialogMode::OpenFolder && !options.extensions.is_empty() {
+            dialog = dialog.filter(nsh_core::file_dialog::FileFilter::new(
+                "Files",
+                options.extensions.iter().copied(),
+            ));
         }
-        dialog
+        Self {
+            dialog,
+            mode: options.mode,
+        }
     }
 
     #[cfg(target_os = "macos")]
     async fn ask(self) -> Result<Option<PathBuf>, String> {
-        let dialog = self.dialog();
         match self.mode {
-            FileDialogMode::OpenFile => dialog.open_file().await,
-            FileDialogMode::OpenFolder => dialog.open_folder().await,
-            FileDialogMode::SaveFile => dialog.save_file().await,
+            FileDialogMode::OpenFile => self.dialog.open_file().await,
+            FileDialogMode::OpenFolder => self.dialog.open_folder().await,
+            FileDialogMode::SaveFile => self.dialog.save_file().await,
+        }
+    }
+}
+
+struct Completion {
+    pending: Arc<AtomicBool>,
+    done: Option<Done>,
+}
+
+impl Completion {
+    fn new(pending: Arc<AtomicBool>, done: Done) -> Self {
+        Self {
+            pending,
+            done: Some(done),
+        }
+    }
+
+    fn complete(mut self, path: Option<PathBuf>) {
+        let Some(done) = self.done.take() else {
+            return;
+        };
+        self.pending.store(false, Ordering::Release);
+        done(path);
+    }
+
+    fn disarm(mut self) {
+        if let Some(done) = self.done.take() {
+            self.pending.store(false, Ordering::Release);
+            drop(done);
+        }
+    }
+}
+
+impl Drop for Completion {
+    fn drop(&mut self) {
+        if let Some(done) = self.done.take() {
+            self.pending.store(false, Ordering::Release);
+            done(None);
         }
     }
 }
@@ -86,7 +102,7 @@ impl OwnedOptions {
 pub(crate) struct FileDialogQueue {
     tx: UnboundedSender<FileDialogRequest>,
     rx: Mutex<Option<UnboundedReceiver<FileDialogRequest>>>,
-    pending: AtomicBool,
+    pending: Arc<AtomicBool>,
 }
 
 impl FileDialogQueue {
@@ -95,7 +111,7 @@ impl FileDialogQueue {
         Arc::new(Self {
             tx,
             rx: Mutex::new(Some(rx)),
-            pending: AtomicBool::new(false),
+            pending: Arc::new(AtomicBool::new(false)),
         })
     }
 
@@ -108,14 +124,17 @@ impl FileDialogQueue {
             return false;
         }
         let request = FileDialogRequest {
-            options: OwnedOptions::new(options),
-            done: Box::new(done),
+            spec: DialogSpec::new(options),
+            completion: Completion::new(self.pending.clone(), Box::new(done)),
         };
-        if self.tx.send(request).is_err() {
-            self.pending.store(false, Ordering::Release);
-            return false;
+        match self.tx.send(request) {
+            Ok(()) => true,
+            Err(error) => {
+                let FileDialogRequest { completion, .. } = error.0;
+                completion.disarm();
+                false
+            }
         }
-        true
     }
 
     pub(crate) fn take_rx(&self) -> Option<UnboundedReceiver<FileDialogRequest>> {
@@ -124,51 +143,20 @@ impl FileDialogQueue {
             .unwrap_or_else(|error| error.into_inner())
             .take()
     }
-
-    fn finish(&self) {
-        self.pending.store(false, Ordering::Release);
-    }
-}
-
-struct Answer {
-    done: Option<Done>,
-    queue: Arc<FileDialogQueue>,
-}
-
-impl Answer {
-    fn deliver(mut self, path: Option<PathBuf>) {
-        self.queue.finish();
-        if let Some(done) = self.done.take() {
-            done(path);
-        }
-    }
-}
-
-impl Drop for Answer {
-    fn drop(&mut self) {
-        self.queue.finish();
-        if let Some(done) = self.done.take() {
-            done(None);
-        }
-    }
 }
 
 #[cfg(target_os = "macos")]
-pub(crate) async fn run(mut rx: UnboundedReceiver<FileDialogRequest>, queue: Arc<FileDialogQueue>) {
+pub(crate) async fn run(mut rx: UnboundedReceiver<FileDialogRequest>) {
     while let Some(request) = rx.recv().await {
-        let FileDialogRequest { options, done } = request;
-        let answer = Answer {
-            done: Some(done),
-            queue: queue.clone(),
-        };
-        let path = match options.ask().await {
+        let FileDialogRequest { spec, completion } = request;
+        let path = match spec.ask().await {
             Ok(path) => path,
             Err(error) => {
                 log::debug!("winit-nsh: file dialog failed: {error}");
                 None
             }
         };
-        answer.deliver(path);
+        completion.complete(path);
     }
 }
 
@@ -179,16 +167,27 @@ mod tests {
     use super::*;
     use nsh_core::file_dialog::FileFilter;
 
+    fn open_options() -> FileDialogOptions<'static> {
+        FileDialogOptions {
+            mode: FileDialogMode::OpenFile,
+            directory: None,
+            file_name: None,
+            extensions: &[],
+            button_label: None,
+        }
+    }
+
     #[test]
     fn save_dialog_keeps_directory_name_filter_and_label() {
-        let dialog = OwnedOptions::new(FileDialogOptions {
+        let spec = DialogSpec::new(FileDialogOptions {
             mode: FileDialogMode::SaveFile,
             directory: Some(Path::new("/tmp/docs")),
             file_name: Some("Note.md"),
             extensions: &["md", "markdown"],
             button_label: Some("Save"),
-        })
-        .dialog();
+        });
+        assert_eq!(spec.mode, FileDialogMode::SaveFile);
+        let dialog = spec.dialog;
         assert_eq!(dialog.directory.as_deref(), Some(Path::new("/tmp/docs")));
         assert_eq!(dialog.file_name.as_deref(), Some("Note.md"));
         assert_eq!(dialog.button_label.as_deref(), Some("Save"));
@@ -200,14 +199,15 @@ mod tests {
 
     #[test]
     fn open_file_dialog_drops_save_name_and_keeps_filters() {
-        let dialog = OwnedOptions::new(FileDialogOptions {
+        let spec = DialogSpec::new(FileDialogOptions {
             mode: FileDialogMode::OpenFile,
             directory: Some(Path::new("/tmp/docs")),
             file_name: Some("ignored.md"),
             extensions: &["rs", "toml"],
             button_label: Some("Open"),
-        })
-        .dialog();
+        });
+        assert_eq!(spec.mode, FileDialogMode::OpenFile);
+        let dialog = spec.dialog;
         assert_eq!(dialog.directory.as_deref(), Some(Path::new("/tmp/docs")));
         assert_eq!(dialog.file_name, None);
         assert_eq!(dialog.button_label.as_deref(), Some("Open"));
@@ -219,14 +219,15 @@ mod tests {
 
     #[test]
     fn folder_dialog_ignores_file_name_and_filters() {
-        let dialog = OwnedOptions::new(FileDialogOptions {
+        let spec = DialogSpec::new(FileDialogOptions {
             mode: FileDialogMode::OpenFolder,
             directory: Some(Path::new("/tmp/docs")),
             file_name: Some("ignored.md"),
             extensions: &["rs"],
             button_label: Some("Open"),
-        })
-        .dialog();
+        });
+        assert_eq!(spec.mode, FileDialogMode::OpenFolder);
+        let dialog = spec.dialog;
         assert_eq!(dialog.directory.as_deref(), Some(Path::new("/tmp/docs")));
         assert_eq!(dialog.file_name, None);
         assert!(dialog.filters.is_empty());
@@ -234,14 +235,15 @@ mod tests {
 
     #[test]
     fn dialog_without_extensions_or_directory_leaves_them_unset() {
-        let dialog = OwnedOptions::new(FileDialogOptions {
+        let spec = DialogSpec::new(FileDialogOptions {
             mode: FileDialogMode::SaveFile,
             directory: None,
             file_name: Some("nibloom-settings.json"),
             extensions: &[],
             button_label: None,
-        })
-        .dialog();
+        });
+        assert_eq!(spec.mode, FileDialogMode::SaveFile);
+        let dialog = spec.dialog;
         assert_eq!(dialog.directory, None);
         assert_eq!(dialog.file_name.as_deref(), Some("nibloom-settings.json"));
         assert_eq!(dialog.button_label, None);
@@ -251,32 +253,26 @@ mod tests {
     #[test]
     fn a_second_dialog_is_rejected_until_the_first_finishes() {
         let queue = FileDialogQueue::new();
-        let _rx = queue.take_rx().unwrap();
-        let options = || FileDialogOptions {
-            mode: FileDialogMode::OpenFile,
-            directory: None,
-            file_name: None,
-            extensions: &[],
-            button_label: None,
-        };
-        assert!(queue.show(options(), |_| {}));
-        assert!(!queue.show(options(), |_| {}));
-        queue.finish();
-        assert!(queue.show(options(), |_| {}));
+        let mut rx = queue.take_rx().unwrap();
+        let options = open_options();
+        assert!(queue.show(options, |_| {}));
+        assert!(!queue.show(options, |_| {}));
+        let request = rx.try_recv().expect("the queued request");
+        request.completion.complete(None);
+        assert!(queue.show(options, |_| {}));
     }
 
     #[test]
-    fn a_dialog_without_a_receiver_is_rejected() {
+    fn a_dialog_without_a_receiver_is_rejected_without_a_callback() {
         let queue = FileDialogQueue::new();
         drop(queue.take_rx());
-        let options = FileDialogOptions {
-            mode: FileDialogMode::OpenFile,
-            directory: None,
-            file_name: None,
-            extensions: &[],
-            button_label: None,
-        };
-        assert!(!queue.show(options, |_| {}));
+        let calls = Arc::new(Mutex::new(0));
+        let seen = calls.clone();
+        assert!(!queue.show(open_options(), move |_| {
+            *seen.lock().unwrap() += 1;
+        }));
+        assert_eq!(*calls.lock().unwrap(), 0);
+        assert!(!queue.pending.load(Ordering::Acquire));
     }
 
     #[test]
@@ -296,11 +292,7 @@ mod tests {
         }));
         let mut rx = queue.take_rx().unwrap();
         let request = rx.try_recv().expect("the queued request");
-        let answer = Answer {
-            done: Some(request.done),
-            queue: queue.clone(),
-        };
-        drop(answer);
+        drop(request.completion);
         assert_eq!(*delivered.lock().unwrap(), Some(None));
         assert!(queue.show(options, |_| {}));
     }
@@ -308,13 +300,7 @@ mod tests {
     #[test]
     fn delivering_a_picked_path_reports_it_once_and_unblocks() {
         let queue = FileDialogQueue::new();
-        let options = FileDialogOptions {
-            mode: FileDialogMode::OpenFile,
-            directory: None,
-            file_name: None,
-            extensions: &[],
-            button_label: None,
-        };
+        let options = open_options();
         let calls = Arc::new(Mutex::new(Vec::new()));
         let seen = calls.clone();
         assert!(queue.show(options, move |path| {
@@ -322,15 +308,48 @@ mod tests {
         }));
         let mut rx = queue.take_rx().unwrap();
         let request = rx.try_recv().expect("the queued request");
-        let answer = Answer {
-            done: Some(request.done),
-            queue: queue.clone(),
-        };
-        answer.deliver(Some(PathBuf::from("/tmp/picked.txt")));
+        request
+            .completion
+            .complete(Some(PathBuf::from("/tmp/picked.txt")));
         assert_eq!(
             *calls.lock().unwrap(),
             vec![Some(PathBuf::from("/tmp/picked.txt"))]
         );
         assert!(queue.show(options, |_| {}));
+    }
+
+    #[test]
+    fn a_callback_can_start_the_next_dialog_without_unblocking_a_third() {
+        let queue = FileDialogQueue::new();
+        let mut rx = queue.take_rx().unwrap();
+        let options = open_options();
+        let reentrant = queue.clone();
+        let second = Arc::new(Mutex::new(None));
+        let seen = second.clone();
+        assert!(queue.show(options, move |_| {
+            let started = reentrant.show(options, |_| {});
+            *seen.lock().unwrap() = Some(started);
+        }));
+        let first = rx.try_recv().expect("the first request");
+        first.completion.complete(Some(PathBuf::from("/tmp/first")));
+        assert_eq!(*second.lock().unwrap(), Some(true));
+        assert!(!queue.show(options, |_| {}));
+        let second_request = rx.try_recv().expect("the second request");
+        second_request.completion.complete(None);
+        assert!(queue.show(options, |_| {}));
+    }
+
+    #[test]
+    fn dropping_the_receiver_answers_a_queued_request_and_unblocks() {
+        let queue = FileDialogQueue::new();
+        let rx = queue.take_rx().unwrap();
+        let delivered: Arc<Mutex<Option<Option<PathBuf>>>> = Arc::new(Mutex::new(None));
+        let seen = delivered.clone();
+        assert!(queue.show(open_options(), move |path| {
+            *seen.lock().unwrap() = Some(path);
+        }));
+        drop(rx);
+        assert_eq!(*delivered.lock().unwrap(), Some(None));
+        assert!(!queue.pending.load(Ordering::Acquire));
     }
 }
