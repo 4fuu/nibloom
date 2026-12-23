@@ -19,6 +19,12 @@ app root (`src/lib.rs`) sets it there too. Without it, work on remote files
 runs inline on the engine thread and the window stops responding until the
 host answers.
 
+## Font features
+
+Nibloom reads Winc's `editor.fontFeatures` and `terminal.fontFeatures` settings,
+but the NSH canvas cannot apply custom OpenType features. Changing those settings
+does not change glyphs in the editor or terminal.
+
 ## macOS
 
 Winc's macOS code calls AppKit directly, and AppKit requires the main thread,

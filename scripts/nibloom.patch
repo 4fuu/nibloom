@@ -10,6 +10,19 @@ index a462681..03ba401 100644
  winc-emoji.workspace = true
  winc-backend.workspace = true
  winc-config.workspace = true
+diff --git a/crates/winc-app/src/app/debug/session.rs b/crates/winc-app/src/app/debug/session.rs
+index f603e17..c712b7d 100644
+--- a/crates/winc-app/src/app/debug/session.rs
++++ b/crates/winc-app/src/app/debug/session.rs
+@@ -177,7 +177,7 @@
+             stale: false,
+         };
+         let arguments = format!(
+-            r#"{{"clientID":"winc","clientName":"Winc","adapterID":{},"pathFormat":"path","linesStartAt1":true,"columnsStartAt1":true,"supportsRunInTerminalRequest":true,"supportsStartDebuggingRequest":true,"supportsVariableType":true}}"#,
++            r#"{{"clientID":"winc","clientName":"Nibloom","adapterID":{},"pathFormat":"path","linesStartAt1":true,"columnsStartAt1":true,"supportsRunInTerminalRequest":true,"supportsStartDebuggingRequest":true,"supportsVariableType":true}}"#,
+             quoted(&session.adapter.name)
+         );
+         session.ask(Request::Initialize, &arguments, Purpose::Initialize);
 diff --git a/crates/winc-app/src/app/git/commit/generate.rs b/crates/winc-app/src/app/git/commit/generate.rs
 index 204f87d..1a3fc9c 100644
 --- a/crates/winc-app/src/app/git/commit/generate.rs
