@@ -1,10 +1,50 @@
 //! macOS extension traits, compiled on every target as no-op stubs.
 
 use std::ffi::c_void;
+use std::path::{Path, PathBuf};
 
 use crate::event_loop::{ActiveEventLoop, EventLoopBuilder};
 use crate::monitor::MonitorHandle;
 use crate::window::{Window, WindowAttributes};
+
+/// What a system file panel lets the user pick.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FileDialogMode {
+    OpenFile,
+    OpenFolder,
+    SaveFile,
+}
+
+/// Options for [`show_file_dialog`]; mirrors Winc's macOS panel inputs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FileDialogOptions<'a> {
+    pub mode: FileDialogMode,
+    pub directory: Option<&'a Path>,
+    pub file_name: Option<&'a str>,
+    pub extensions: &'a [&'a str],
+    pub button_label: Option<&'a str>,
+}
+
+/// Shows the system file panel through NSH's `file_dialog()` and calls `done`
+/// with the chosen path, or `None` when cancelled or no panel can show.
+///
+/// Returns immediately with whether the panel request was queued; at most one
+/// panel is outstanding per window. On other platforms it returns `false`.
+pub fn show_file_dialog(
+    window: &Window,
+    options: FileDialogOptions<'_>,
+    done: impl FnOnce(Option<PathBuf>) + Send + 'static,
+) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        window.show_file_dialog(options, done)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (window, options, done);
+        false
+    }
+}
 
 pub trait WindowExtMacOS {
     fn simple_fullscreen(&self) -> bool;

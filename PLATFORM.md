@@ -39,11 +39,19 @@ On the first dispatch the winit shim reclasses NSH's application delegate as
 that Winc's menu bar and quit handling attach. A generic app using this shim
 gets the same treatment.
 
+Winc's macOS file panel (`macos::dialogs::show_panel`) does not need the
+`NSWindow`. It queues a dialog request on the main thread, and the window's
+engine task awaits NSH's `file_dialog()` and reports the picked path, or `None`
+when cancelled, back through `UserEvent::Picked`. Filters, the starting
+directory, the save file name and the localized confirm label map onto NSH's
+dialog; one panel can be outstanding per window, as with Winc's attached-sheet
+check. Opening files and folders and saving all use NSH's system panels.
+
 Known limitations:
 
 - There is no raw window handle. Features that need the `NSWindow` or `NSView`
   (the native text-input hook, display link, native sheets, window tweaks) take
-  Winc's fallback paths, and file dialogs report cancellation.
+  Winc's fallback paths; file dialogs go through NSH's `file_dialog()` instead.
 - Winc's hooks that run before `EventLoop::run_app` (Finder file-open,
   key-equivalent localization) do not find the app delegate yet.
 - Extra windows are queued to the engine thread and have not been run on a Mac.

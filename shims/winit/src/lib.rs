@@ -7,6 +7,8 @@
 //! become NSH windows, events become NSH input, and the frames Winc draws
 //! become NSH canvas drawings.
 
+#[cfg(any(target_os = "macos", test))]
+mod dialog;
 pub mod application;
 pub mod cursor;
 pub mod error;

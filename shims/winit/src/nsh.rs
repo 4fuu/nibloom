@@ -955,6 +955,8 @@ pub(crate) struct WindowShared {
     pub(crate) input: Mutex<InputState>,
     pub(crate) ime: Mutex<crate::ime::ImeState>,
     pending_scale_writers: Mutex<VecDeque<(Arc<Mutex<dpi::PhysicalSize<u32>>>, dpi::PhysicalSize<u32>)>>,
+    #[cfg(target_os = "macos")]
+    pub(crate) dialog_queue: Arc<crate::dialog::FileDialogQueue>,
 }
 
 impl WindowShared {
@@ -980,6 +982,8 @@ impl WindowShared {
             input: Mutex::new(InputState::default()),
             ime: Mutex::new(crate::ime::ImeState::default()),
             pending_scale_writers: Mutex::new(VecDeque::new()),
+            #[cfg(target_os = "macos")]
+            dialog_queue: crate::dialog::FileDialogQueue::new(),
         })
     }
 
@@ -996,6 +1000,15 @@ impl WindowShared {
 
     pub(crate) fn take_control_rx(&self) -> Option<UnboundedReceiver<WindowControl>> {
         self.control_rx.lock().ok()?.take()
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn show_file_dialog(
+        &self,
+        options: crate::platform::macos::FileDialogOptions<'_>,
+        done: impl FnOnce(Option<std::path::PathBuf>) + Send + 'static,
+    ) -> bool {
+        self.dialog_queue.show(options, done)
     }
 
     #[cfg(target_os = "linux")]
@@ -1982,6 +1995,14 @@ fn window_content(shared: Arc<WindowShared>) -> AnyElement {
         )
         .await;
     });
+
+    #[cfg(target_os = "macos")]
+    {
+        let queue = shared.dialog_queue.clone();
+        if let Some(rx) = queue.take_rx() {
+            nsh_core::element::spawn(crate::dialog::run(rx, queue));
+        }
+    }
 
     let state_shared = shared.clone();
     let state_window = window_ref.clone();

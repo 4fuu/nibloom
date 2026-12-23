@@ -693,6 +693,169 @@ index 3de3937..7f0e417 100644
      }
      // 提前释放应用状态，确保会话、备份、单实例锁和后台线程都在结束进程前完成收尾。
      drop(winc);
+diff --git a/crates/winc-app/src/macos/dialogs.rs b/crates/winc-app/src/macos/dialogs.rs
+index 615418c..edceae3 100644
+--- a/crates/winc-app/src/macos/dialogs.rs
++++ b/crates/winc-app/src/macos/dialogs.rs
+@@ -5,7 +5,7 @@
+ use objc2::runtime::Bool;
+ 
+ use super::app_menu::{DELEGATE, MENU_ACTION, app_delegate};
+-use super::files::{file_url, ns_string, url_path};
++use super::files::ns_string;
+ use super::*;
+ 
+ /// 系统的打开、保存面板。
+@@ -37,118 +37,44 @@ pub fn option_pressed() -> bool {
+     (flags & MOD_OPTION) != 0
+ }
+ 
+-/// 在窗口上弹出打开或保存面板（从标题栏滑下的 sheet），选择完成或取消后在主线程上调用 `done`；
+-/// 取消时参数为 `None`。
++/// 在窗口上弹出打开或保存面板；选择完成或取消后调用 `done`，取消时参数为 `None`。
+ ///
+-/// 立即返回，不阻塞事件循环。返回是否弹出了面板：窗口上已有 sheet，或无法取得 `NSWindow`
+-/// 时返回 `false`。
++/// 立即返回，不阻塞事件循环。面板由 NSH 的 `file_dialog()` 弹出；已有面板或无法启动时返回 `false`。
+ pub fn show_panel(
+     window: &Window,
+     panel: Panel<'_>,
+-    done: impl Fn(Option<PathBuf>) + 'static,
++    done: impl Fn(Option<PathBuf>) + Send + 'static,
+ ) -> bool {
+-    let Some(ns_window) = ns_window(window) else {
+-        return false;
+-    };
+-
+-    // SAFETY: 都是 NSWindow、NSOpenPanel、NSSavePanel、NSURL 的公开 API，在主线程上调用（winit
+-    // 只在主线程派发事件），返回值先判空再用。`openPanel` / `savePanel` 返回的是自动释放的对象，
+-    // 先 retain 一次交给完成回调持有，回调用完连同 block 一起释放。block 的签名和
+-    // `completionHandler:` 要求的 `void (^)(NSModalResponse)` 一致，NSModalResponse 是 NSInteger。
+-    unsafe {
+-        let sheet: *mut AnyObject = msg_send![ns_window, attachedSheet];
+-        if !sheet.is_null() {
+-            return false;
+-        }
+-
+-        let raw: *mut AnyObject = match panel {
+-            Panel::Open { .. } => msg_send![class!(NSOpenPanel), openPanel],
+-            Panel::Save { .. } => msg_send![class!(NSSavePanel), savePanel],
+-        };
+-        let Some(object) = Retained::retain(raw) else {
+-            return false;
+-        };
++    use winit::platform::macos::{FileDialogMode, FileDialogOptions, show_file_dialog};
+ 
+-        // 程序不是 .app 包时，系统按英文显示按钮，因此显式设置当前界面语言的文字。
+-        match panel {
+-            Panel::Open { files, dir, types } => {
+-                if let Some(url) = dir.and_then(|dir| file_url(dir, true)) {
+-                    let () = msg_send![&*object, setDirectoryURL: &*url];
+-                }
+-                let () = msg_send![&*object, setCanChooseFiles: files];
+-                let () = msg_send![&*object, setCanChooseDirectories: types.is_empty()];
+-                let names: Vec<Retained<AnyObject>> =
+-                    types.iter().filter_map(|name| ns_string(name)).collect();
+-                if !names.is_empty() {
+-                    let objects: Vec<*const AnyObject> =
+-                        names.iter().map(Retained::as_ptr).collect();
+-                    let array: *mut AnyObject = msg_send![
+-                        class!(NSArray),
+-                        arrayWithObjects: objects.as_ptr(),
+-                        count: objects.len()
+-                    ];
+-                    let () = msg_send![&*object, setAllowedFileTypes: array];
+-                }
+-                let () = msg_send![&*object, setAllowsMultipleSelection: false];
+-                if let Some(prompt) = ns_string(winc_i18n::t!("common-open")) {
+-                    let () = msg_send![&*object, setPrompt: &*prompt];
+-                }
+-            }
+-            Panel::Save { name, dir, types } => {
+-                if let Some(prompt) = ns_string(winc_i18n::t!("common-save")) {
+-                    let () = msg_send![&*object, setPrompt: &*prompt];
+-                }
+-                if let Some(label) = ns_string(winc_i18n::t!("common-save-as-label")) {
+-                    let () = msg_send![&*object, setNameFieldLabel: &*label];
+-                }
+-                if let Some(name) = ns_string(name) {
+-                    let () = msg_send![&*object, setNameFieldStringValue: &*name];
+-                }
+-                if let Some(url) = dir.and_then(|dir| file_url(dir, true)) {
+-                    let () = msg_send![&*object, setDirectoryURL: &*url];
+-                }
+-                let names: Vec<Retained<AnyObject>> =
+-                    types.iter().filter_map(|name| ns_string(name)).collect();
+-                if !names.is_empty() {
+-                    let objects: Vec<*const AnyObject> =
+-                        names.iter().map(Retained::as_ptr).collect();
+-                    let array: *mut AnyObject = msg_send![
+-                        class!(NSArray),
+-                        arrayWithObjects: objects.as_ptr(),
+-                        count: objects.len()
+-                    ];
+-                    let () = msg_send![&*object, setAllowedFileTypes: array];
+-                }
+-            }
++    let (mode, directory, file_name, types, button_label) = match panel {
++        Panel::Open { files, dir, types } => {
++            let mode = if files {
++                FileDialogMode::OpenFile
++            } else {
++                FileDialogMode::OpenFolder
++            };
++            (mode, dir, None, types, winc_i18n::t!("common-open"))
+         }
+-
+-        let panel = object.clone();
+-        let handler = RcBlock::new(move |response: isize| {
+-            // NSModalResponseOK = 1，NSModalResponseCancel = 0。
+-            let path = (response == 1).then(|| panel_path(&panel)).flatten();
+-            done(path);
+-        });
+-        let () = msg_send![
+-            &*object,
+-            beginSheetModalForWindow: ns_window,
+-            completionHandler: &*handler
+-        ];
+-    }
+-
+-    true
+-}
+-
+-/// 返回面板上选中项（`URL` 属性）的路径；没有选中项时返回 `None`。
+-///
+-/// # Safety
+-///
+-/// `panel` 必须是有效的 NSSavePanel（或其子类 NSOpenPanel），并在主线程上调用。
+-unsafe fn panel_path(panel: &AnyObject) -> Option<PathBuf> {
+-    // SAFETY: 由调用方保证 `panel` 有效；`URL` 可能为空，不空时是 NSURL。
+-    unsafe {
+-        let url: *mut AnyObject = msg_send![panel, URL];
+-        url_path(url.as_ref()?)
+-    }
++        Panel::Save { name, dir, types } => (
++            FileDialogMode::SaveFile,
++            dir,
++            Some(name),
++            types,
++            winc_i18n::t!("common-save"),
++        ),
++    };
++    show_file_dialog(
++        window,
++        FileDialogOptions {
++            mode,
++            directory,
++            file_name,
++            extensions: types,
++            button_label: Some(button_label),
++        },
++        done,
++    )
+ }
+ 
+ /// 菜单中的一项。
 diff --git a/crates/winc-app/src/relaunch.rs b/crates/winc-app/src/relaunch.rs
 index d84fa94..94989ee 100644
 --- a/crates/winc-app/src/relaunch.rs

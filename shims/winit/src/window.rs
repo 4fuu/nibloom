@@ -647,6 +647,15 @@ impl Window {
     pub fn present_painter(&self, painter: nsh_core::element::Painter) {
         self.present_drawing(painter.finish());
     }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn show_file_dialog(
+        &self,
+        options: crate::platform::macos::FileDialogOptions<'_>,
+        done: impl FnOnce(Option<std::path::PathBuf>) + Send + 'static,
+    ) -> bool {
+        self.shared.show_file_dialog(options, done)
+    }
 }
 
 impl raw_window_handle::HasWindowHandle for Window {
