@@ -19,15 +19,19 @@ else
 fi
 
 step "nsh"
-if [ ! -x "$HOME/.local/bin/nsh" ]; then
-  curl -fsSL https://nsh.dev/install.sh | NSH_VERSION=v0.11.0 sh
-else
-  echo "$("$HOME/.local/bin/nsh" --version)"
+nsh_version=0.11.0
+nsh_matches() {
+  [[ -x "$HOME/.local/bin/nsh" ]] &&
+    [[ "$("$HOME/.local/bin/nsh" --version) " == "nsh $nsh_version "* ]]
+}
+if ! nsh_matches; then
+  curl --compressed -fsSL https://nsh.dev/install.sh | NSH_VERSION="v$nsh_version" sh
+  nsh_matches || { echo "Expected nsh $nsh_version" >&2; exit 1; }
 fi
 
 step "rust"
 if [ ! -x "$HOME/.cargo/bin/cargo" ]; then
-  curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+  curl --compressed -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
 else
   echo "$("$HOME/.cargo/bin/cargo" --version)"
 fi
