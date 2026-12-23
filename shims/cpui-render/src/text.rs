@@ -1682,6 +1682,9 @@ pub(crate) fn cpu_advance_em(font_system: &FontSystem, font: Font, c: char) -> O
 mod tests {
     use super::*;
 
+    // Registering a font invalidates caches in every FontSystem in the process.
+    static FONT_REGISTRATION: std::sync::RwLock<()> = std::sync::RwLock::new(());
+
     fn spec_names(specs: &[FontSpec]) -> Vec<String> {
         specs
             .iter()
@@ -1909,6 +1912,7 @@ mod tests {
 
     #[test]
     fn specified_static_font_path_keeps_its_face_weight_in_css() {
+        let _registration = FONT_REGISTRATION.write().unwrap();
         let candidates = [
             "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
             "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf",
@@ -1927,6 +1931,7 @@ mod tests {
 
     #[test]
     fn font_path_css_uses_the_font_family() {
+        let _registration = FONT_REGISTRATION.write().unwrap();
         let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../..")
             .join("assets")
@@ -1947,6 +1952,7 @@ mod tests {
 
     #[test]
     fn measure_cache_reuses_entries_for_mixed_text() {
+        let _stable_fonts = FONT_REGISTRATION.read().unwrap();
         let system = FontSystem::new(&FontSet::default()).unwrap();
         let font = Font::ui(16.0);
         let samples = ["Hello", "中文", "Hello 中文", "0xFF"];
@@ -1966,6 +1972,7 @@ mod tests {
 
     #[test]
     fn measure_cache_enforces_strict_limit_at_boundary_hit_and_next_miss() {
+        let _stable_fonts = FONT_REGISTRATION.read().unwrap();
         let system = FontSystem::new(&FontSet::default()).unwrap();
         let font = Font::ui(16.0);
         let key = font_key(font);
@@ -2013,6 +2020,7 @@ mod tests {
 
     #[test]
     fn font_replacement_clears_measure_and_text_caches() {
+        let _stable_fonts = FONT_REGISTRATION.read().unwrap();
         let mut system = FontSystem::new(&FontSet::default()).unwrap();
         let _ = system.measure(Font::ui(16.0), "iiii");
         let arc = system.text_arc("glyph");
@@ -2034,6 +2042,7 @@ mod tests {
 
     #[test]
     fn text_arc_cache_is_bounded_and_bypasses_long_strings() {
+        let _stable_fonts = FONT_REGISTRATION.read().unwrap();
         let system = FontSystem::new(&FontSet::default()).unwrap();
         let first = system.text_arc("中a");
         let second = system.text_arc("中a");
