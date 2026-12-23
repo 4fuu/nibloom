@@ -27,6 +27,7 @@ if subprocess.run(["git", "-C", checkout, "cat-file", "-e", rev]).returncode:
 git("config", "core.autocrlf", "false")
 git("checkout", "-qf", "--detach", rev)
 git("apply", "--index", root / "scripts/nibloom.patch")
+git("apply", "--index", root / "scripts/zh-Hant.patch")
 
 for crate in ("winc-app", "winc-layout"):
     manifest = checkout / "crates" / crate / "Cargo.toml"
