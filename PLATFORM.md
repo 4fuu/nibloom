@@ -52,10 +52,16 @@ Known limitations:
 
 ## Input method
 
-Each window carries a transparent native input that receives the platform input
-method's composition and committed text, delivered as `Ime::Preedit` and
-`Ime::Commit`; it is focused only while Winc allows IME. While it is focused,
-named keys and modified character keys are forwarded as synthetic key events
-built from the US layout, with an immediate release and `repeat: false`, and
-unmodified character keys arrive as `Ime::Commit`. A modified character that a
-layout would type (AltGr, Option) is taken as a shortcut.
+Each window carries a transparent focusable view positioned at the winit IME
+cursor area and focused only while Winc allows IME. It listens with NSH's
+`on_text_input` and `on_composition_change`, which deliver committed text and
+the input method's composition as winit `Ime::Commit` and `Ime::Preedit`; there
+is no native `Input` overlay or text diffing. NSH places the platform candidate
+window at the focused view's top-left, so the view moves with the cursor on
+Windows and macOS, and Linux uses the view origin by default. While the view is
+focused, named keys and modified character keys are forwarded as synthetic key
+events built from the US layout, with an immediate release and `repeat: false`,
+and unmodified character keys arrive as `Ime::Commit`. A modified character
+that a layout would type (AltGr, Option) is taken as a shortcut. Winc's Windows
+code input never passes through NSH's native `Input`, so NSH's default
+autocorrection does not alter it.

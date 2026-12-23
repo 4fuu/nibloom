@@ -56,13 +56,13 @@
 //! events are mapped only for `PointerType::Touch`, because NSH also reports
 //! mouse pointers to views that listen to `on_touch`.
 //!
-//! NSH's `on_composition_change` exists only on native `Input` views. Each
-//! window therefore carries a transparent `Input` overlay positioned at the
-//! winit IME cursor area and focused while IME is allowed (`ime.rs`). The
-//! overlay receives composition and committed text; while it is focused, a
-//! window-scoped keymap forwards named keys and modified character keys to
-//! the winit panel as synthetic key events, and lets unmodified characters
-//! reach the input method.
+//! Each window carries a transparent focus stop positioned at the winit IME
+//! cursor area and focused while IME is allowed (`ime.rs`). NSH delivers its
+//! committed text and composition through `on_text_input` and
+//! `on_composition_change`. While the stop is focused, a window-scoped keymap
+//! forwards named keys and modified character keys to the winit panel as
+//! synthetic key events, and lets unmodified characters reach the input
+//! method.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -1806,6 +1806,129 @@ fn fullsize_macos_content_keeps_system_controls_without_a_second_title_bar() {
     assert_eq!(bar.controls_offset, Some(point(px(20.0), px(19.0))));
 }
 
+#[cfg(test)]
+fn drain_ime_events(rx: &mut UnboundedReceiver<InternalEvent>) -> Vec<crate::event::Ime> {
+    let mut events = Vec::new();
+    loop {
+        match rx.try_recv() {
+            Ok(InternalEvent::WindowEvent {
+                event: WindowEvent::Ime(ime),
+                ..
+            }) => events.push(ime),
+            Ok(_) => {}
+            Err(TryRecvError::Empty) => break,
+            Err(TryRecvError::Disconnected) => break,
+        }
+    }
+    events
+}
+
+#[cfg(test)]
+fn composition(composing: bool, text: &str) -> nsh_core::element::Composition {
+    let mut composition = nsh_core::element::Composition::default();
+    composition.composing = composing;
+    composition.text = text.to_owned();
+    composition
+}
+
+#[test]
+fn ime_text_input_commits_directly_and_compositions_end_once() {
+    use crate::event::Ime;
+
+    let host = LoopShared::new();
+    let shared = host.ensure_main_window();
+    let mut rx = host.take_internal_rx().expect("internal receiver");
+    shared.cache().ime_allowed = true;
+
+    shared.on_ime_focus();
+    assert_eq!(drain_ime_events(&mut rx), vec![Ime::Enabled]);
+
+    shared.on_ime_text("a");
+    shared.on_ime_composition(&composition(true, "ni"));
+    shared.on_ime_composition(&composition(true, "nihao"));
+    shared.on_ime_text("你好");
+    shared.on_ime_composition(&composition(false, ""));
+    shared.on_ime_composition(&composition(false, ""));
+    shared.on_ime_text("");
+
+    assert_eq!(
+        drain_ime_events(&mut rx),
+        vec![
+            Ime::Commit("a".into()),
+            Ime::Preedit("ni".into(), Some((2, 2))),
+            Ime::Preedit("nihao".into(), Some((5, 5))),
+            Ime::Commit("你好".into()),
+            Ime::Preedit(String::new(), None),
+        ]
+    );
+}
+
+#[test]
+fn ime_commits_during_a_multi_clause_composition_are_not_held() {
+    use crate::event::Ime;
+
+    let host = LoopShared::new();
+    let shared = host.ensure_main_window();
+    let mut rx = host.take_internal_rx().expect("internal receiver");
+    shared.cache().ime_allowed = true;
+    shared.on_ime_focus();
+    rx.try_recv().expect("Enabled");
+
+    shared.on_ime_composition(&composition(true, "a"));
+    assert!(!shared.ime_forwards_keys());
+    shared.on_ime_text("甲");
+    assert_eq!(
+        drain_ime_events(&mut rx),
+        vec![
+            Ime::Preedit("a".into(), Some((1, 1))),
+            Ime::Commit("甲".into()),
+        ]
+    );
+    shared.on_ime_composition(&composition(true, "b"));
+    shared.on_ime_text("乙");
+    shared.on_ime_composition(&composition(false, ""));
+    assert!(shared.ime_forwards_keys());
+    assert_eq!(
+        drain_ime_events(&mut rx),
+        vec![
+            Ime::Preedit("b".into(), Some((1, 1))),
+            Ime::Commit("乙".into()),
+            Ime::Preedit(String::new(), None),
+        ]
+    );
+}
+
+#[test]
+fn ime_cancel_clears_preedit_without_committing_and_disallowed_input_is_ignored() {
+    use crate::event::Ime;
+
+    let host = LoopShared::new();
+    let shared = host.ensure_main_window();
+    let mut rx = host.take_internal_rx().expect("internal receiver");
+    shared.cache().ime_allowed = true;
+    shared.on_ime_focus();
+    rx.try_recv().expect("Enabled");
+
+    shared.on_ime_composition(&composition(true, "zhong"));
+    shared.on_ime_composition(&composition(false, ""));
+    assert_eq!(
+        drain_ime_events(&mut rx),
+        vec![
+            Ime::Preedit("zhong".into(), Some((5, 5))),
+            Ime::Preedit(String::new(), None),
+        ]
+    );
+
+    shared.cache().ime_allowed = false;
+    shared.on_ime_text("x");
+    shared.on_ime_composition(&composition(true, "x"));
+    shared.on_ime_composition(&composition(false, ""));
+    assert!(drain_ime_events(&mut rx).is_empty());
+
+    shared.on_ime_blur();
+    assert_eq!(drain_ime_events(&mut rx), vec![Ime::Disabled]);
+}
+
 /// The app root: declares NSH's main window and starts the event pump once.
 pub fn root() -> impl IntoElement {
     let host = HOST.lock().ok().and_then(|slot| slot.clone());
@@ -2118,7 +2241,6 @@ async fn window_control_task(
                 window_ref.focus();
             }
             WindowControl::SetImeAllowed(allowed) => {
-                shared.clear_ime_overlay(&ime_signals);
                 shared.reset_ime_composition();
                 if allowed {
                     crate::ime::focus_overlay(&ime_ref, &shared);
@@ -2136,7 +2258,6 @@ async fn window_control_task(
             }
             WindowControl::FocusIme => {
                 if !shared.ime_focused() {
-                    shared.clear_ime_overlay(&ime_signals);
                     shared.reset_ime_composition();
                     crate::ime::focus_overlay(&ime_ref, &shared);
                 }
