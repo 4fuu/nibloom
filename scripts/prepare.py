@@ -26,7 +26,7 @@ if subprocess.run(["git", "-C", checkout, "cat-file", "-e", rev]).returncode:
     git("fetch", "--depth=1", source["git"], rev)
 git("config", "core.autocrlf", "false")
 git("checkout", "-qf", "--detach", rev)
-for patch in ("nibloom", "zh-Hant", "window-privacy", "pinyin", "finder"):
+for patch in ("nibloom", "zh-Hant", "window-privacy", "pinyin", "finder", "winc-2677"):
     git("apply", "--index", root / "scripts" / f"{patch}.patch")
 
 for crate in ("winc-app", "winc-layout"):
