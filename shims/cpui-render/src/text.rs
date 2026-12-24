@@ -1174,12 +1174,25 @@ impl FontSystemInner {
         {
             return width;
         }
+        let width = self.measure_uncached(font, text);
+        if self.measure_cache_len >= MEASURE_CACHE_LIMIT {
+            self.measure_cache.clear();
+            self.measure_cache_len = 0;
+        }
+        let entries = self.measure_cache.entry(key).or_default();
+        if entries.insert(text.to_owned(), width).is_none() {
+            self.measure_cache_len += 1;
+        }
+        width
+    }
+
+    fn measure_uncached(&mut self, font: Font, text: &str) -> f32 {
         let nsh_width = if self.nsh_ready_for(font) {
             self.nsh_measure(font, text)
         } else {
             None
         };
-        let width = match nsh_width {
+        match nsh_width {
             Some(width) => {
                 // NSH's line metrics can leave letter spacing to the caller.
                 if font.letter_spacing.is_finite() && font.letter_spacing != 0.0 {
@@ -1194,16 +1207,7 @@ impl FontSystemInner {
                 }
             }
             None => self.cpu_measure(font, text),
-        };
-        if self.measure_cache_len >= MEASURE_CACHE_LIMIT {
-            self.measure_cache.clear();
-            self.measure_cache_len = 0;
         }
-        let entries = self.measure_cache.entry(key).or_default();
-        if entries.insert(text.to_owned(), width).is_none() {
-            self.measure_cache_len += 1;
-        }
-        width
     }
 
     fn char_advance(&mut self, font: Font, c: char) -> f32 {
@@ -1448,8 +1452,21 @@ impl FontSystem {
         let mut base = 0;
         let mut overlap = 0;
         let mut previous = 0.0;
+        let mut position = 0.0_f64;
+        let mut multiline = false;
         for (start, grapheme) in text.grapheme_indices(true) {
             let end = start + grapheme.len();
+            // Tab stops depend on the line origin; multiline metrics include earlier lines.
+            multiline |= grapheme.contains(nsh_core::TextLineBreak::is_mandatory);
+            if multiline || grapheme == "\t" {
+                let prefix = inner.measure_uncached(font, &text[..end]);
+                emit(start..end, prefix - position as f32);
+                position = f64::from(prefix);
+                base = end;
+                overlap = end;
+                previous = 0.0;
+                continue;
+            }
             if overlap == base && start - base >= WINDOW / 2 {
                 overlap = start;
             }
@@ -1465,7 +1482,9 @@ impl FontSystem {
             if start == base && start != 0 && font.letter_spacing.is_finite() {
                 width += font.letter_spacing;
             }
-            emit(start..end, width);
+            let next = position + f64::from(width);
+            emit(start..end, next as f32 - position as f32);
+            position = next;
             previous = prefix;
         }
     }
@@ -1976,6 +1995,23 @@ mod tests {
             "{}",
             system.css_font(Font::ui(13.0), 1.0)
         );
+    }
+
+    #[test]
+    fn long_advances_track_line_width_and_tab_stops() {
+        let _stable_fonts = FONT_REGISTRATION.read().unwrap();
+        let system = FontSystem::new(&FontSet::default()).unwrap();
+        let font = Font::ui(14.0);
+        for text in [
+            format!("{}\u{2028}{}", "W".repeat(130), "a".repeat(120)),
+            format!("{}\tZ", "W".repeat(130)),
+            "a".repeat(30_000),
+        ] {
+            let advances = system.advances(font, &text);
+            let width: f32 = advances.iter().sum();
+            let expected = system.measure(font, &text);
+            assert!((width - expected).abs() < 0.1, "{width} vs {expected}");
+        }
     }
 
     #[test]
