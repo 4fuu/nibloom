@@ -27,10 +27,13 @@ if [[ $target == macos-arm64 ]]; then
   plutil -insert CFBundleExecutable -string nibloom "$plist"
   plutil -insert CFBundlePackageType -string APPL "$plist"
   plutil -insert NSHighResolutionCapable -bool YES "$plist"
+  if [ "$(jq '(.fileTypes // []) | length' nsh.json)" -gt 0 ]; then
+    plutil -insert CFBundleDocumentTypes -json "$(jq -c '[(.fileTypes // [])[] | {CFBundleTypeName: .name, CFBundleTypeRole: (if .role == "editor" then "Editor" else "Viewer" end)} + (if .extensions then {CFBundleTypeExtensions: .extensions} else {} end) + (if .mimeTypes then {CFBundleTypeMIMETypes: .mimeTypes} else {} end) + (if .contentTypes then {LSItemContentTypes: .contentTypes} else {} end) + {LSHandlerRank: "Alternate"}]' nsh.json)" "$plist"
+  fi
 fi
 
 mkdir -p "$resources/nsh/assets"
-jq '{id, name, version, build}' nsh.json > "$resources/nsh/app.json"
+jq '{id, name, version, build} + (if ((.fileTypes // []) | length) > 0 then {fileTypes} else {} end)' nsh.json > "$resources/nsh/app.json"
 jq '.updater + {id, name, version, build}' nsh.json > "$resources/nsh/assets/nsh-updater.json"
 cp assets/icon.svg "$resources/nsh/assets/"
 cp LICENSE NOTICE "$resources/"

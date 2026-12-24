@@ -1,0 +1,57 @@
+diff --git a/crates/winc-app/src/lib.rs b/crates/winc-app/src/lib.rs
+index 65e6a2b..4a0e52f 100644
+--- a/crates/winc-app/src/lib.rs
++++ b/crates/winc-app/src/lib.rs
+@@ -66,6 +66,27 @@ use app::App;
+ use bench::Bench;
+ use winc::{Envelope, Winc};
+ 
++#[cfg(target_os = "macos")]
++type OpenFilesHandler = Box<dyn Fn(Vec<PathBuf>) + Send + Sync>;
++
++#[cfg(target_os = "macos")]
++static OPEN_FILES: std::sync::OnceLock<OpenFilesHandler> = std::sync::OnceLock::new();
++
++/// 把系统交给应用打开的文件（NSH 的 `next_open_files`）送进 Winc 既有的打开流程。
++///
++/// 每个路径单独成为一个 [`app::UserEvent::Opened`] 事件，使多个目录各自按既有规则开窗，
++/// 多个文件落在同一窗口。只在 macOS 上由 [`run`] 在事件循环开始前装好；测量时没有装，
++/// 调用不做事。
++#[cfg(target_os = "macos")]
++pub fn open_files(paths: Vec<PathBuf>) {
++    let Some(open) = OPEN_FILES.get() else {
++        return;
++    };
++    if !paths.is_empty() {
++        open(paths);
++    }
++}
++
+ /// 用应用的代理设置取回 `url`（`curl`，没有时 `wget`），最长等待 `timeout` 秒。
+ ///
+ /// `limit` 是内容长度的上限（字节）。
+@@ -396,7 +417,7 @@ pub fn run() {
+ 
+     // 拖到程序坞图标上、由系统转交给 winc 打开的文件和目录。winc 因此被启动时，系统在启动
+     // 完成之前就交来这些路径，因此必须在事件循环开始运行之前注册回调；这些事件在窗口建好以后
+-    // 才处理。测量时不注册，样本文件只能由命令行指定。
++    // 才处理。测量时不注册，样本文件只能由命令行指定。NSH 交来的文件经 `open_files` 走同一流程。
+     #[cfg(target_os = "macos")]
+     if !silent {
+         let proxy = event_loop.create_proxy();
+@@ -406,6 +427,15 @@ pub fn run() {
+                 event: app::UserEvent::Opened(targets),
+             });
+         });
++        let proxy = event_loop.create_proxy();
++        let _ = OPEN_FILES.set(Box::new(move |paths| {
++            for path in paths {
++                let _ = proxy.send_event(Envelope {
++                    to: winc::Recipient::Active,
++                    event: app::UserEvent::Opened(vec![cli::Target::path(path)]),
++                });
++            }
++        }));
+     }
+ 
+     let (themes, theme_problems) = match theme_loader {

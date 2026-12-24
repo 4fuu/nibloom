@@ -39,6 +39,15 @@ On the first dispatch the winit shim reclasses NSH's application delegate as
 that Winc's menu bar and quit handling attach. A generic app using this shim
 gets the same treatment.
 
+Finder delivers files and folders through NSH's `application:openURLs:` and
+`next_open_files()`, not Winc's own macOS delegate hook. The app root consumes
+that queue once for the whole app and passes each path to Winc's existing
+`UserEvent::Opened` flow. The Rust root claims NSH's `file` URL scheme, and
+`nsh.json` declares the text/source and folder types; `scripts/package.sh`
+writes matching `CFBundleDocumentTypes` entries with `LSHandlerRank` set to
+`Alternate`, so Nibloom appears under Open With without replacing the default
+handler. Command-line targets still open through Winc's argv path.
+
 Winc's macOS file panel (`macos::dialogs::show_panel`) does not need the
 `NSWindow`. It queues a dialog request on the main thread, and the window's
 engine task awaits NSH's `file_dialog()` and reports the picked path, or `None`
@@ -52,9 +61,13 @@ Known limitations:
 - There is no raw window handle. Features that need the `NSWindow` or `NSView`
   (the native text-input hook, display link, native sheets, window tweaks) take
   Winc's fallback paths; file dialogs go through NSH's `file_dialog()` instead.
-- Winc's hooks that run before `EventLoop::run_app` (Finder file-open,
-  key-equivalent localization) do not find the app delegate yet.
-- Extra windows are queued to the engine thread and have not been run on a Mac.
+- Key-equivalent localization hooks that run before `EventLoop::run_app` do not
+  find the app delegate yet.
+- NSH keeps at most 64 pending file paths while no `next_open_files()` call is
+  waiting, plus the first path delivered to a waiting call. A Finder open that
+  hands over more files at once can drop the oldest paths before Winc sees them.
+- Additional windows are queued to the engine thread; Finder folder opens
+  created separate windows on a Mac in testing.
 - Files cannot be dragged out of the window, the frame is not synchronized with
   the display link, and the accessibility selection is not exposed.
 
