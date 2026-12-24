@@ -10,6 +10,8 @@ Inspect Linux rendering under Xvfb with `scripts/shot.sh <name> [file-or-directo
 
 Keep the Winc revision in `Cargo.toml` pinned. Preserve upstream layout, themes, density and editor behavior. Adapt windows and input in `shims/winit`, drawing and text in `shims/cpui-render`, and Kubai line icons in `shims/cpui-icons`. Follow the icon crate's README to regenerate geometry. Keep AppKit calls on the main thread.
 
+Keep Nibloom editor-only. Exclude Winc's code plugin runtime (DEEIX-AI/Winc#1664) from future upgrades and backports. Preserve compatibility with existing declarative manifests.
+
 The experiments in `spikes/` are standalone. Build them from their own directories and keep them out of the desktop app.
 
 Keep `LICENSE`, `NOTICE`, `licenses/` and the shim notices with the project. Only use MIT-licensed Kubai icon data, not code from its skill or website.
