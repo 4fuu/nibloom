@@ -1,5 +1,5 @@
 diff --git a/crates/winc-app/Cargo.toml b/crates/winc-app/Cargo.toml
-index a462681..03ba401 100644
+index a46268131..03ba401ad 100644
 --- a/crates/winc-app/Cargo.toml
 +++ b/crates/winc-app/Cargo.toml
 @@ -9,6 +9,7 @@ repository.workspace = true
@@ -11,10 +11,10 @@ index a462681..03ba401 100644
  winc-backend.workspace = true
  winc-config.workspace = true
 diff --git a/crates/winc-app/src/app/debug/session.rs b/crates/winc-app/src/app/debug/session.rs
-index f603e17..c712b7d 100644
+index f603e1733..c712b7df7 100644
 --- a/crates/winc-app/src/app/debug/session.rs
 +++ b/crates/winc-app/src/app/debug/session.rs
-@@ -177,7 +177,7 @@
+@@ -177,7 +177,7 @@ impl Session {
              stale: false,
          };
          let arguments = format!(
@@ -24,7 +24,7 @@ index f603e17..c712b7d 100644
          );
          session.ask(Request::Initialize, &arguments, Purpose::Initialize);
 diff --git a/crates/winc-app/src/app/git/commit/generate.rs b/crates/winc-app/src/app/git/commit/generate.rs
-index 204f87d..1a3fc9c 100644
+index 204f87de5..1a3fc9ce7 100644
 --- a/crates/winc-app/src/app/git/commit/generate.rs
 +++ b/crates/winc-app/src/app/git/commit/generate.rs
 @@ -212,7 +212,10 @@ impl App {
@@ -40,6 +40,7 @@ index 204f87d..1a3fc9c 100644
                  reply.map_err(|error| describe(error, endpoint.verify_certificate))
              });
 diff --git a/crates/winc-app/src/app/input/keyboard/ime.rs b/crates/winc-app/src/app/input/keyboard/ime.rs
+index 9b2f0d6b0..aa8849199 100644
 --- a/crates/winc-app/src/app/input/keyboard/ime.rs
 +++ b/crates/winc-app/src/app/input/keyboard/ime.rs
 @@ -119,6 +119,7 @@ impl App {
@@ -47,14 +48,14 @@ diff --git a/crates/winc-app/src/app/input/keyboard/ime.rs b/crates/winc-app/src
          }
          match self.focus {
 +            Focus::KeySearch if self.settings.recording => false,
-             Focus::SearchDialog | Focus::SearchMask if self.search_dialog_normal() => false,
-             Focus::Terminal => self.terminal.tab().is_some_and(|t| t.ended.is_none()),
-             Focus::Editor
+             Focus::SearchDialog | Focus::SearchMask | Focus::SearchExclude
+                 if self.search_dialog_normal() =>
+             {
 diff --git a/crates/winc-app/src/app/lifecycle/events.rs b/crates/winc-app/src/app/lifecycle/events.rs
-index a48d166..7b41bcb 100644
+index b63961b7b..80afe92ff 100644
 --- a/crates/winc-app/src/app/lifecycle/events.rs
 +++ b/crates/winc-app/src/app/lifecycle/events.rs
-@@ -122,7 +122,7 @@ impl ApplicationHandler<UserEvent> for App {
+@@ -127,7 +127,7 @@ impl ApplicationHandler<UserEvent> for App {
              use winit::platform::startup_notify::WindowAttributesExtStartupNotify;
              use winit::platform::wayland::WindowAttributesExtWayland;
              use winit::platform::x11::ActiveEventLoopExtX11;
@@ -63,7 +64,7 @@ index a48d166..7b41bcb 100644
              // X11 的停靠栏找不到桌面项（AppImage 不安装桌面项）时显示窗口自身的图标。Wayland 上
              // 图标只由桌面项按 app_id 提供，不设置，也就不必解码。
              if event_loop.is_x11()
-@@ -147,7 +147,7 @@ impl ApplicationHandler<UserEvent> for App {
+@@ -152,7 +152,7 @@ impl ApplicationHandler<UserEvent> for App {
          let window = match event_loop.create_window(attributes) {
              Ok(window) => Arc::new(window),
              Err(e) => {
@@ -72,7 +73,7 @@ index a48d166..7b41bcb 100644
                  self.give_up_window(event_loop);
                  return;
              }
-@@ -237,7 +237,7 @@ impl ApplicationHandler<UserEvent> for App {
+@@ -242,7 +242,7 @@ impl ApplicationHandler<UserEvent> for App {
              match Renderer::with_font_system(window.clone(), self.palette.frame_bg, fonts) {
                  Ok(renderer) => renderer,
                  Err(e) => {
@@ -81,7 +82,7 @@ index a48d166..7b41bcb 100644
                      self.give_up_window(event_loop);
                      return;
                  }
-@@ -311,7 +311,7 @@ impl ApplicationHandler<UserEvent> for App {
+@@ -316,7 +316,7 @@ impl ApplicationHandler<UserEvent> for App {
                  Some(key) => winc_i18n::t!("workspace-font-missing-key", fonts = fonts, key = key),
                  None => winc_i18n::t!("workspace-font-missing", fonts = fonts),
              };
@@ -91,7 +92,7 @@ index a48d166..7b41bcb 100644
          }
  
 diff --git a/crates/winc-app/src/app/lifecycle/one_off.rs b/crates/winc-app/src/app/lifecycle/one_off.rs
-index ee832c4..38ba4f2 100644
+index ee832c402..38ba4f27b 100644
 --- a/crates/winc-app/src/app/lifecycle/one_off.rs
 +++ b/crates/winc-app/src/app/lifecycle/one_off.rs
 @@ -81,7 +81,7 @@ impl App {
@@ -104,10 +105,10 @@ index ee832c4..38ba4f2 100644
              self.one_off.waiting = None;
              self.one_off.waited = true;
 diff --git a/crates/winc-app/src/app/lifecycle/window.rs b/crates/winc-app/src/app/lifecycle/window.rs
-index 9e9bf4c..7f806d7 100644
+index 1905728f1..5a35ec23c 100644
 --- a/crates/winc-app/src/app/lifecycle/window.rs
 +++ b/crates/winc-app/src/app/lifecycle/window.rs
-@@ -802,16 +802,19 @@ impl App {
+@@ -803,16 +803,19 @@ impl App {
      ///
      /// 文件尚未读完时不送出：总行数未定，滚动会停在已读到的末尾。
      pub(in crate::app) fn bench_wheel_tick(&mut self, now: Instant) -> Option<Instant> {
@@ -131,7 +132,7 @@ index 9e9bf4c..7f806d7 100644
      }
  }
  
-@@ -853,6 +856,8 @@ pub(in crate::app) enum UnseenReclaim {
+@@ -854,6 +857,8 @@ pub(in crate::app) enum UnseenReclaim {
  /// 系统窗口及其状态：窗口句柄、是否有焦点、是否隐藏、是否由应用绘制窗口按钮、保存的位置。
  pub struct WindowState {
      pub(in crate::app) handle: Option<Arc<Window>>,
@@ -140,7 +141,7 @@ index 9e9bf4c..7f806d7 100644
      /// 是否由应用绘制标题栏和窗口按钮（见 `lifecycle::title_bar`）。
      pub(crate) controls: bool,
      /// 顶栏两端窗口按钮的排布：各按钮在哪一端、按什么顺序（见 `WindowControls`）。
-@@ -919,6 +924,8 @@ impl Default for WindowState {
+@@ -920,6 +925,8 @@ impl Default for WindowState {
      fn default() -> Self {
          Self {
              handle: None,
@@ -150,7 +151,7 @@ index 9e9bf4c..7f806d7 100644
              buttons: WindowControls::default(),
              focused: true,
 diff --git a/crates/winc-app/src/app/lsp/manifest.rs b/crates/winc-app/src/app/lsp/manifest.rs
-index e704ccf..e68a786 100644
+index e704ccf01..e68a78649 100644
 --- a/crates/winc-app/src/app/lsp/manifest.rs
 +++ b/crates/winc-app/src/app/lsp/manifest.rs
 @@ -23,7 +23,7 @@ const DEBOUNCE: Duration = Duration::from_millis(300);
@@ -163,7 +164,7 @@ index e704ccf..e68a786 100644
  /// 各文档是否按插件清单处理及检查进度。
  #[derive(Default)]
 diff --git a/crates/winc-app/src/app/plugins/install.rs b/crates/winc-app/src/app/plugins/install.rs
-index da0163f..3a23038 100644
+index da0163f58..3a230386e 100644
 --- a/crates/winc-app/src/app/plugins/install.rs
 +++ b/crates/winc-app/src/app/plugins/install.rs
 @@ -176,7 +176,7 @@ pub(super) fn remove_temp_dir(path: &Path) {
@@ -176,7 +177,7 @@ index da0163f..3a23038 100644
  }
  
 diff --git a/crates/winc-app/src/app/plugins/user_snippets.rs b/crates/winc-app/src/app/plugins/user_snippets.rs
-index 522ed13..2dd31e2 100644
+index 522ed13ac..2dd31e268 100644
 --- a/crates/winc-app/src/app/plugins/user_snippets.rs
 +++ b/crates/winc-app/src/app/plugins/user_snippets.rs
 @@ -320,7 +320,7 @@ impl App {
@@ -189,7 +190,7 @@ index 522ed13..2dd31e2 100644
          }
          self.snippet_layers_changed();
 diff --git a/crates/winc-app/src/app/release_notes.rs b/crates/winc-app/src/app/release_notes.rs
-index 12f2971..9f5f9bb 100644
+index 12f29718a..9f5f9bbf8 100644
 --- a/crates/winc-app/src/app/release_notes.rs
 +++ b/crates/winc-app/src/app/release_notes.rs
 @@ -26,7 +26,7 @@ impl App {
@@ -220,7 +221,7 @@ index 12f2971..9f5f9bb 100644
          winc_editor::background::spawn_blocking(move || {
              let notes = release_notes::load(locale, &scope, &missing);
 diff --git a/crates/winc-app/src/app/settings/adopt.rs b/crates/winc-app/src/app/settings/adopt.rs
-index 3978fda..806180a 100644
+index 3978fda61..806180a77 100644
 --- a/crates/winc-app/src/app/settings/adopt.rs
 +++ b/crates/winc-app/src/app/settings/adopt.rs
 @@ -12,7 +12,7 @@ impl App {
@@ -233,7 +234,7 @@ index 3978fda..806180a 100644
              self.keymap_changed();
          }
 diff --git a/crates/winc-app/src/app/settings/diagnostics.rs b/crates/winc-app/src/app/settings/diagnostics.rs
-index 89f9f8c..0fa1a64 100644
+index 89f9f8c8b..0fa1a6407 100644
 --- a/crates/winc-app/src/app/settings/diagnostics.rs
 +++ b/crates/winc-app/src/app/settings/diagnostics.rs
 @@ -319,7 +319,7 @@ fn diagnostic(problem: &ConfigProblem) -> Diagnostic {
@@ -246,7 +247,7 @@ index 89f9f8c..0fa1a64 100644
          tags: Default::default(),
      }
 diff --git a/crates/winc-app/src/app/settings/shortcuts.rs b/crates/winc-app/src/app/settings/shortcuts.rs
-index ccf1d88..dd08274 100644
+index ccf1d88d2..dd082743b 100644
 --- a/crates/winc-app/src/app/settings/shortcuts.rs
 +++ b/crates/winc-app/src/app/settings/shortcuts.rs
 @@ -141,7 +141,7 @@ impl App {
@@ -259,10 +260,10 @@ index ccf1d88..dd08274 100644
          self.keymap_changed();
      }
 diff --git a/crates/winc-app/src/app/settings/switches.rs b/crates/winc-app/src/app/settings/switches.rs
-index 4300fdd..c2e4495 100644
+index 65e16b92a..25814e28d 100644
 --- a/crates/winc-app/src/app/settings/switches.rs
 +++ b/crates/winc-app/src/app/settings/switches.rs
-@@ -89,6 +89,7 @@ impl App {
+@@ -90,6 +90,7 @@ impl App {
                  self.config.markdown_selection_toolbar != Some(false)
              }
              Setting::CheckUpdates => self.config.update_auto_check != Some(false),
@@ -270,7 +271,7 @@ index 4300fdd..c2e4495 100644
              Setting::AiVerifyCertificate => self.config.ai_verify_certificate != Some(false),
              Setting::SystemTitleBar => self.config.ui_native_title_bar == Some(true),
              Setting::GitModule => self.git_enabled(),
-@@ -274,6 +275,7 @@ impl App {
+@@ -276,6 +277,7 @@ impl App {
              Setting::MarkdownTypewriter => self.config.markdown_typewriter = Some(on),
              Setting::MarkdownSelectionToolbar => self.config.markdown_selection_toolbar = Some(on),
              Setting::CheckUpdates => self.config.update_auto_check = Some(on),
@@ -279,7 +280,7 @@ index 4300fdd..c2e4495 100644
              Setting::SystemTitleBar => self.config.ui_native_title_bar = Some(on),
              Setting::GitModule => self.config.git_enabled = Some(on),
 diff --git a/crates/winc-app/src/app/settings/transfer.rs b/crates/winc-app/src/app/settings/transfer.rs
-index d34c5b9..e811cbf 100644
+index d34c5b9c1..e811cbfd4 100644
 --- a/crates/winc-app/src/app/settings/transfer.rs
 +++ b/crates/winc-app/src/app/settings/transfer.rs
 @@ -6,7 +6,7 @@ use std::path::Path;
@@ -292,7 +293,7 @@ index d34c5b9..e811cbf 100644
  /// 选择要导入的文件时列出的扩展名：导出的文件是 JSON，配置文件允许注释。
  pub(in crate::app) const SETTINGS_EXTENSIONS: &[&str] = &["json", "jsonc"];
 diff --git a/crates/winc-app/src/app/snapshot/terminal_area.rs b/crates/winc-app/src/app/snapshot/terminal_area.rs
-index 9f3eb93..f19300a 100644
+index 9f3eb9366..f19300ac0 100644
 --- a/crates/winc-app/src/app/snapshot/terminal_area.rs
 +++ b/crates/winc-app/src/app/snapshot/terminal_area.rs
 @@ -97,3 +97,33 @@ fn renaming_a_split_terminal_survives_repainting_the_other_pane() {
@@ -330,7 +331,7 @@ index 9f3eb93..f19300a 100644
 +    std::fs::remove_dir_all(dir).unwrap();
 +}
 diff --git a/crates/winc-app/src/app/terminal/helper.rs b/crates/winc-app/src/app/terminal/helper.rs
-index fe3530d..531ffa1 100644
+index 1e18ee307..6879e9b0c 100644
 --- a/crates/winc-app/src/app/terminal/helper.rs
 +++ b/crates/winc-app/src/app/terminal/helper.rs
 @@ -1,4 +1,4 @@
@@ -349,7 +350,7 @@ index fe3530d..531ffa1 100644
              return;
          };
 diff --git a/crates/winc-app/src/app/terminal/helper/launch.rs b/crates/winc-app/src/app/terminal/helper/launch.rs
-index 8bbbcc8..038d3b1 100644
+index 5283d0fb6..eee3ec965 100644
 --- a/crates/winc-app/src/app/terminal/helper/launch.rs
 +++ b/crates/winc-app/src/app/terminal/helper/launch.rs
 @@ -6,8 +6,8 @@ use super::channel::uses_connection;
@@ -373,7 +374,7 @@ index 8bbbcc8..038d3b1 100644
  }
  
 diff --git a/crates/winc-app/src/app/terminal/output.rs b/crates/winc-app/src/app/terminal/output.rs
-index b7b5092..bdc993c 100644
+index b7b509207..bdc993cde 100644
 --- a/crates/winc-app/src/app/terminal/output.rs
 +++ b/crates/winc-app/src/app/terminal/output.rs
 @@ -106,7 +106,7 @@ pub(crate) fn prune_in_background(dir: PathBuf, keep: HashSet<String>) {
@@ -386,7 +387,7 @@ index b7b5092..bdc993c 100644
  }
  
 diff --git a/crates/winc-app/src/app/workspace/files/pick.rs b/crates/winc-app/src/app/workspace/files/pick.rs
-index 0bdbf32..21abfee 100644
+index f484754d5..e2e20884b 100644
 --- a/crates/winc-app/src/app/workspace/files/pick.rs
 +++ b/crates/winc-app/src/app/workspace/files/pick.rs
 @@ -332,13 +332,20 @@ impl App {
@@ -419,7 +420,7 @@ index 0bdbf32..21abfee 100644
              let dispatched = crate::windows::run_file_dialog(move || {
                  // 最先构造 `DialogOwner`，确保即便后续准备目录阶段提前退出或 panic，也会经 `Drop` 恢复主窗口。
                  let owner = main.and_then(crate::windows::DialogOwner::new);
-@@ -369,8 +377,10 @@ impl App {
+@@ -365,8 +373,10 @@ impl App {
                  drop(owner);
                  let _ = proxy.send_event(UserEvent::Picked(kind, path));
              });
@@ -432,7 +433,7 @@ index 0bdbf32..21abfee 100644
              }
          }
  
-@@ -410,8 +420,11 @@ impl App {
+@@ -406,8 +416,11 @@ impl App {
          }
          // Windows 上在界面线程兜底恢复窗口可用态和前台焦点（含取消关闭弹窗的情形）。
          #[cfg(windows)]
@@ -447,10 +448,10 @@ index 0bdbf32..21abfee 100644
          // 关闭时等待另存为完成。保存成功后继续处理其余文档，取消或失败时停止关闭。
          let continuation = match kind {
 diff --git a/crates/winc-app/src/app/workspace/session.rs b/crates/winc-app/src/app/workspace/session.rs
-index 55f2da9..8bacfb4 100644
+index 6b6c9e7f2..ebda3bd6c 100644
 --- a/crates/winc-app/src/app/workspace/session.rs
 +++ b/crates/winc-app/src/app/workspace/session.rs
-@@ -1136,7 +1136,7 @@ fn system_recents_changed(previous: &State, next: &State) -> bool {
+@@ -1158,7 +1158,7 @@ fn system_recents_changed(previous: &State, next: &State) -> bool {
  /// 状态文件没能写入时在标准错误输出原因。
  fn report_state_error(result: &std::io::Result<()>) {
      if let Err(e) = result {
@@ -460,7 +461,7 @@ index 55f2da9..8bacfb4 100644
  }
  
 diff --git a/crates/winc-app/src/bench.rs b/crates/winc-app/src/bench.rs
-index 9a2ed40..e33af18 100644
+index 9a2ed4057..e33af1826 100644
 --- a/crates/winc-app/src/bench.rs
 +++ b/crates/winc-app/src/bench.rs
 @@ -19,7 +19,7 @@ const SCROLL_FRAMES: usize = 300;
@@ -548,7 +549,7 @@ index 9a2ed40..e33af18 100644
              "WINC wheel_frames={} interval_p50_ms={:.2} interval_p95_ms={:.2} \
               lag_p95_notches={:.2} lag_max_notches={:.2} settle_ms={:.1}",
 diff --git a/crates/winc-app/src/crash.rs b/crates/winc-app/src/crash.rs
-index 2e873f2..51e7f13 100644
+index 2e873f2dc..51e7f130c 100644
 --- a/crates/winc-app/src/crash.rs
 +++ b/crates/winc-app/src/crash.rs
 @@ -65,7 +65,7 @@ fn entry(seconds: u64, thread: &str, location: &str, message: &str) -> String {
@@ -561,7 +562,7 @@ index 2e873f2..51e7f13 100644
          std::env::consts::ARCH,
      );
 diff --git a/crates/winc-app/src/credentials.rs b/crates/winc-app/src/credentials.rs
-index bd88ed9..ecf900f 100644
+index bd88ed936..ecf900f6f 100644
 --- a/crates/winc-app/src/credentials.rs
 +++ b/crates/winc-app/src/credentials.rs
 @@ -69,15 +69,15 @@ mod imp {
@@ -586,7 +587,7 @@ index bd88ed9..ecf900f 100644
  const GITHUB_ENTRY: &str = "token";
  
 diff --git a/crates/winc-app/src/instance.rs b/crates/winc-app/src/instance.rs
-index 022290e..0239cdb 100644
+index 022290e69..0239cdb1c 100644
 --- a/crates/winc-app/src/instance.rs
 +++ b/crates/winc-app/src/instance.rs
 @@ -182,7 +182,7 @@ pub(crate) fn private_file(name: &str, extension: &str) -> Option<PathBuf> {
@@ -608,7 +609,7 @@ index 022290e..0239cdb 100644
          .map(|dir| format!("-{:016x}", path_tag(&dir)))
          .unwrap_or_default();
 diff --git a/crates/winc-app/src/lib.rs b/crates/winc-app/src/lib.rs
-index 3de3937..7f0e417 100644
+index 5a760f0da..6aa549ad9 100644
 --- a/crates/winc-app/src/lib.rs
 +++ b/crates/winc-app/src/lib.rs
 @@ -66,6 +66,13 @@ use app::App;
@@ -705,7 +706,7 @@ index 3de3937..7f0e417 100644
      // 提前释放应用状态，确保会话、备份、单实例锁和后台线程都在结束进程前完成收尾。
      drop(winc);
 diff --git a/crates/winc-app/src/macos/dialogs.rs b/crates/winc-app/src/macos/dialogs.rs
-index 615418c..edceae3 100644
+index 615418cbf..edceae38a 100644
 --- a/crates/winc-app/src/macos/dialogs.rs
 +++ b/crates/winc-app/src/macos/dialogs.rs
 @@ -5,7 +5,7 @@
@@ -868,7 +869,7 @@ index 615418c..edceae3 100644
  
  /// 菜单中的一项。
 diff --git a/crates/winc-app/src/relaunch.rs b/crates/winc-app/src/relaunch.rs
-index d84fa94..94989ee 100644
+index d84fa9424..94989ee84 100644
 --- a/crates/winc-app/src/relaunch.rs
 +++ b/crates/winc-app/src/relaunch.rs
 @@ -27,7 +27,7 @@ pub fn after_exit() {
@@ -881,7 +882,7 @@ index d84fa94..94989ee 100644
  }
  
 diff --git a/crates/winc-app/src/release_notes.rs b/crates/winc-app/src/release_notes.rs
-index 787e63b..f872738 100644
+index 787e63b34..f8727383d 100644
 --- a/crates/winc-app/src/release_notes.rs
 +++ b/crates/winc-app/src/release_notes.rs
 @@ -10,8 +10,7 @@ use winc_i18n::Locale;
@@ -956,7 +957,7 @@ index 787e63b..f872738 100644
  
  /// 返回更新日志 `text` 中 `scope` 范围内各版的 Markdown，`current` 是当前版本。
 diff --git a/crates/winc-app/src/shell_command.rs b/crates/winc-app/src/shell_command.rs
-index 775da0b..7ab426e 100644
+index 775da0b78..7ab426e9d 100644
 --- a/crates/winc-app/src/shell_command.rs
 +++ b/crates/winc-app/src/shell_command.rs
 @@ -70,13 +70,13 @@ pub(crate) fn placement() -> Option<Placement> {
@@ -1017,7 +1018,7 @@ index 775da0b..7ab426e 100644
              }
              None => true,
 diff --git a/crates/winc-app/src/shell_integration/registry.rs b/crates/winc-app/src/shell_integration/registry.rs
-index 453c06e..2cf2eed 100644
+index 453c06e21..2cf2eeddc 100644
 --- a/crates/winc-app/src/shell_integration/registry.rs
 +++ b/crates/winc-app/src/shell_integration/registry.rs
 @@ -4,7 +4,7 @@ use std::path::Path;
@@ -1136,7 +1137,7 @@ index 453c06e..2cf2eed 100644
 +    registry.set_text(REGISTERED_APPLICATIONS, "Nibloom", CAPABILITIES);
  }
 diff --git a/crates/winc-app/src/shell_integration/tests.rs b/crates/winc-app/src/shell_integration/tests.rs
-index 7083f3e..192f2a8 100644
+index 7083f3e58..192f2a8b2 100644
 --- a/crates/winc-app/src/shell_integration/tests.rs
 +++ b/crates/winc-app/src/shell_integration/tests.rs
 @@ -120,11 +120,11 @@ fn listing_the_file_types_keeps_other_programs_entries() {
@@ -1164,7 +1165,7 @@ index 7083f3e..192f2a8 100644
      assert_eq!(command, Some(r#""C:\Portable\winc.exe" "%1""#));
  }
 diff --git a/crates/winc-app/src/shell_integration/windows.rs b/crates/winc-app/src/shell_integration/windows.rs
-index 0cc4eb9..e6abc7b 100644
+index 0cc4eb94d..e6abc7bd7 100644
 --- a/crates/winc-app/src/shell_integration/windows.rs
 +++ b/crates/winc-app/src/shell_integration/windows.rs
 @@ -232,8 +232,8 @@ pub(super) fn list_types(on: bool) {
@@ -1179,10 +1180,10 @@ index 0cc4eb9..e6abc7b 100644
  pub(super) fn open_default_apps() -> std::io::Result<()> {
      let exe = std::env::current_exe()?;
 diff --git a/crates/winc-app/src/system.rs b/crates/winc-app/src/system.rs
-index ab20769..5ae592e 100644
+index d467cb70a..62ac7b8fd 100644
 --- a/crates/winc-app/src/system.rs
 +++ b/crates/winc-app/src/system.rs
-@@ -419,7 +419,7 @@ pub fn reveal_in_file_manager(path: &Path) -> io::Result<()> {
+@@ -391,7 +391,7 @@ pub fn reveal_in_file_manager(path: &Path) -> io::Result<()> {
                  if show_items(&path).is_err() {
                      let folder = path.parent().unwrap_or(&path);
                      if let Err(e) = spawn(Command::new("xdg-open").arg(folder)) {
@@ -1192,7 +1193,7 @@ index ab20769..5ae592e 100644
                  }
              });
 diff --git a/crates/winc-app/src/system/browser.rs b/crates/winc-app/src/system/browser.rs
-index b5ce892..6f77cbb 100644
+index b5ce89259..6f77cbb0c 100644
 --- a/crates/winc-app/src/system/browser.rs
 +++ b/crates/winc-app/src/system/browser.rs
 @@ -48,7 +48,10 @@ fn output(command: &mut Command) -> Option<String> {
@@ -1208,7 +1209,7 @@ index b5ce892..6f77cbb 100644
  
  fn launch(id: &str, path: &Path) -> bool {
 diff --git a/crates/winc-app/src/system/info.rs b/crates/winc-app/src/system/info.rs
-index e38d4a9..f4620b2 100644
+index e38d4a909..f4620b22d 100644
 --- a/crates/winc-app/src/system/info.rs
 +++ b/crates/winc-app/src/system/info.rs
 @@ -18,7 +18,7 @@ pub fn report(display: Option<&str>) -> String {
@@ -1221,7 +1222,7 @@ index e38d4a9..f4620b2 100644
          report.push_str(&format!(" ({desktop})"));
      }
 diff --git a/crates/winc-app/src/updates.rs b/crates/winc-app/src/updates.rs
-index 65afa83..745b52f 100644
+index 65afa83a1..745b52ff4 100644
 --- a/crates/winc-app/src/updates.rs
 +++ b/crates/winc-app/src/updates.rs
 @@ -293,7 +293,7 @@ pub fn install() {
@@ -1234,7 +1235,7 @@ index 65afa83..745b52f 100644
              }
          }
 diff --git a/crates/winc-app/src/updates/appimage.rs b/crates/winc-app/src/updates/appimage.rs
-index dc9a20c..2d78ec2 100644
+index dc9a20c84..2d78ec254 100644
 --- a/crates/winc-app/src/updates/appimage.rs
 +++ b/crates/winc-app/src/updates/appimage.rs
 @@ -94,7 +94,7 @@ pub fn after_exit(appimage: &Path, relaunch: bool) -> bool {
@@ -1247,7 +1248,7 @@ index dc9a20c..2d78ec2 100644
          }
      }
 diff --git a/crates/winc-app/src/updates/installer.rs b/crates/winc-app/src/updates/installer.rs
-index 0fafe0d..eebf139 100644
+index 0fafe0d39..eebf139d2 100644
 --- a/crates/winc-app/src/updates/installer.rs
 +++ b/crates/winc-app/src/updates/installer.rs
 @@ -209,7 +209,7 @@ pub fn after_exit(setup: &Path, relaunch: bool) -> bool {
@@ -1260,7 +1261,7 @@ index 0fafe0d..eebf139 100644
          }
      }
 diff --git a/crates/winc-app/src/view/card.rs b/crates/winc-app/src/view/card.rs
-index 2b75634..3907b59 100644
+index 2b75634b8..3907b59ac 100644
 --- a/crates/winc-app/src/view/card.rs
 +++ b/crates/winc-app/src/view/card.rs
 @@ -71,8 +71,7 @@ fn draw_opening(
@@ -1284,7 +1285,7 @@ index 2b75634..3907b59 100644
          return;
      };
 diff --git a/crates/winc-app/src/view/settings.rs b/crates/winc-app/src/view/settings.rs
-index dbd03b2..fe88525 100644
+index dbd03b2e4..fe8852580 100644
 --- a/crates/winc-app/src/view/settings.rs
 +++ b/crates/winc-app/src/view/settings.rs
 @@ -39,8 +39,10 @@ pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>) {
@@ -1301,7 +1302,7 @@ index dbd03b2..fe88525 100644
          draw_motion(app, frame, &layout);
          return;
 diff --git a/crates/winc-app/src/view/workspace/start.rs b/crates/winc-app/src/view/workspace/start.rs
-index eb9e557..02f0d91 100644
+index eb9e55796..02f0d9132 100644
 --- a/crates/winc-app/src/view/workspace/start.rs
 +++ b/crates/winc-app/src/view/workspace/start.rs
 @@ -159,7 +159,10 @@ fn draw_start(app: &mut App, frame: &mut Frame<'_>, rise: f32) {
@@ -1317,7 +1318,7 @@ index eb9e557..02f0d91 100644
      y += title_h + GAP;
  
 diff --git a/crates/winc-app/src/winc.rs b/crates/winc-app/src/winc.rs
-index 1e55a83..86227bd 100644
+index 1e55a83a1..86227bd5f 100644
 --- a/crates/winc-app/src/winc.rs
 +++ b/crates/winc-app/src/winc.rs
 @@ -1300,7 +1300,7 @@ impl Winc {
@@ -1330,7 +1331,7 @@ index 1e55a83..86227bd 100644
              }
          };
 diff --git a/crates/winc-app/src/winc/plugin_watch.rs b/crates/winc-app/src/winc/plugin_watch.rs
-index 30600b8..701e317 100644
+index 30600b8d4..701e3170b 100644
 --- a/crates/winc-app/src/winc/plugin_watch.rs
 +++ b/crates/winc-app/src/winc/plugin_watch.rs
 @@ -175,11 +175,11 @@ fn update_watches(
@@ -1348,7 +1349,7 @@ index 30600b8..701e317 100644
      let changed = now != *watched;
      *watched = now;
 diff --git a/crates/winc-app/src/winc/quit.rs b/crates/winc-app/src/winc/quit.rs
-index 53f12ae..7f6fa9c 100644
+index 53f12ae49..7f6fa9cd4 100644
 --- a/crates/winc-app/src/winc/quit.rs
 +++ b/crates/winc-app/src/winc/quit.rs
 @@ -196,7 +196,7 @@ impl Winc {
@@ -1361,7 +1362,7 @@ index 53f12ae..7f6fa9c 100644
      }
  
 diff --git a/crates/winc-app/src/winc/settings.rs b/crates/winc-app/src/winc/settings.rs
-index 61f3cbe..9957d2e 100644
+index 61f3cbeb7..9957d2ea1 100644
 --- a/crates/winc-app/src/winc/settings.rs
 +++ b/crates/winc-app/src/winc/settings.rs
 @@ -203,7 +203,7 @@ impl Winc {
@@ -1374,7 +1375,7 @@ index 61f3cbe..9957d2e 100644
              }
          };
 diff --git a/crates/winc-app/src/winc/theme_watch.rs b/crates/winc-app/src/winc/theme_watch.rs
-index 7612cdd..e213b97 100644
+index 7612cdda6..e213b975a 100644
 --- a/crates/winc-app/src/winc/theme_watch.rs
 +++ b/crates/winc-app/src/winc/theme_watch.rs
 @@ -81,7 +81,7 @@ impl ThemeWatcher {
@@ -1414,7 +1415,7 @@ index 7612cdd..e213b97 100644
              if !problems.is_empty() && !self.windows.is_empty() {
                  let target = self
 diff --git a/crates/winc-app/src/windows.rs b/crates/winc-app/src/windows.rs
-index 5af8704..80d1c6a 100644
+index c1ce0b294..09fa26cd5 100644
 --- a/crates/winc-app/src/windows.rs
 +++ b/crates/winc-app/src/windows.rs
 @@ -62,16 +62,16 @@ use windows_sys::w;
@@ -1439,7 +1440,7 @@ index 5af8704..80d1c6a 100644
  }
  
 diff --git a/crates/winc-app/src/windows/browser.rs b/crates/winc-app/src/windows/browser.rs
-index 542ffb0..4ebcea5 100644
+index 542ffb07f..4ebcea571 100644
 --- a/crates/winc-app/src/windows/browser.rs
 +++ b/crates/winc-app/src/windows/browser.rs
 @@ -37,7 +37,7 @@ pub(crate) fn open_in_browser(path: &Path) -> io::Result<()> {
@@ -1452,7 +1453,7 @@ index 542ffb0..4ebcea5 100644
          return Err(crate::system::no_browser());
      }
 diff --git a/crates/winc-app/src/windows/reveal.rs b/crates/winc-app/src/windows/reveal.rs
-index 8260c9a..eb9dfeb 100644
+index 8260c9a4f..eb9dfeb73 100644
 --- a/crates/winc-app/src/windows/reveal.rs
 +++ b/crates/winc-app/src/windows/reveal.rs
 @@ -27,7 +27,7 @@ pub fn reveal_in_file_manager(path: &Path) -> io::Result<()> {
@@ -1465,10 +1466,10 @@ index 8260c9a..eb9dfeb 100644
              }
          })
 diff --git a/crates/winc-config/src/config.rs b/crates/winc-config/src/config.rs
-index 73fdccc..2d8ca7c 100644
+index 8f165af84..72e312c6b 100644
 --- a/crates/winc-config/src/config.rs
 +++ b/crates/winc-config/src/config.rs
-@@ -311,6 +311,10 @@ pub struct Config {
+@@ -313,6 +313,10 @@ pub struct Config {
      ///
      /// 关闭后仍可从菜单「检查更新…」手动检查。
      pub update_auto_check: Option<bool>,
@@ -1480,7 +1481,7 @@ index 73fdccc..2d8ca7c 100644
      ///
      /// 提示框上勾选「不再询问」后写成 `false`，可在设置中重新打开。
 diff --git a/crates/winc-config/src/config/fields.rs b/crates/winc-config/src/config/fields.rs
-index 0052a45..414bb42 100644
+index 0052a45fd..414bb420d 100644
 --- a/crates/winc-config/src/config/fields.rs
 +++ b/crates/winc-config/src/config/fields.rs
 @@ -415,7 +415,10 @@ const LATEX: &[Field] = &[
@@ -1496,7 +1497,7 @@ index 0052a45..414bb42 100644
  /// `vim` 一节。
  const VIM: &[Field] = &[
 diff --git a/crates/winc-config/src/files.rs b/crates/winc-config/src/files.rs
-index 35c5dd2..67b710b 100644
+index 35c5dd249..67b710b67 100644
 --- a/crates/winc-config/src/files.rs
 +++ b/crates/winc-config/src/files.rs
 @@ -84,16 +84,16 @@ pub fn cache_dir() -> Option<PathBuf> {
@@ -1541,7 +1542,7 @@ index 35c5dd2..67b710b 100644
  }
  
 diff --git a/crates/winc-config/src/lib.rs b/crates/winc-config/src/lib.rs
-index 3d37987..cd94f3e 100644
+index b195aa083..80fb04ad8 100644
 --- a/crates/winc-config/src/lib.rs
 +++ b/crates/winc-config/src/lib.rs
 @@ -17,6 +17,7 @@ mod project;
@@ -1553,7 +1554,7 @@ index 3d37987..cd94f3e 100644
  
  pub use config::{
 diff --git a/crates/winc-config/src/state.rs b/crates/winc-config/src/state.rs
-index a936a75..e439fce 100644
+index a936a75af..e439fcecc 100644
 --- a/crates/winc-config/src/state.rs
 +++ b/crates/winc-config/src/state.rs
 @@ -1273,11 +1273,11 @@ pub(crate) fn user_state_dir() -> Option<PathBuf> {
@@ -1572,7 +1573,7 @@ index a936a75..e439fce 100644
  
 diff --git a/crates/winc-config/src/update.rs b/crates/winc-config/src/update.rs
 new file mode 100644
-index 0000000..f037c7b
+index 000000000..f037c7b51
 --- /dev/null
 +++ b/crates/winc-config/src/update.rs
 @@ -0,0 +1,202 @@
@@ -1779,10 +1780,10 @@ index 0000000..f037c7b
 +    winc_i18n::t!("common-close").to_owned()
 +}
 diff --git a/crates/winc-i18n/locales/en-US/settings.ftl b/crates/winc-i18n/locales/en-US/settings.ftl
-index 1409f69..2276782 100644
+index 83a1b6ee1..751f77467 100644
 --- a/crates/winc-i18n/locales/en-US/settings.ftl
 +++ b/crates/winc-i18n/locales/en-US/settings.ftl
-@@ -291,6 +291,7 @@ settings-split-preview-position-left = Left
+@@ -292,6 +292,7 @@ settings-split-preview-position-left = Left
  settings-split-preview-position-bottom = Bottom
  settings-split-preview-position-top = Top
  settings-check-updates = Check for Updates Automatically
@@ -1790,7 +1791,7 @@ index 1409f69..2276782 100644
  settings-system-title-bar = System Title Bar
  settings-trim-trailing-whitespace = Trim Trailing Whitespace
  settings-insert-final-newline = Insert Final Newline
-@@ -520,6 +521,7 @@ settings-markdown-selection-toolbar-desc = Show formatting buttons after selecti
+@@ -522,6 +523,7 @@ settings-markdown-selection-toolbar-desc = Show formatting buttons after selecti
  settings-markdown-image-folder-desc = Relative to the Markdown file’s folder; { "${filename}" } is the file name
  settings-markdown-image-name-desc = Without extension; { "${filename}" } is the file name, { "${date}" } the paste time
  settings-check-updates-desc = Check on launch and daily, and show new versions in the status bar
@@ -1798,7 +1799,7 @@ index 1409f69..2276782 100644
  settings-system-title-bar-desc = Let the desktop draw the title bar and window frame
  settings-version = Version
  settings-version-line = Version { $version }
-@@ -537,6 +539,7 @@ settings-updates-off = In-app updates aren’t available in this build
+@@ -539,6 +541,7 @@ settings-updates-off = In-app updates aren’t available in this build
  settings-updates-idle = Not checked yet
  settings-updates-checking = Checking for updates…
  settings-updates-latest = Winc is up to date
@@ -1807,10 +1808,10 @@ index 1409f69..2276782 100644
  settings-updates-found-download = Version { $version } is available. Click Update in the status bar to open the downloads page
  settings-updates-found-pacman = Version { $version } is available. Run sudo pacman -Syu to update
 diff --git a/crates/winc-i18n/locales/en-US/workspace.ftl b/crates/winc-i18n/locales/en-US/workspace.ftl
-index 34acfea..562739a 100644
+index e9c59b3b0..c148caa87 100644
 --- a/crates/winc-i18n/locales/en-US/workspace.ftl
 +++ b/crates/winc-i18n/locales/en-US/workspace.ftl
-@@ -672,6 +672,7 @@ workspace-move-saving-many = { $count ->
+@@ -674,6 +674,7 @@ workspace-move-saving-many = { $count ->
  workspace-drop-to-open = Drag a file or folder into the window to open it
  workspace-picker-unavailable = No file chooser is available. Install xdg-desktop-portal with a backend for your desktop, such as xdg-desktop-portal-gtk, or drag files into the window to open them
  workspace-picker-failed = Couldn’t open the file chooser: { $error }
@@ -1819,10 +1820,10 @@ index 34acfea..562739a 100644
  workspace-open-folder-unreadable = Couldn’t read the contents of “{ $name }”
  workspace-recent-missing = Couldn’t find “{ $path }”; removed it from the recent list
 diff --git a/crates/winc-i18n/locales/zh-CN/settings.ftl b/crates/winc-i18n/locales/zh-CN/settings.ftl
-index 463e61a..105c734 100644
+index 9270b4119..8d5dc60a2 100644
 --- a/crates/winc-i18n/locales/zh-CN/settings.ftl
 +++ b/crates/winc-i18n/locales/zh-CN/settings.ftl
-@@ -291,6 +291,7 @@ settings-split-preview-position-left = 左侧
+@@ -292,6 +292,7 @@ settings-split-preview-position-left = 左侧
  settings-split-preview-position-bottom = 下方
  settings-split-preview-position-top = 上方
  settings-check-updates = 自动检查更新
@@ -1830,7 +1831,7 @@ index 463e61a..105c734 100644
  settings-system-title-bar = 系统标题栏
  settings-trim-trailing-whitespace = 删除行尾空白
  settings-insert-final-newline = 末尾补换行
-@@ -520,6 +521,7 @@ settings-markdown-selection-toolbar-desc = 选中文字后显示格式按钮
+@@ -522,6 +523,7 @@ settings-markdown-selection-toolbar-desc = 选中文字后显示格式按钮
  settings-markdown-image-folder-desc = 相对于 Markdown 文件所在的目录，可用 { "${filename}" } 代表文件名
  settings-markdown-image-name-desc = 不含扩展名，可用 { "${filename}" } 代表文件名、{ "${date}" } 代表粘贴时间
  settings-check-updates-desc = 启动时及每天检查一次，有新版本时在状态栏提示
@@ -1838,7 +1839,7 @@ index 463e61a..105c734 100644
  settings-system-title-bar-desc = 由桌面环境绘制标题栏和窗口边框
  settings-version = 版本
  settings-version-line = 版本 { $version }
-@@ -537,6 +539,7 @@ settings-updates-off = 此版本不支持应用内更新
+@@ -539,6 +541,7 @@ settings-updates-off = 此版本不支持应用内更新
  settings-updates-idle = 尚未检查更新
  settings-updates-checking = 正在检查更新…
  settings-updates-latest = Winc 已是最新版本
@@ -1847,10 +1848,10 @@ index 463e61a..105c734 100644
  settings-updates-found-download = 有可用的新版本：{ $version }，点击状态栏的「更新」打开下载页
  settings-updates-found-pacman = 有可用的新版本：{ $version }，运行 sudo pacman -Syu 更新
 diff --git a/crates/winc-i18n/locales/zh-CN/workspace.ftl b/crates/winc-i18n/locales/zh-CN/workspace.ftl
-index 5c99779..5dea6ee 100644
+index 2a86d4312..77888a6a6 100644
 --- a/crates/winc-i18n/locales/zh-CN/workspace.ftl
 +++ b/crates/winc-i18n/locales/zh-CN/workspace.ftl
-@@ -572,6 +572,7 @@ workspace-move-saving-many = { $count } 个文件正在保存，未移动
+@@ -574,6 +574,7 @@ workspace-move-saving-many = { $count } 个文件正在保存，未移动
  workspace-drop-to-open = 将文件或目录拖到窗口中即可打开
  workspace-picker-unavailable = 系统中无可用的文件选择面板。请安装 xdg-desktop-portal 及对应桌面的后端（如 xdg-desktop-portal-gtk），或将文件拖到窗口中打开
  workspace-picker-failed = 无法打开选择面板：{ $error }
@@ -1859,7 +1860,7 @@ index 5c99779..5dea6ee 100644
  workspace-open-folder-unreadable = 无法读取「{ $name }」中的内容
  workspace-recent-missing = 未找到「{ $path }」，已从最近列表中移除
 diff --git a/crates/winc-layout/Cargo.toml b/crates/winc-layout/Cargo.toml
-index cbe2236..b62e7ee 100644
+index cbe223662..b62e7ee2f 100644
 --- a/crates/winc-layout/Cargo.toml
 +++ b/crates/winc-layout/Cargo.toml
 @@ -17,7 +17,6 @@ winc-keymap.workspace = true
@@ -1871,10 +1872,10 @@ index cbe2236..b62e7ee 100644
  
  [lints]
 diff --git a/crates/winc-layout/src/settings.rs b/crates/winc-layout/src/settings.rs
-index 51a9a5b..90838e2 100644
+index be26eafc5..492d9ccb3 100644
 --- a/crates/winc-layout/src/settings.rs
 +++ b/crates/winc-layout/src/settings.rs
-@@ -272,6 +272,8 @@ pub enum Setting {
+@@ -274,6 +274,8 @@ pub enum Setting {
      LatexFocus,
      /// 定时检查更新。
      CheckUpdates,
@@ -1883,7 +1884,7 @@ index 51a9a5b..90838e2 100644
      /// 联网命令的代理方式和地址（`network.systemProxy`、`network.proxy`）。
      Proxy,
      /// 用户自己的 `git` 命令是否使用代理（`network.proxyGit`）。
-@@ -284,16 +286,8 @@ pub enum Setting {
+@@ -286,16 +288,8 @@ pub enum Setting {
      Updates,
      /// 「关于」页的「更新日志」：在阅读标签中打开，列出各版的更改。
      ReleaseNotes,
@@ -1901,7 +1902,7 @@ index 51a9a5b..90838e2 100644
      License,
      /// 界面字体。
 diff --git a/crates/winc-layout/src/settings/about.rs b/crates/winc-layout/src/settings/about.rs
-index 0403a6a..e1adeef 100644
+index 0403a6a58..e1adeef11 100644
 --- a/crates/winc-layout/src/settings/about.rs
 +++ b/crates/winc-layout/src/settings/about.rs
 @@ -6,21 +6,12 @@ use super::Setting;
@@ -1969,10 +1970,10 @@ index 0403a6a..e1adeef 100644
 +    format!("{} ({arch})", env!("CARGO_PKG_VERSION"))
  }
 diff --git a/crates/winc-layout/src/settings/controls.rs b/crates/winc-layout/src/settings/controls.rs
-index 3edcfd6..756c1a6 100644
+index 3c987ae14..0d475d570 100644
 --- a/crates/winc-layout/src/settings/controls.rs
 +++ b/crates/winc-layout/src/settings/controls.rs
-@@ -194,6 +194,7 @@ impl Setting {
+@@ -195,6 +195,7 @@ impl Setting {
              | Setting::MarkdownTypewriter
              | Setting::MarkdownSelectionToolbar
              | Setting::CheckUpdates
@@ -1980,7 +1981,7 @@ index 3edcfd6..756c1a6 100644
              | Setting::AiVerifyCertificate
              | Setting::TrimTrailingWhitespace
              | Setting::InsertFinalNewline
-@@ -336,13 +337,7 @@ impl Setting {
+@@ -337,13 +338,7 @@ impl Setting {
              Setting::KeySearch | Setting::PluginSearch => SettingControl::Search,
              Setting::Version => SettingControl::Product,
              Setting::ThemePreview => SettingControl::Preview,
@@ -1996,10 +1997,10 @@ index 3edcfd6..756c1a6 100644
              | Setting::KeyMatches
              | Setting::InstallPlugin
 diff --git a/crates/winc-layout/src/settings/descriptions.rs b/crates/winc-layout/src/settings/descriptions.rs
-index afdec3e..69342b2 100644
+index fe9326754..9c820ee20 100644
 --- a/crates/winc-layout/src/settings/descriptions.rs
 +++ b/crates/winc-layout/src/settings/descriptions.rs
-@@ -131,6 +131,7 @@ impl Setting {
+@@ -132,6 +132,7 @@ impl Setting {
              Setting::MarkdownImageFolder => Some(t!("settings-markdown-image-folder-desc")),
              Setting::MarkdownImageName => Some(t!("settings-markdown-image-name-desc")),
              Setting::CheckUpdates => Some(t!("settings-check-updates-desc")),
@@ -2008,10 +2009,10 @@ index afdec3e..69342b2 100644
              Setting::Updates => Some(t!("settings-updates-off")),
              Setting::Keymap => Some(t!("settings-keys-keymap-description")),
 diff --git a/crates/winc-layout/src/settings/names.rs b/crates/winc-layout/src/settings/names.rs
-index eba6686..3a202ec 100644
+index e62201fa1..295784d95 100644
 --- a/crates/winc-layout/src/settings/names.rs
 +++ b/crates/winc-layout/src/settings/names.rs
-@@ -126,6 +126,7 @@ impl Setting {
+@@ -127,6 +127,7 @@ impl Setting {
              S::LatexPath => "latex.path",
              S::LatexFocus => "latex.focusMode",
              S::CheckUpdates => "update.autoCheck",
@@ -2019,7 +2020,7 @@ index eba6686..3a202ec 100644
              S::Proxy => "network.proxy",
              S::ProxyGit => "network.proxyGit",
              S::ProxyAi => "network.proxyAi",
-@@ -214,7 +215,7 @@ impl Setting {
+@@ -215,7 +216,7 @@ impl Setting {
              // 各键的归属合在 `vim.handleKeys` 一项中，逐键改写和恢复默认。
              S::VimKey(_) => return None,
              S::AddFixLanguage | S::Version | S::Updates | S::ReleaseNotes => return None,
@@ -2028,7 +2029,7 @@ index eba6686..3a202ec 100644
                  return None;
              }
              S::KeySearch => return None,
-@@ -374,12 +375,9 @@ impl Setting {
+@@ -376,12 +377,9 @@ impl Setting {
              Setting::MarkdownImageFolder => t!("settings-markdown-image-folder"),
              Setting::MarkdownImageName => t!("settings-markdown-image-name"),
              Setting::CheckUpdates => t!("settings-check-updates"),
@@ -2043,10 +2044,10 @@ index eba6686..3a202ec 100644
              Setting::Updates => t!("settings-updates"),
              Setting::ReleaseNotes => t!("settings-release-notes"),
 diff --git a/crates/winc-layout/src/settings/pages.rs b/crates/winc-layout/src/settings/pages.rs
-index 2a5a48e..8db7e9e 100644
+index 76365f44c..03734978f 100644
 --- a/crates/winc-layout/src/settings/pages.rs
 +++ b/crates/winc-layout/src/settings/pages.rs
-@@ -618,25 +618,20 @@ impl SettingsPage {
+@@ -619,25 +619,20 @@ impl SettingsPage {
                  ]
              }
              SettingsPage::Keys => Vec::new(),
@@ -2086,7 +2087,7 @@ index 2a5a48e..8db7e9e 100644
          }
      }
  
-@@ -670,7 +665,7 @@ impl Setting {
+@@ -671,7 +666,7 @@ impl Setting {
              | S::CloseWhenEmpty
              | S::QuitOnLastWindowClose => SettingsPage::General,
              S::Proxy | S::ProxyGit | S::ProxyAi => SettingsPage::General,
@@ -2095,7 +2096,7 @@ index 2a5a48e..8db7e9e 100644
              S::Theme | S::LightTheme | S::DarkTheme | S::UiFont | S::UiSize | S::FontWeight => {
                  SettingsPage::Appearance
              }
-@@ -871,10 +866,8 @@ impl Setting {
+@@ -873,10 +868,8 @@ impl Setting {
              | S::HostServerDir
              | S::HostEnv(_)
              | S::AddHostEnv => SettingsPage::Remote,
@@ -2109,7 +2110,7 @@ index 2a5a48e..8db7e9e 100644
          }
      }
 diff --git a/crates/winc-pty/Cargo.toml b/crates/winc-pty/Cargo.toml
-index 87994a4..b4608ba 100644
+index 87994a48b..b4608ba69 100644
 --- a/crates/winc-pty/Cargo.toml
 +++ b/crates/winc-pty/Cargo.toml
 @@ -1,6 +1,6 @@
@@ -2130,7 +2131,7 @@ index 87994a4..b4608ba 100644
  
  [dependencies]
 diff --git a/crates/winc-pty/src/main.rs b/crates/winc-pty/src/main.rs
-index 4ff03a8..58f940b 100644
+index 4ff03a8fa..58f940bc5 100644
 --- a/crates/winc-pty/src/main.rs
 +++ b/crates/winc-pty/src/main.rs
 @@ -11,7 +11,7 @@ fn main() -> std::process::ExitCode {

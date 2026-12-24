@@ -8,7 +8,7 @@ Run Cargo from the repository root so `.cargo/config.toml` patches Winc's depend
 
 Inspect Linux rendering under Xvfb with `scripts/shot.sh <name> [file-or-directory]`. Screenshots go to `.amp/in/artifacts/`.
 
-Keep the Winc revision in `Cargo.toml` pinned. Preserve upstream layout, themes, density and editor behavior. Adapt windows and input in `shims/winit`, drawing and text in `shims/cpui-render`, and Kubai line icons in `shims/cpui-icons`. Follow the icon crate's README to regenerate geometry. Keep AppKit calls on the main thread.
+Keep the Winc revision in `Cargo.toml` pinned, before Winc #1664: Nibloom permanently excludes the upstream code plugin system. Preserve upstream layout, themes, density and editor behavior. Adapt windows and input in `shims/winit`, drawing and text in `shims/cpui-render`, and Kubai line icons in `shims/cpui-icons`. Follow the icon crate's README to regenerate geometry. Keep AppKit calls on the main thread.
 
 The experiments in `spikes/` are standalone. Build them from their own directories and keep them out of the desktop app.
 
