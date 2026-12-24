@@ -750,6 +750,7 @@ pub(crate) struct WindowInit {
     pub(crate) decorations: bool,
     pub(crate) fullsize_title_bar: bool,
     pub(crate) transparent: bool,
+    pub(crate) content_protected: bool,
     pub(crate) level: NshWindowLevel,
     pub(crate) buttons: WindowButtons,
     pub(crate) visible: bool,
@@ -782,6 +783,7 @@ impl WindowInit {
                 && attrs.platform_specific.titlebar_transparent
                 && attrs.platform_specific.title_hidden,
             transparent: attrs.transparent,
+            content_protected: attrs.content_protected,
             level: nsh_level(attrs.window_level),
             buttons: attrs.enabled_buttons,
             visible: attrs.visible,
@@ -822,6 +824,7 @@ pub(crate) enum WindowControl {
     SetMinimized(bool),
     SetFullscreen(bool),
     SetWindowLevel(NshWindowLevel),
+    SetContentProtected(bool),
     SetEnabledButtons(WindowButtons),
     SetCursor,
     SetCursorVisible,
@@ -1795,7 +1798,17 @@ fn nsh_attributes_from_init(init: &WindowInit) -> NshWindowAttributes {
     attrs.activate = Some(init.active);
     attrs.level = Some(init.level);
     attrs.transparent = Some(init.transparent);
+    attrs.capture = Some(!init.content_protected);
     attrs
+}
+
+#[test]
+fn content_protection_disables_native_capture_only_when_requested() {
+    let attrs = WindowAttributes::default();
+    let init = WindowInit::from_attributes(&attrs, 1.0);
+    assert_eq!(nsh_attributes_from_init(&init).capture, Some(true));
+    let init = WindowInit::from_attributes(&attrs.with_content_protected(true), 1.0);
+    assert_eq!(nsh_attributes_from_init(&init).capture, Some(false));
 }
 
 #[test]
@@ -2243,6 +2256,11 @@ async fn window_control_task(
             WindowControl::SetWindowLevel(level) => {
                 let mut attrs = NshWindowAttributes::default();
                 attrs.level = Some(level);
+                window_ref.set(attrs);
+            }
+            WindowControl::SetContentProtected(protected) => {
+                let mut attrs = NshWindowAttributes::default();
+                attrs.capture = Some(!protected);
                 window_ref.set(attrs);
             }
             WindowControl::SetEnabledButtons(buttons) => {

@@ -554,7 +554,7 @@ impl Window {
 
     pub fn set_content_protected(&self, protected: bool) {
         self.shared.cache().content_protected = protected;
-        log::debug!("winit-nsh: set_content_protected({protected}) is a no-op");
+        self.shared.send(WindowControl::SetContentProtected(protected));
     }
 
     pub fn title(&self) -> String {

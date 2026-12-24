@@ -1,0 +1,164 @@
+diff --git a/crates/winc-app/src/app/lifecycle/events.rs b/crates/winc-app/src/app/lifecycle/events.rs
+index 7b41bcb..6a5e020 100644
+--- a/crates/winc-app/src/app/lifecycle/events.rs
++++ b/crates/winc-app/src/app/lifecycle/events.rs
+@@ -83,4 +83,5 @@ impl ApplicationHandler<UserEvent> for App {
+         let mut attributes = Window::default_attributes()
+             .with_title(&title)
++            .with_content_protected(self.config.protect_window_content == Some(true))
+             .with_inner_size(LogicalSize::new(width, height))
+             .with_min_inner_size(LogicalSize::new(min_w, min_h))
+diff --git a/crates/winc-app/src/app/settings/adopt.rs b/crates/winc-app/src/app/settings/adopt.rs
+index 806180a..e05e5b6 100644
+--- a/crates/winc-app/src/app/settings/adopt.rs
++++ b/crates/winc-app/src/app/settings/adopt.rs
+@@ -11,4 +11,9 @@ impl App {
+         let old = std::mem::replace(&mut self.config, config);
+         let new = &self.config;
++        if old.protect_window_content != new.protect_window_content
++            && let Some(window) = &self.window.handle
++        {
++            window.set_content_protected(new.protect_window_content == Some(true));
++        }
+         if old.keymap != new.keymap || old.shortcuts != new.shortcuts {
+             for problem in winc_keymap::install_from(new) {
+diff --git a/crates/winc-app/src/app/settings/switches.rs b/crates/winc-app/src/app/settings/switches.rs
+index c2e4495..0df3765 100644
+--- a/crates/winc-app/src/app/settings/switches.rs
++++ b/crates/winc-app/src/app/settings/switches.rs
+@@ -21,4 +21,5 @@ impl App {
+             Setting::ConfirmClose => self.config.confirm_close == Some(true),
+             Setting::QuitOnLastWindowClose => self.config.quit_on_last_window_close == Some(true),
++            Setting::ProtectWindowContent => self.config.protect_window_content == Some(true),
+             Setting::CloseWhenEmpty => self.config.close_when_empty == Some(true),
+             Setting::RestoreFolder => self.config.restore_folder != Some(false),
+@@ -185,4 +186,10 @@ impl App {
+             Setting::ConfirmClose => self.config.confirm_close = Some(on),
+             Setting::QuitOnLastWindowClose => self.config.quit_on_last_window_close = Some(on),
++            Setting::ProtectWindowContent => {
++                self.config.protect_window_content = Some(on);
++                if let Some(window) = &self.window.handle {
++                    window.set_content_protected(on);
++                }
++            }
+             Setting::CloseWhenEmpty => self.config.close_when_empty = Some(on),
+             Setting::RestoreFolder => self.config.restore_folder = Some(on),
+diff --git a/crates/winc-config/src/config.rs b/crates/winc-config/src/config.rs
+index 2d8ca7c..fb78eb5 100644
+--- a/crates/winc-config/src/config.rs
++++ b/crates/winc-config/src/config.rs
+@@ -128,4 +128,6 @@ pub struct Config {
+     /// 最后一个窗口总是退出。
+     pub quit_on_last_window_close: Option<bool>,
++    /// Ask the system to exclude editor windows from screen capture.
++    pub protect_window_content: Option<bool>,
+     /// 没有打开目录的窗口在关闭最后一个标签后是否随之关闭，默认为否（回到开始页）。打开了目录的
+     /// 窗口不受影响。
+diff --git a/crates/winc-config/src/config/fields/editor.rs b/crates/winc-config/src/config/fields/editor.rs
+index 092e88e..699e757 100644
+--- a/crates/winc-config/src/config/fields/editor.rs
++++ b/crates/winc-config/src/config/fields/editor.rs
+@@ -129,4 +129,5 @@ pub(super) const EDITOR: &[Field] = &[
+     bool_field!("confirmClose", confirm_close),
+     bool_field!("quitOnLastWindowClose", quit_on_last_window_close),
++    bool_field!("protectWindowContent", protect_window_content),
+     bool_field!("closeWhenEmpty", close_when_empty),
+     bool_field!("restoreFolder", restore_folder),
+diff --git a/crates/winc-i18n/locales/en-US/settings.ftl b/crates/winc-i18n/locales/en-US/settings.ftl
+index 2276782..cb8acd4 100644
+--- a/crates/winc-i18n/locales/en-US/settings.ftl
++++ b/crates/winc-i18n/locales/en-US/settings.ftl
+@@ -151,4 +151,6 @@ settings-close-without-saving = Discard Changes on Tab Close
+ settings-confirm-close = Confirm Before Closing
+ settings-quit-on-last-window-close = Quit with Last Window
++settings-protect-window-content = Limit Screen Capture
++settings-protect-window-content-desc = Ask the system to hide editor windows from screenshots and recordings. Some tools may still capture them.
+ settings-close-when-empty = Close Empty Windows
+ settings-restore-folder = Restore Last Session
+diff --git a/crates/winc-i18n/locales/zh-CN/settings.ftl b/crates/winc-i18n/locales/zh-CN/settings.ftl
+index 105c734..9a35d64 100644
+--- a/crates/winc-i18n/locales/zh-CN/settings.ftl
++++ b/crates/winc-i18n/locales/zh-CN/settings.ftl
+@@ -151,4 +151,6 @@ settings-close-without-saving = 关闭标签页时放弃修改
+ settings-confirm-close = 关闭前确认
+ settings-quit-on-last-window-close = 随最后一个窗口退出
++settings-protect-window-content = 限制截屏和录屏
++settings-protect-window-content-desc = 请求系统在截屏和录屏时隐藏编辑器窗口。部分工具仍可捕获窗口内容。
+ settings-close-when-empty = 自动关闭空窗口
+ settings-restore-folder = 恢复上次的会话
+diff --git a/crates/winc-i18n/locales/zh-Hant/settings.ftl b/crates/winc-i18n/locales/zh-Hant/settings.ftl
+index ace4e00..2b11770 100644
+--- a/crates/winc-i18n/locales/zh-Hant/settings.ftl
++++ b/crates/winc-i18n/locales/zh-Hant/settings.ftl
+@@ -151,4 +151,6 @@ settings-close-without-saving = 關閉分頁時放棄修改
+ settings-confirm-close = 關閉前確認
+ settings-quit-on-last-window-close = 隨最後一個視窗結束
++settings-protect-window-content = 限制螢幕擷取和錄製
++settings-protect-window-content-desc = 請求系統在截圖和錄影時隱藏編輯器視窗。部分工具仍可擷取視窗內容。
+ settings-close-when-empty = 自動關閉空視窗
+ settings-restore-folder = 恢復上次的會話
+diff --git a/crates/winc-layout/src/settings.rs b/crates/winc-layout/src/settings.rs
+index 90838e2..b912845 100644
+--- a/crates/winc-layout/src/settings.rs
++++ b/crates/winc-layout/src/settings.rs
+@@ -92,4 +92,6 @@ pub enum Setting {
+     /// macOS 上关闭最后一个窗口时退出应用（`editor.quitOnLastWindowClose`）。
+     QuitOnLastWindowClose,
++    /// Request capture exclusion on platforms that support it.
++    ProtectWindowContent,
+     /// 没有打开目录的窗口关闭最后一个标签后随之关闭（`editor.closeWhenEmpty`）。
+     CloseWhenEmpty,
+diff --git a/crates/winc-layout/src/settings/controls.rs b/crates/winc-layout/src/settings/controls.rs
+index 756c1a6..3883ab6 100644
+--- a/crates/winc-layout/src/settings/controls.rs
++++ b/crates/winc-layout/src/settings/controls.rs
+@@ -128,4 +128,5 @@ impl Setting {
+             | Setting::ConfirmClose
+             | Setting::QuitOnLastWindowClose
++            | Setting::ProtectWindowContent
+             | Setting::CloseWhenEmpty
+             | Setting::RestoreFolder
+diff --git a/crates/winc-layout/src/settings/descriptions.rs b/crates/winc-layout/src/settings/descriptions.rs
+index 69342b2..0692dab 100644
+--- a/crates/winc-layout/src/settings/descriptions.rs
++++ b/crates/winc-layout/src/settings/descriptions.rs
+@@ -33,4 +33,5 @@ impl Setting {
+             Setting::ConfirmClose => Some(t!("settings-confirm-close-desc")),
+             Setting::QuitOnLastWindowClose => Some(t!("settings-quit-on-last-window-close-desc")),
++            Setting::ProtectWindowContent => Some(t!("settings-protect-window-content-desc")),
+             Setting::CloseWhenEmpty => Some(t!("settings-close-when-empty-desc")),
+             Setting::RestoreFolder => Some(t!("settings-restore-folder-desc")),
+diff --git a/crates/winc-layout/src/settings/names.rs b/crates/winc-layout/src/settings/names.rs
+index 3a202ec..26bdfe7 100644
+--- a/crates/winc-layout/src/settings/names.rs
++++ b/crates/winc-layout/src/settings/names.rs
+@@ -31,4 +31,5 @@ impl Setting {
+             S::ConfirmClose => "editor.confirmClose",
+             S::QuitOnLastWindowClose => "editor.quitOnLastWindowClose",
++            S::ProtectWindowContent => "editor.protectWindowContent",
+             S::CloseWhenEmpty => "editor.closeWhenEmpty",
+             S::RestoreFolder => "editor.restoreFolder",
+@@ -286,4 +287,5 @@ impl Setting {
+             Setting::ConfirmClose => t!("settings-confirm-close"),
+             Setting::QuitOnLastWindowClose => t!("settings-quit-on-last-window-close"),
++            Setting::ProtectWindowContent => t!("settings-protect-window-content"),
+             Setting::CloseWhenEmpty => t!("settings-close-when-empty"),
+             Setting::RestoreFolder => t!("settings-restore-folder"),
+diff --git a/crates/winc-layout/src/settings/pages.rs b/crates/winc-layout/src/settings/pages.rs
+index 8db7e9e..9d45e6f 100644
+--- a/crates/winc-layout/src/settings/pages.rs
++++ b/crates/winc-layout/src/settings/pages.rs
+@@ -151,4 +151,7 @@ impl SettingsPage {
+                     window.push(S::QuitOnLastWindowClose);
+                 }
++                if cfg!(any(target_os = "macos", windows)) {
++                    window.push(S::ProtectWindowContent);
++                }
+                 let mut sections = vec![
+                     group(t!("settings-group-language"), vec![S::Language]),
+@@ -663,4 +666,5 @@ impl Setting {
+             | S::CloseWithoutSaving
+             | S::ConfirmClose
++            | S::ProtectWindowContent
+             | S::CloseWhenEmpty
+             | S::QuitOnLastWindowClose => SettingsPage::General,
