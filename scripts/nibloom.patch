@@ -330,6 +330,18 @@ index 9f3eb9366..f19300ac0 100644
 +
 +    std::fs::remove_dir_all(dir).unwrap();
 +}
+diff --git a/crates/winc-app/src/app/snapshot/workspace/session.rs b/crates/winc-app/src/app/snapshot/workspace/session.rs
+--- a/crates/winc-app/src/app/snapshot/workspace/session.rs
++++ b/crates/winc-app/src/app/snapshot/workspace/session.rs
+@@ -377,7 +377,7 @@ fn a_second_winc_on_the_same_folder_leaves_the_first_ones_backups_alone() {
+         second
+             .notices
+             .text()
+-            .is_some_and(|n| n.contains("另一个 Winc"))
++            .is_some_and(|n| n.contains("另一个 Nibloom"))
+     );
+ 
+     // 第二个实例中修改并保存：不触碰第一个实例的备份；第二个实例自己不做备份，退出时仍然询问。
 diff --git a/crates/winc-app/src/app/terminal/helper.rs b/crates/winc-app/src/app/terminal/helper.rs
 index 1e18ee307..6879e9b0c 100644
 --- a/crates/winc-app/src/app/terminal/helper.rs
