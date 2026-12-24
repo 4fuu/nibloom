@@ -1165,6 +1165,7 @@ impl FontSystemInner {
         if text.is_empty() {
             return 0.0;
         }
+        let started = crate::stats::start();
         self.sync_generation();
         let key = font_key(font);
         if let Some(&width) = self
@@ -1172,6 +1173,7 @@ impl FontSystemInner {
             .get(&key)
             .and_then(|entries| entries.get(text))
         {
+            crate::stats::measure(1, 1, 0, crate::stats::elapsed_ns(started));
             return width;
         }
         let nsh_width = if self.nsh_ready_for(font) {
@@ -1203,6 +1205,7 @@ impl FontSystemInner {
         if entries.insert(text.to_owned(), width).is_none() {
             self.measure_cache_len += 1;
         }
+        crate::stats::measure(1, 0, 1, crate::stats::elapsed_ns(started));
         width
     }
 
@@ -1227,8 +1230,10 @@ impl FontSystemInner {
             return Arc::from(text);
         }
         if let Some(cached) = self.text_cache.get(text) {
+            crate::stats::text_arc(true);
             return Arc::clone(cached);
         }
+        crate::stats::text_arc(false);
         let text: Arc<str> = Arc::from(text);
         if self.text_cache.len() >= TEXT_ARC_CACHE_LIMIT {
             self.text_cache.clear();

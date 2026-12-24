@@ -392,7 +392,9 @@ impl Renderer {
         if !transparent {
             frame.background(background.alpha(1.0));
         }
+        let draw_started = crate::stats::start();
         user(&mut frame);
+        crate::stats::add_draw_ns(crate::stats::elapsed_ns(draw_started));
         if let FrameEnd::Nsh(drawing) = frame.finish() {
             if let Some(window) = &self.window {
                 window.present_drawing(drawing);

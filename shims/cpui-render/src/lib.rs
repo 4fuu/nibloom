@@ -24,6 +24,7 @@ mod geometry;
 mod gradient;
 mod nsh_sink;
 mod renderer;
+mod stats;
 mod text;
 mod vector;
 mod wallpaper;

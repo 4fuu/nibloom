@@ -475,10 +475,14 @@ impl ImageCache {
 
     fn matches(&self, index: usize, width: u32, height: u32, rgba: &Arc<[u8]>) -> bool {
         let entry = &self.entries[index];
-        entry.width == width
-            && entry.height == height
-            && entry.rgba.len() == rgba.len()
-            && (Arc::ptr_eq(&entry.rgba, rgba) || entry.rgba.as_ref() == rgba.as_ref())
+        if entry.width != width || entry.height != height || entry.rgba.len() != rgba.len() {
+            return false;
+        }
+        if Arc::ptr_eq(&entry.rgba, rgba) {
+            return true;
+        }
+        crate::stats::image_compare(entry.rgba.len() as u64);
+        entry.rgba.as_ref() == rgba.as_ref()
     }
 
     fn output_uri(&mut self, index: usize, out: (u32, u32)) -> Option<Arc<str>> {
@@ -592,10 +596,20 @@ impl ImageCache {
 }
 
 fn image_file_ready(path: &std::path::Path) -> bool {
-    std::fs::metadata(path).is_ok_and(|meta| meta.is_file() && meta.len() > 0)
+    let started = crate::stats::start();
+    let ready = std::fs::metadata(path).is_ok_and(|meta| meta.is_file() && meta.len() > 0);
+    crate::stats::image_stat(crate::stats::elapsed_ns(started));
+    ready
 }
 
 fn resample_nearest(rgba: &[u8], width: u32, height: u32, tw: u32, th: u32) -> Vec<u8> {
+    let started = crate::stats::start();
+    let result = resample_nearest_inner(rgba, width, height, tw, th);
+    crate::stats::image_scale(crate::stats::elapsed_ns(started));
+    result
+}
+
+fn resample_nearest_inner(rgba: &[u8], width: u32, height: u32, tw: u32, th: u32) -> Vec<u8> {
     let mut out = vec![0u8; (tw as usize) * (th as usize) * 4];
     for y in 0..th {
         let sy = ((u64::from(y) * u64::from(height)) / u64::from(th)) as u32;
@@ -618,12 +632,139 @@ static IMAGE_CACHE: LazyLock<Mutex<ImageCache>> = LazyLock::new(|| {
 });
 
 fn image_hash(width: u32, height: u32, rgba: &[u8]) -> u64 {
+    let started = crate::stats::start();
     let mut hasher = DefaultHasher::new();
     hasher.write_u32(width);
     hasher.write_u32(height);
     hasher.write_usize(rgba.len());
     hasher.write(rgba);
-    hasher.finish()
+    let hash = hasher.finish();
+    crate::stats::image_hash(rgba.len() as u64, crate::stats::elapsed_ns(started));
+    hash
+}
+
+const CRC_TABLES: [[u32; 256]; 8] = {
+    let mut tables = [[0u32; 256]; 8];
+    let mut n = 0usize;
+    while n < 256 {
+        let mut c = n as u32;
+        let mut k = 0;
+        while k < 8 {
+            c = if c & 1 == 1 {
+                0xedb8_8320 ^ (c >> 1)
+            } else {
+                c >> 1
+            };
+            k += 1;
+        }
+        tables[0][n] = c;
+        n += 1;
+    }
+    let mut k = 1usize;
+    while k < 8 {
+        let mut n = 0usize;
+        while n < 256 {
+            let prev = tables[k - 1][n];
+            tables[k][n] = tables[0][(prev & 0xff) as usize] ^ (prev >> 8);
+            n += 1;
+        }
+        k += 1;
+    }
+    tables
+};
+
+fn crc32_update(mut crc: u32, mut bytes: &[u8]) -> u32 {
+    let t = &CRC_TABLES;
+    while bytes.len() >= 8 {
+        let one = u32::from_le_bytes(bytes[..4].try_into().unwrap());
+        let two = u32::from_le_bytes(bytes[4..8].try_into().unwrap());
+        crc ^= one;
+        crc = t[7][(crc & 0xff) as usize]
+            ^ t[6][((crc >> 8) & 0xff) as usize]
+            ^ t[5][((crc >> 16) & 0xff) as usize]
+            ^ t[4][((crc >> 24) & 0xff) as usize]
+            ^ t[3][(two & 0xff) as usize]
+            ^ t[2][((two >> 8) & 0xff) as usize]
+            ^ t[1][((two >> 16) & 0xff) as usize]
+            ^ t[0][((two >> 24) & 0xff) as usize];
+        bytes = &bytes[8..];
+    }
+    for &byte in bytes {
+        let index = ((crc ^ u32::from(byte)) & 0xff) as usize;
+        crc = t[0][index] ^ (crc >> 8);
+    }
+    crc
+}
+
+fn crc32(parts: &[&[u8]]) -> u32 {
+    let mut crc = !0u32;
+    for part in parts {
+        crc = crc32_update(crc, part);
+    }
+    !crc
+}
+
+fn adler32(bytes: &[u8]) -> u32 {
+    const NMAX: usize = 5500;
+    let mut a = 1u64;
+    let mut b = 0u64;
+    for chunk in bytes.chunks(NMAX) {
+        for &byte in chunk {
+            a += u64::from(byte);
+            b += a;
+        }
+        a %= 65521;
+        b %= 65521;
+    }
+    (((b % 65521) << 16) | (a % 65521)) as u32
+}
+
+fn write_png_chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
+    out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+    out.extend_from_slice(kind);
+    out.extend_from_slice(data);
+    out.extend_from_slice(&crc32(&[kind, data]).to_be_bytes());
+}
+
+/// Uncompressed RGBA PNG, byte-identical to `nsh_core::image::rgba_png` but
+/// written with slice copies and tight checksum loops.
+fn fast_rgba_png(width: u32, height: u32, rgba: &[u8]) -> Vec<u8> {
+    let row = width as usize * 4;
+    let raw_len = (row + 1) * height as usize;
+    let mut raw = vec![0u8; raw_len];
+    if row > 0 {
+        for (src, dst) in rgba
+            .chunks_exact(row)
+            .take(height as usize)
+            .zip(raw.chunks_exact_mut(row + 1))
+        {
+            dst[1..].copy_from_slice(src);
+        }
+    }
+    let blocks = raw_len.div_ceil(0xffff);
+    let mut zlib = Vec::with_capacity(raw_len + blocks * 5 + 6);
+    zlib.extend_from_slice(&[0x78, 0x01]);
+    let mut offset = 0usize;
+    while offset < raw_len {
+        let n = (raw_len - offset).min(0xffff);
+        let last = offset + n == raw_len;
+        zlib.push(u8::from(last));
+        zlib.extend_from_slice(&(n as u16).to_le_bytes());
+        zlib.extend_from_slice(&(!(n as u16)).to_le_bytes());
+        zlib.extend_from_slice(&raw[offset..offset + n]);
+        offset += n;
+    }
+    zlib.extend_from_slice(&adler32(&raw).to_be_bytes());
+    let mut out = Vec::with_capacity(zlib.len() + 57);
+    out.extend_from_slice(b"\x89PNG\r\n\x1a\n");
+    let mut ihdr = [0u8; 13];
+    ihdr[..4].copy_from_slice(&width.to_be_bytes());
+    ihdr[4..8].copy_from_slice(&height.to_be_bytes());
+    ihdr[8..].copy_from_slice(&[8, 6, 0, 0, 0]);
+    write_png_chunk(&mut out, b"IHDR", &ihdr);
+    write_png_chunk(&mut out, b"IDAT", &zlib);
+    write_png_chunk(&mut out, b"IEND", &[]);
+    out
 }
 
 static IMAGE_TEMP: AtomicU64 = AtomicU64::new(0);
@@ -633,6 +774,15 @@ fn image_dir() -> std::path::PathBuf {
 }
 
 fn write_image_file(path: &std::path::Path, png: &[u8]) -> bool {
+    let started = crate::stats::start();
+    let written = write_image_file_inner(path, png);
+    if written {
+        crate::stats::image_write(png.len() as u64, crate::stats::elapsed_ns(started));
+    }
+    written
+}
+
+fn write_image_file_inner(path: &std::path::Path, png: &[u8]) -> bool {
     let Some(dir) = path.parent() else {
         return false;
     };
@@ -672,7 +822,9 @@ fn image_uri(
     std::fs::create_dir_all(dir).ok()?;
     let path = dir.join(format!("image-{hash:016x}.png"));
     if !image_file_ready(&path) {
-        let png = nsh_core::image::rgba_png(width, height, rgba);
+        let started = crate::stats::start();
+        let png = fast_rgba_png(width, height, rgba);
+        crate::stats::image_encode(crate::stats::elapsed_ns(started));
         if !write_image_file(&path, &png) {
             return None;
         }
@@ -688,6 +840,20 @@ fn image_uri_for_in(
     rgba: &Arc<[u8]>,
     out: (u32, u32),
 ) -> Option<Arc<str>> {
+    let started = crate::stats::start();
+    let result = image_uri_for_in_inner(cache, dir, width, height, rgba, out);
+    crate::stats::image_uri_time(crate::stats::elapsed_ns(started));
+    result
+}
+
+fn image_uri_for_in_inner(
+    cache: &Mutex<ImageCache>,
+    dir: &std::path::Path,
+    width: u32,
+    height: u32,
+    rgba: &Arc<[u8]>,
+    out: (u32, u32),
+) -> Option<Arc<str>> {
     let limit = cache.lock().unwrap_or_else(|e| e.into_inner()).max_bytes;
     if out != (width, height) && rgba.len() > limit {
         let need = (width as usize) * (height as usize) * 4;
@@ -696,7 +862,9 @@ fn image_uri_for_in(
         }
         let scaled = resample_nearest(&rgba[..need], width, height, out.0, out.1);
         let hash = image_hash(out.0, out.1, &scaled);
-        return image_uri(dir, out.0, out.1, &scaled, hash);
+        let uri = image_uri(dir, out.0, out.1, &scaled, hash)?;
+        crate::stats::image_miss();
+        return Some(uri);
     }
     let lookup = {
         let mut cache = cache.lock().unwrap_or_else(|e| e.into_inner());
@@ -705,6 +873,7 @@ fn image_uri_for_in(
     let hash = match lookup {
         Ok(uri) => {
             if image_file_ready(std::path::Path::new(&*uri)) {
+                crate::stats::image_hit();
                 return Some(uri);
             }
             {
@@ -730,6 +899,7 @@ fn image_uri_for_in(
         let mut cache = cache.lock().unwrap_or_else(|e| e.into_inner());
         cache.remember(width, height, rgba, hash, out, Arc::clone(&uri));
     }
+    crate::stats::image_miss();
     Some(uri)
 }
 
@@ -1066,6 +1236,7 @@ fn paint(
             } else {
                 (*width, *height)
             };
+            crate::stats::image_op();
             let Some(uri) =
                 image_uri_for_in(&IMAGE_CACHE, &image_dir(), *width, *height, rgba, out)
             else {

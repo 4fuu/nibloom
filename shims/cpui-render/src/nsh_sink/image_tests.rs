@@ -66,6 +66,33 @@ fn draw_image(
 }
 
 #[test]
+fn fast_rgba_png_matches_core_byte_for_byte() {
+    for (width, height) in [
+        (1, 1),
+        (2, 2),
+        (17, 13),
+        (84, 600),
+        (16, 1008),
+        (16, 1009),
+        (16, 2018),
+        (4, 0),
+    ] {
+        let len = width as usize * height as usize * 4;
+        let mut rgba = Vec::with_capacity(len);
+        let mut value = 0x1234_5678u32;
+        for _ in 0..len {
+            value = value.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            rgba.push((value >> 24) as u8);
+        }
+        assert_eq!(
+            fast_rgba_png(width, height, &rgba),
+            nsh_core::image::rgba_png(width, height, &rgba),
+            "{width}x{height}"
+        );
+    }
+}
+
+#[test]
 fn image_uris_follow_content_not_source_address_or_size() {
     let fonts = fonts();
     let mut rgba = vec![
