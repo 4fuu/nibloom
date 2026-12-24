@@ -23,27 +23,6 @@ index 156aa3c9b..ea26344b9 100644
          self.jumps.name_hint = None;
          self.overlays.picker.places_wheel = 0.0;
          self.overlays.picker.places_in = self.clock(POPUP_IN);
-diff --git a/crates/winc-app/src/app/git/branch/picker.rs b/crates/winc-app/src/app/git/branch/picker.rs
-index 23843ca4c..12664ef08 100644
---- a/crates/winc-app/src/app/git/branch/picker.rs
-+++ b/crates/winc-app/src/app/git/branch/picker.rs
-@@ -79,8 +79,6 @@ pub enum PickerPart {
-     ForgetFolder(usize),
-     /// 连接远端主机的面板中第几行行尾的「✕」：从最近的记录中移除这个目录或主机。
-     ForgetRemote(usize),
--    /// 位置浮窗标题行的「在辅助栏中显示」：列出的条目放进辅助栏（见 `App::pin_places`）。
--    DockPlaces,
-     /// 命令面板某一行右侧的配置快捷键按钮（`hits` 中的下标）。
-     ConfigureShortcut(usize),
- }
-@@ -584,7 +582,6 @@ impl App {
-             }
-             PickerPart::ForgetFolder(row) => self.forget_picker_folder(row),
-             PickerPart::ForgetRemote(row) => self.forget_remote_row(row),
--            PickerPart::DockPlaces => self.pin_places(),
-             PickerPart::ConfigureShortcut(hit) => self.open_palette_shortcut(hit),
-         }
-         self.request_redraw();
 diff --git a/crates/winc-app/src/app/git/commit/generate.rs b/crates/winc-app/src/app/git/commit/generate.rs
 index ab534d6cd..6055687c0 100644
 --- a/crates/winc-app/src/app/git/commit/generate.rs
@@ -112,18 +91,6 @@ index 41e2f2390..edc78fe67 100644
          *suggest_doc = None;
          *selection_card = None;
          selection_tools.clear();
-diff --git a/crates/winc-app/src/app/hover.rs b/crates/winc-app/src/app/hover.rs
-index aacf9b69c..dc55c19c2 100644
---- a/crates/winc-app/src/app/hover.rs
-+++ b/crates/winc-app/src/app/hover.rs
-@@ -296,7 +296,6 @@ impl Hover {
-                         | PickerPart::StarRow(_)
-                         | PickerPart::Push
-                         | PickerPart::Fetch
--                        | PickerPart::DockPlaces
-                         | PickerPart::ConfigureShortcut(_)
-                 )
-                 | Hover::Combined(
 diff --git a/crates/winc-app/src/app/input/mouse/drag.rs b/crates/winc-app/src/app/input/mouse/drag.rs
 index 0ef55691f..215cfff22 100644
 --- a/crates/winc-app/src/app/input/mouse/drag.rs
@@ -288,10 +255,10 @@ index b0e1b2a8b..48da75960 100644
      /// 返回快捷键页当前帧的几何布局，内容按搜索框中的文字筛选。
 diff --git a/crates/winc-app/src/app/settings/ai_key.rs b/crates/winc-app/src/app/settings/ai_key.rs
 new file mode 100644
-index 000000000..72075b89c
+index 000000000..d3b0dadca
 --- /dev/null
 +++ b/crates/winc-app/src/app/settings/ai_key.rs
-@@ -0,0 +1,246 @@
+@@ -0,0 +1,307 @@
 +//! 模型服务的 API 密钥：保存在系统凭据存储中，不写入配置文件。
 +//!
 +//! 凭据存储中没有密钥时使用配置文件中的 `ai.apiKey`。在设置页中保存密钥后，配置文件中的明文随之
@@ -317,12 +284,12 @@ index 000000000..72075b89c
 +    Unavailable,
 +}
 +
-+/// 本窗口缓存的状态：系统凭据存储是否可用、密钥是否已保存、是否正在查找。
++/// 本窗口缓存的状态：系统凭据存储是否可用、密钥是否已保存、正在读写的任务数。
 +#[derive(Debug, Default)]
 +pub(crate) struct AiKeyState {
 +    available: Option<bool>,
 +    stored: Option<bool>,
-+    pending: bool,
++    pending: usize,
 +}
 +
 +impl AiKeyState {
@@ -344,18 +311,61 @@ index 000000000..72075b89c
 +    change: AiKeyChange,
 +}
 +
-+/// 一次保存的结果。
++/// 一次读取、保存或清除的结果。
 +#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 +pub(crate) enum AiKeyChange {
-+    /// 查找或删除，没有写入。
++    /// 查找。
 +    None,
 +    /// 已写入。
 +    Saved,
 +    /// 写入失败，原来保存的值不变。
-+    Failed,
++    SaveFailed,
++    /// 已删除。
++    Cleared,
++    /// 删除失败，原来保存的值不变。
++    ClearFailed,
 +}
 +
 +type Task = Box<dyn FnOnce() + Send>;
++
++// 测试中暂存的密钥任务：关闭设置后再打开时模拟凭据线程稍后送回结果。
++#[cfg(test)]
++thread_local! {
++    static DEFERRED: std::cell::RefCell<Option<Vec<Box<dyn FnOnce() -> AiKeyDone>>>> =
++        const { std::cell::RefCell::new(None) };
++}
++
++/// 测试中用：让之后的密钥任务暂存起来，由 [`finish_deferred_ai_key_tasks`] 依次送回结果。
++#[cfg(test)]
++pub(in crate::app) fn defer_ai_key_tasks() {
++    DEFERRED.with(|cell| *cell.borrow_mut() = Some(Vec::new()));
++}
++
++/// 测试中用：执行暂存的密钥任务，按提交顺序把结果送回 `app`。
++#[cfg(test)]
++pub(in crate::app) fn finish_deferred_ai_key_tasks(app: &mut App) {
++    let tasks = DEFERRED.with(|cell| cell.borrow_mut().take().unwrap_or_default());
++    for task in tasks {
++        let done = task();
++        app.ai_key_done(done);
++    }
++}
++
++#[cfg(test)]
++fn defer_test_task(
++    work: Box<dyn FnOnce() -> AiKeyDone>,
++) -> Option<Box<dyn FnOnce() -> AiKeyDone>> {
++    DEFERRED.with(|cell| {
++        let mut deferred = cell.borrow_mut();
++        match deferred.as_mut() {
++            Some(tasks) => {
++                tasks.push(work);
++                None
++            }
++            None => Some(work),
++        }
++    })
++}
 +
 +/// 模型服务密钥的凭据任务队列，按提交顺序读写。
 +static QUEUE: Mutex<Option<Sender<Task>>> = Mutex::new(None);
@@ -434,10 +444,9 @@ index 000000000..72075b89c
 +    pub(in crate::app) fn look_up_ai_api_key(&mut self) {
 +        let state = &mut self.settings.ai_key;
 +        let known = state.stored.is_some() && state.available != Some(false);
-+        if known || state.pending {
++        if known || state.pending > 0 {
 +            return;
 +        }
-+        state.pending = true;
 +        self.ai_key_task(|| {
 +            let available = credentials::available();
 +            let stored = available && credentials::has_ai_api_key();
@@ -466,41 +475,53 @@ index 000000000..72075b89c
 +                change: if saved {
 +                    AiKeyChange::Saved
 +                } else {
-+                    AiKeyChange::Failed
++                    AiKeyChange::SaveFailed
 +                },
 +            }
 +        });
 +        self.ai_key_changed();
 +    }
 +
-+    /// 清除密钥：在凭据线程中删除已保存的，并去掉配置文件中的 `ai.apiKey`。
++    /// 清除密钥：在凭据线程中删除已保存的，确认删除成功或原本没有保存后，再去掉配置文件中的
++    /// `ai.apiKey`。删除失败时保留原配置和已保存的值，并提示错误；失败后不再查询密钥，避免
++    /// 刚拒绝解锁就再次弹出解锁提示。
 +    pub(super) fn clear_ai_api_key(&mut self) {
 +        self.settings_cancel_field();
-+        self.settings.ai_key.stored = Some(false);
 +        self.ai_key_task(|| {
-+            credentials::forget_ai_api_key();
++            let cleared = credentials::forget_ai_api_key();
 +            AiKeyDone {
 +                available: credentials::available(),
 +                stored: false,
-+                change: AiKeyChange::None,
++                change: if cleared {
++                    AiKeyChange::Cleared
++                } else {
++                    AiKeyChange::ClearFailed
++                },
 +            }
 +        });
-+        self.remove_configured_ai_api_key();
 +        self.ai_key_changed();
 +    }
 +
-+    /// 凭据线程送回密钥的读写结果之后：保存成功时去掉配置文件中的明文，失败时提示，并更新界面。
++    /// 凭据线程送回密钥的读写结果之后：保存或清除成功时去掉配置文件中的明文，失败时提示，并
++    /// 更新界面。不论设置页是否打开都更新缓存，重新打开后仍是最新结果。
 +    pub(in crate::app) fn ai_key_done(&mut self, done: AiKeyDone) {
 +        let state = &mut self.settings.ai_key;
-+        state.pending = false;
++        state.pending = state.pending.saturating_sub(1);
 +        state.available = Some(done.available);
-+        state.stored = done.available.then_some(done.stored);
++        if !matches!(done.change, AiKeyChange::ClearFailed) {
++            state.stored = done.available.then_some(done.stored);
++        }
 +        match done.change {
 +            AiKeyChange::None => {}
-+            AiKeyChange::Saved => self.remove_configured_ai_api_key(),
-+            AiKeyChange::Failed => {
++            AiKeyChange::Saved | AiKeyChange::Cleared => self.remove_configured_ai_api_key(),
++            AiKeyChange::SaveFailed => {
 +                let title = t!("settings-ai-api-key");
 +                let message = t!("settings-plugin-secret-save-failed", title = title);
++                self.notify(NoticeKind::Error, message);
++            }
++            AiKeyChange::ClearFailed => {
++                let title = t!("settings-ai-api-key");
++                let message = t!("settings-plugin-secret-clear-failed", title = title);
 +                self.notify(NoticeKind::Error, message);
 +            }
 +        }
@@ -514,14 +535,21 @@ index 000000000..72075b89c
 +        }
 +    }
 +
-+    /// 在凭据线程中执行 `work`，结果送回本窗口。没有事件循环（测试）时就地执行。
++    /// 在凭据线程中执行 `work`，结果送回本窗口。没有事件循环（测试）时就地执行，除非测试暂存了
++    /// 任务（见 [`defer_ai_key_tasks`]）。
 +    fn ai_key_task(&mut self, work: impl FnOnce() -> AiKeyDone + Send + 'static) {
++        self.settings.ai_key.pending += 1;
 +        match self.link.proxy.clone() {
 +            Some(proxy) => enqueue(Box::new(move || {
 +                let done = work();
 +                let _ = proxy.send_event(UserEvent::AiKey(done));
 +            })),
 +            None => {
++                #[cfg(test)]
++                let work = match defer_test_task(Box::new(work)) {
++                    Some(work) => work,
++                    None => return,
++                };
 +                let done = winc_backend::remote::allow_blocking(work);
 +                self.ai_key_done(done);
 +            }
@@ -621,20 +649,41 @@ index 1f17ad6aa..93ace9e2f 100644
  mod plugins;
 diff --git a/crates/winc-app/src/app/snapshot/settings/ai_key.rs b/crates/winc-app/src/app/snapshot/settings/ai_key.rs
 new file mode 100644
-index 000000000..2df39fbdd
+index 000000000..2a83b97c2
 --- /dev/null
 +++ b/crates/winc-app/src/app/snapshot/settings/ai_key.rs
-@@ -0,0 +1,71 @@
+@@ -0,0 +1,250 @@
 +//! AI 页中的「API 密钥」：保存到系统凭据存储，兼容配置文件中的 `ai.apiKey`。
 +
++use std::sync::{Mutex, PoisonError};
++
 +use super::*;
-+use crate::app::settings::ai_key::{AiKeyStatus, effective};
++use crate::app::settings::ai_key::{
++    AiKeyStatus, defer_ai_key_tasks, effective, finish_deferred_ai_key_tasks,
++};
 +use crate::credentials;
++use winc_i18n::t;
++
++/// 这些测试共用本进程内的模型服务密钥条目，串行运行，避免互相看到对方的值和失败注入。
++static AI_STORE: Mutex<()> = Mutex::new(());
++
++fn lock_store() -> std::sync::MutexGuard<'static, ()> {
++    AI_STORE.lock().unwrap_or_else(PoisonError::into_inner)
++}
++
++fn reset_ai_store() {
++    credentials::fail_ai_writes_for_test(false);
++    credentials::fail_ai_deletes_for_test(false);
++    credentials::lock_ai_for_test(false);
++    credentials::forget_ai_api_key();
++}
 +
 +/// 写入凭据存储失败时保留配置文件中的密钥，保存成功后从配置文件中去掉，其他设置不变。留空
 +/// 提交不改变密钥，「清除」同时删除两处的密钥。
 +#[test]
 +fn saving_the_api_key_moves_it_out_of_the_config_file() {
++    let _guard = lock_store();
++    reset_ai_store();
 +    let dir = search_folder("settings-ai-api-key");
 +    let path = dir.join("config.json");
 +    let legacy = "legacy-test-key";
@@ -648,7 +697,6 @@ index 000000000..2df39fbdd
 +    app.config = Config::load_from(&path).0;
 +    app.store.saved_config = app.config.clone();
 +    app.store.config_path = Some(path.clone());
-+    credentials::forget_ai_api_key();
 +    let used = |app: &App| effective(app.config.ai_api_key.clone());
 +    assert_eq!(used(&app).as_deref(), Some(legacy));
 +
@@ -687,13 +735,172 @@ index 000000000..2df39fbdd
 +    assert_eq!(used(&app).as_deref(), Some(stored));
 +
 +    // 「清除」同时删除凭据存储和配置文件中的密钥。
-+    app.config.ai_api_key = Some("legacy-test-key".into());
++    app.config.ai_api_key = Some(legacy.into());
 +    app.save_config();
 +    app.settings_reset(row);
 +    assert_eq!(used(&app), None);
 +    assert_eq!(Config::load_from(&path).0.ai_api_key, None);
 +    assert_eq!(app.ai_api_key_status(), AiKeyStatus::Unset);
-+    credentials::forget_ai_api_key();
++    reset_ai_store();
++    delete_for_test(&dir).unwrap();
++}
++
++/// 清除时删除失败保留两处的旧密钥并提示错误，删除成功或凭据存储中本来没有密钥时去掉配置。
++#[test]
++fn clearing_the_api_key_keeps_keys_when_delete_fails_and_clears_absent_ones() {
++    let _guard = lock_store();
++    reset_ai_store();
++    let dir = search_folder("settings-ai-key-clear");
++    let path = dir.join("config.json");
++    let legacy = "legacy-test-key";
++    let stored = "stored-test-key";
++    std::fs::write(
++        &path,
++        format!(r#"{{"ai":{{"apiKey":"{legacy}","model":"m"}}}}"#),
++    )
++    .unwrap();
++    let mut app = app_with(&dir, false);
++    app.config = Config::load_from(&path).0;
++    app.store.saved_config = app.config.clone();
++    app.store.config_path = Some(path.clone());
++    assert!(credentials::save_ai_api_key(stored));
++    let row = Setting::AiApiKey;
++    app.open_settings();
++    app.settings_show_page(SettingsPage::Ai);
++    paint(&mut app);
++    assert_eq!(app.ai_api_key_status(), AiKeyStatus::Set);
++
++    // 删除失败（例如拒绝解锁）：不显示已清空，保留凭据和配置中的原密钥，并提示清除失败。
++    credentials::fail_ai_deletes_for_test(true);
++    app.notices.clear();
++    app.settings_reset(row);
++    assert_eq!(
++        effective(app.config.ai_api_key.clone()).as_deref(),
++        Some(stored)
++    );
++    assert!(credentials::has_ai_api_key());
++    assert_eq!(app.config.ai_api_key.as_deref(), Some(legacy));
++    let saved = Config::load_from(&path).0;
++    assert_eq!(saved.ai_api_key.as_deref(), Some(legacy));
++    assert_eq!(saved.ai_model.as_deref(), Some("m"));
++    assert_eq!(app.ai_api_key_status(), AiKeyStatus::Set);
++    assert_eq!(app.notices.kind(), Some(NoticeKind::Error));
++    let expected = t!("settings-plugin-secret-clear-failed", title = t!("settings-ai-api-key"));
++    assert_eq!(app.notices.text(), Some(expected.as_str()));
++
++    // 密钥锁定且拒绝解锁时查询看不到条目；清除失败仍保留已保存状态，不显示未设置，
++    // 也不立刻再次查询而触发解锁提示。
++    credentials::fail_ai_deletes_for_test(false);
++    credentials::lock_ai_for_test(true);
++    assert!(!credentials::has_ai_api_key());
++    app.notices.clear();
++    app.settings_reset(row);
++    assert_eq!(
++        effective(app.config.ai_api_key.clone()).as_deref(),
++        Some(stored)
++    );
++    assert_eq!(app.ai_api_key_status(), AiKeyStatus::Set);
++    assert_eq!(app.config.ai_api_key.as_deref(), Some(legacy));
++    assert_eq!(Config::load_from(&path).0.ai_api_key.as_deref(), Some(legacy));
++    assert_eq!(app.notices.kind(), Some(NoticeKind::Error));
++    credentials::lock_ai_for_test(false);
++    assert!(credentials::has_ai_api_key());
++
++    // 删除成功：两处的密钥都去掉，模型不变。
++    app.notices.clear();
++    app.settings_reset(row);
++    assert_eq!(effective(app.config.ai_api_key.clone()), None);
++    assert!(!credentials::has_ai_api_key());
++    assert_eq!(app.config.ai_api_key, None);
++    let saved = Config::load_from(&path).0;
++    assert_eq!(saved.ai_api_key, None);
++    assert_eq!(saved.ai_model.as_deref(), Some("m"));
++    assert_eq!(app.ai_api_key_status(), AiKeyStatus::Unset);
++    assert_eq!(app.notices.text(), None);
++
++    // 凭据存储中本来就没有密钥时，仍然可以清除配置文件中的明文。
++    app.config.ai_api_key = Some(legacy.into());
++    app.save_config();
++    assert!(!credentials::has_ai_api_key());
++    app.settings_reset(row);
++    assert_eq!(effective(app.config.ai_api_key.clone()), None);
++    assert_eq!(Config::load_from(&path).0.ai_api_key, None);
++    assert_eq!(app.ai_api_key_status(), AiKeyStatus::Unset);
++
++    reset_ai_store();
++    delete_for_test(&dir).unwrap();
++}
++
++/// 保存还没完成时关闭设置再打开，异步结果仍会送达：成功时更新缓存并去掉配置明文，失败时保留
++/// 原密钥并提示错误。
++#[test]
++fn deferred_api_key_save_results_survive_closing_and_reopening_settings() {
++    let _guard = lock_store();
++    reset_ai_store();
++    let dir = search_folder("settings-ai-key-deferred");
++    let path = dir.join("config.json");
++    std::fs::write(&path, r#"{"ai":{"model":"m"}}"#).unwrap();
++    let mut app = app_with(&dir, false);
++    app.config = Config::load_from(&path).0;
++    app.store.saved_config = app.config.clone();
++    app.store.config_path = Some(path.clone());
++    let row = Setting::AiApiKey;
++    app.open_settings();
++    app.settings_show_page(SettingsPage::Ai);
++    paint(&mut app);
++    assert_eq!(app.ai_api_key_status(), AiKeyStatus::Unset);
++
++    let stored = "stored-test-key";
++    defer_ai_key_tasks();
++    app.settings_start_editing(row);
++    app.edit_field(|field| field.insert(stored));
++    app.settings_commit_field();
++    app.close_settings();
++    app.open_settings();
++    app.settings_show_page(SettingsPage::Ai);
++    paint(&mut app);
++    assert_eq!(app.ai_api_key_status(), AiKeyStatus::Set);
++    finish_deferred_ai_key_tasks(&mut app);
++    paint(&mut app);
++    assert_eq!(app.ai_api_key_status(), AiKeyStatus::Set);
++    assert_eq!(
++        effective(app.config.ai_api_key.clone()).as_deref(),
++        Some(stored)
++    );
++    assert_eq!(credentials::find_ai_api_key().as_deref(), Some(stored));
++    let saved = Config::load_from(&path).0;
++    assert_eq!(saved.ai_model.as_deref(), Some("m"));
++    assert_eq!(saved.ai_api_key, None);
++    assert!(!std::fs::read_to_string(&path).unwrap().contains(stored));
++
++    // 失败的异步保存同样在重新打开后送达：保留旧密钥和配置明文，并提示保存失败。
++    let legacy = "legacy-test-key";
++    app.config.ai_api_key = Some(legacy.into());
++    app.save_config();
++    credentials::fail_ai_writes_for_test(true);
++    app.notices.clear();
++    defer_ai_key_tasks();
++    app.settings_start_editing(row);
++    app.edit_field(|field| field.insert("replacement-test-key"));
++    app.settings_commit_field();
++    app.close_settings();
++    app.open_settings();
++    app.settings_show_page(SettingsPage::Ai);
++    paint(&mut app);
++    finish_deferred_ai_key_tasks(&mut app);
++    paint(&mut app);
++    assert_eq!(
++        effective(app.config.ai_api_key.clone()).as_deref(),
++        Some(stored)
++    );
++    assert_eq!(app.config.ai_api_key.as_deref(), Some(legacy));
++    let saved = Config::load_from(&path).0;
++    assert_eq!(saved.ai_api_key.as_deref(), Some(legacy));
++    assert_eq!(saved.ai_model.as_deref(), Some("m"));
++    assert!(!std::fs::read_to_string(&path).unwrap().contains("replacement-test-key"));
++    assert_eq!(app.notices.kind(), Some(NoticeKind::Error));
++    credentials::fail_ai_writes_for_test(false);
++    reset_ai_store();
 +    delete_for_test(&dir).unwrap();
 +}
 diff --git a/crates/winc-app/src/app/snapshot/workspace.rs b/crates/winc-app/src/app/snapshot/workspace.rs
@@ -710,10 +917,10 @@ index 1c253c33e..9771ebb09 100644
  mod search_dialog;
 diff --git a/crates/winc-app/src/app/snapshot/workspace/places_preview.rs b/crates/winc-app/src/app/snapshot/workspace/places_preview.rs
 new file mode 100644
-index 000000000..1911b3370
+index 000000000..a20bf0110
 --- /dev/null
 +++ b/crates/winc-app/src/app/snapshot/workspace/places_preview.rs
-@@ -0,0 +1,174 @@
+@@ -0,0 +1,197 @@
 +//! 位置浮窗（定义、用法、书签）的代码预览和分屏打开。
 +
 +use winit::keyboard::ModifiersState;
@@ -888,6 +1095,29 @@ index 000000000..1911b3370
 +    );
 +    std::fs::remove_dir_all(dir).unwrap();
 +}
++
++#[test]
++fn mouse_dock_button_pins_places_in_the_result_tab() {
++    let (dir, main, _other, items) = sample("places-dock-button");
++    let mut app = app_with(&main, false);
++    paint(&mut app);
++    app.show_places_in(PlacesKind::Definitions, "needle".into(), items, false);
++    paint(&mut app);
++    let (x, y) = {
++        let (dock, _) = app
++            .hits
++            .picker_parts
++            .iter()
++            .find(|(_, part)| *part == crate::app::PickerPart::DockPlaces)
++            .expect("dock places button");
++        (dock.x + dock.w / 2.0, dock.y + dock.h / 2.0)
++    };
++    click(&mut app, (x, y));
++    assert_eq!(app.search_dialog.pinned, Some(PlacesKind::Definitions));
++    assert!(!app.overlays.picker.open);
++    assert!(!app.editor.panes.is_split());
++    std::fs::remove_dir_all(dir).unwrap();
++}
 diff --git a/crates/winc-app/src/app/snapshot/workspace/search_dialog.rs b/crates/winc-app/src/app/snapshot/workspace/search_dialog.rs
 index cf556653e..5a36cffc0 100644
 --- a/crates/winc-app/src/app/snapshot/workspace/search_dialog.rs
@@ -909,7 +1139,7 @@ index cf556653e..5a36cffc0 100644
      );
  
 diff --git a/crates/winc-app/src/app/workspace/picker.rs b/crates/winc-app/src/app/workspace/picker.rs
-index 605df9da5..13a7efe02 100644
+index 605df9da5..22a682f6b 100644
 --- a/crates/winc-app/src/app/workspace/picker.rs
 +++ b/crates/winc-app/src/app/workspace/picker.rs
 @@ -6,6 +6,7 @@
@@ -1045,29 +1275,7 @@ index 605df9da5..13a7efe02 100644
      }
  
      /// 面板是否为分支选择器或位置选择器。
-@@ -1056,21 +1118,6 @@ impl App {
-     }
- }
- 
--/// 返回位置浮窗标题行 `bar` 右端「在底部显示」按钮的位置。
--pub(crate) fn places_dock_button(bar: Rect) -> Rect {
--    let side = winc_theme::BUTTON_SMALL;
--    Rect::new(
--        bar.right() - PLACES_BUTTON_INSET - side,
--        bar.y + (bar.h - side) / 2.0,
--        side,
--        side,
--    )
--}
--
--/// 位置浮窗标题行中按钮离卡片右边的距离（逻辑像素）：等于按钮在标题行中上下的留白，按钮离
--/// 右边与离上下边一样远。
--const PLACES_BUTTON_INSET: f32 = (winc_theme::BAR_HEIGHT - winc_theme::BUTTON_SMALL) / 2.0;
--
- /// 返回快速打开卡片（或位置浮窗）中结果列表可显示区域的高度（逻辑像素）。
- ///
- /// 界面还没有排版（没有窗口）时为 0。
-@@ -1084,7 +1131,7 @@ pub(crate) fn picker_span(app: &App) -> f32 {
+@@ -1084,7 +1146,7 @@ pub(crate) fn picker_span(app: &App) -> f32 {
  /// 绘制、点击和滚动都用这里的几何。
  pub(crate) fn picker_parts(app: &App, card: Rect) -> PickerParts {
      if app.overlays.picker.places.is_some() {
@@ -1076,7 +1284,7 @@ index 605df9da5..13a7efe02 100644
      } else if app.picker_is_git() {
          use crate::app::git::branch::picker::GIT_PICKER_ACTIONS;
          let actions = if app.picker_has_actions() {
-@@ -1140,6 +1187,8 @@ pub struct Picker {
+@@ -1140,6 +1202,8 @@ pub struct Picker {
      pub(crate) symbols: Option<crate::app::editor::symbols::SymbolList>,
      /// 转到定义找到多个位置时，卡片中列出的位置。
      pub(crate) places: Option<crate::app::editor::definition::Places>,
@@ -1085,7 +1293,7 @@ index 605df9da5..13a7efe02 100644
      /// 日志多选筛选器中尚未应用的候选项与选择。
      pub(crate) log_choices: Option<crate::app::git::log::LogChoices>,
      /// 面板列出分支（分支选择器）时的各行。
-@@ -1212,6 +1261,7 @@ impl Default for Picker {
+@@ -1212,6 +1276,7 @@ impl Default for Picker {
              scroll: 0.0,
              symbols: None,
              places: None,
@@ -1529,7 +1737,7 @@ index 000000000..f15e025ca
 +    (lines, tokens, settled)
 +}
 diff --git a/crates/winc-app/src/credentials.rs b/crates/winc-app/src/credentials.rs
-index ecf900f6f..4980ce037 100644
+index ecf900f6f..78f290838 100644
 --- a/crates/winc-app/src/credentials.rs
 +++ b/crates/winc-app/src/credentials.rs
 @@ -2,11 +2,11 @@
@@ -1547,7 +1755,7 @@ index ecf900f6f..4980ce037 100644
  
  use std::borrow::Cow;
  
-@@ -46,12 +46,25 @@ mod imp {
+@@ -46,22 +46,63 @@ mod imp {
      }
  
      pub(super) fn set(service: &str, name: &str, secret: &str) -> bool {
@@ -1561,19 +1769,60 @@ index ecf900f6f..4980ce037 100644
          }
      }
  
+-    pub(super) fn delete(service: &str, name: &str) {
+-        if available() {
+-            entries().remove(&key(service, name));
 +    #[cfg(test)]
 +    static FAIL_AI_WRITES: std::sync::atomic::AtomicBool =
 +        std::sync::atomic::AtomicBool::new(false);
++    #[cfg(test)]
++    static FAIL_AI_DELETES: std::sync::atomic::AtomicBool =
++        std::sync::atomic::AtomicBool::new(false);
++    #[cfg(test)]
++    static LOCK_AI: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 +
 +    #[cfg(test)]
 +    pub(super) fn fail_ai_writes(fail: bool) {
 +        FAIL_AI_WRITES.store(fail, std::sync::atomic::Ordering::Relaxed);
 +    }
 +
-     pub(super) fn delete(service: &str, name: &str) {
-         if available() {
-             entries().remove(&key(service, name));
-@@ -80,6 +93,10 @@ const PLUGIN: &str = "Nibloom Plugin";
++    #[cfg(test)]
++    pub(super) fn fail_ai_deletes(fail: bool) {
++        FAIL_AI_DELETES.store(fail, std::sync::atomic::Ordering::Relaxed);
++    }
++
++    #[cfg(test)]
++    pub(super) fn lock_ai(lock: bool) {
++        LOCK_AI.store(lock, std::sync::atomic::Ordering::Relaxed);
++    }
++
++    pub(super) fn delete(service: &str, name: &str) -> bool {
++        #[cfg(test)]
++        if service == super::AI
++            && (FAIL_AI_DELETES.load(std::sync::atomic::Ordering::Relaxed)
++                || LOCK_AI.load(std::sync::atomic::Ordering::Relaxed))
++        {
++            return false;
+         }
++        if !available() {
++            return false;
++        }
++        entries().remove(&key(service, name));
++        true
+     }
+ 
+     pub(super) fn names(service: &str) -> Vec<String> {
+         if !available() {
+             return Vec::new();
+         }
++        #[cfg(test)]
++        if service == super::AI && LOCK_AI.load(std::sync::atomic::Ordering::Relaxed) {
++            return Vec::new();
++        }
+         let entries = entries();
+         let found = entries.keys().filter(|(owner, _)| owner == service);
+         found.map(|(_, name)| name.clone()).collect()
+@@ -80,6 +121,10 @@ const PLUGIN: &str = "Nibloom Plugin";
  const GITHUB: &str = "Nibloom GitHub";
  /// GitHub 令牌的条目名。
  const GITHUB_ENTRY: &str = "token";
@@ -1584,7 +1833,7 @@ index ecf900f6f..4980ce037 100644
  
  /// 一份已保存的凭据。
  #[derive(Clone, PartialEq, Eq)]
-@@ -309,6 +326,34 @@ pub(crate) fn forget_github_token() {
+@@ -309,6 +354,46 @@ pub(crate) fn forget_github_token() {
      imp::delete(GITHUB, GITHUB_ENTRY);
  }
  
@@ -1605,9 +1854,9 @@ index ecf900f6f..4980ce037 100644
 +    imp::set(AI, AI_ENTRY, key)
 +}
 +
-+/// 删除已保存的模型服务的密钥。应在后台线程调用。
-+pub(crate) fn forget_ai_api_key() {
-+    imp::delete(AI, AI_ENTRY);
++/// 删除已保存的模型服务的密钥，返回是否已不存在（删除成功或原本没有保存）。应在后台线程调用。
++pub(crate) fn forget_ai_api_key() -> bool {
++    imp::delete(AI, AI_ENTRY)
 +}
 +
 +/// 测试中用：让模型服务密钥的写入失败或恢复成功，不影响其他凭据。
@@ -1616,20 +1865,166 @@ index ecf900f6f..4980ce037 100644
 +    imp::fail_ai_writes(fail);
 +}
 +
++/// 测试中用：让模型服务密钥的删除失败或恢复成功，不影响其他凭据。
++#[cfg(test)]
++pub(crate) fn fail_ai_deletes_for_test(fail: bool) {
++    imp::fail_ai_deletes(fail);
++}
++
++/// 测试中用：模拟密钥被锁住且拒绝解锁：查询看不到条目，删除也会失败。
++#[cfg(test)]
++pub(crate) fn lock_ai_for_test(lock: bool) {
++    imp::lock_ai(lock);
++}
++
  /// 返回条目 `names` 涉及的地址数：同一地址的两个条目只计一次。
  fn hosts(names: &[String]) -> usize {
      let mut hosts: Vec<&str> = names
+diff --git a/crates/winc-app/src/credentials/macos.rs b/crates/winc-app/src/credentials/macos.rs
+index 8bddb8235..ead991498 100644
+--- a/crates/winc-app/src/credentials/macos.rs
++++ b/crates/winc-app/src/credentials/macos.rs
+@@ -5,6 +5,9 @@ use security_framework::passwords::{
+     delete_generic_password, get_generic_password, set_generic_password,
+ };
+ 
++/// Security.framework 的 `errSecItemNotFound`：条目不存在时删除返回这个错误。
++const ERR_SEC_ITEM_NOT_FOUND: i32 = -25300;
++
+ pub(super) fn available() -> bool {
+     true
+ }
+@@ -18,8 +21,11 @@ pub(super) fn set(service: &str, name: &str, secret: &str) -> bool {
+     set_generic_password(service, name, secret.as_bytes()).is_ok()
+ }
+ 
+-pub(super) fn delete(service: &str, name: &str) {
+-    let _ = delete_generic_password(service, name);
++pub(super) fn delete(service: &str, name: &str) -> bool {
++    match delete_generic_password(service, name) {
++        Ok(()) => true,
++        Err(error) => error.code() == ERR_SEC_ITEM_NOT_FOUND,
++    }
+ }
+ 
+ pub(super) fn names(service: &str) -> Vec<String> {
+diff --git a/crates/winc-app/src/credentials/secret_service.rs b/crates/winc-app/src/credentials/secret_service.rs
+index aeb194a85..af79af430 100644
+--- a/crates/winc-app/src/credentials/secret_service.rs
++++ b/crates/winc-app/src/credentials/secret_service.rs
+@@ -35,16 +35,33 @@ impl Session {
+         proxy(&self.connection, ROOT, "Service")
+     }
+ 
++    /// 返回属性为 `attributes` 的条目，以及其中被锁住的条目。
++    fn search_items(
++        &self,
++        attributes: &HashMap<&str, &str>,
++    ) -> zbus::Result<(Vec<OwnedObjectPath>, Vec<OwnedObjectPath>)> {
++        self.service()?.call("SearchItems", &(attributes,))
++    }
++
+     /// 返回属性为 `attributes` 的条目；被锁住的条目先解锁，用户拒绝解锁的不返回。
+     fn search(&self, attributes: &HashMap<&str, &str>) -> zbus::Result<Vec<OwnedObjectPath>> {
+-        let (mut items, locked): (Vec<OwnedObjectPath>, Vec<OwnedObjectPath>) =
+-            self.service()?.call("SearchItems", &(attributes,))?;
++        let (mut items, locked) = self.search_items(attributes)?;
+         if !locked.is_empty() {
+             items.extend(self.unlock(&locked)?);
+         }
+         Ok(items)
+     }
+ 
++    /// 删除条目 `item`；服务要求提示时等待用户答复，取消或拒绝时返回错误。
++    fn delete_item(&self, item: &OwnedObjectPath) -> zbus::Result<()> {
++        let item = proxy(&self.connection, item.as_str(), "Item")?;
++        let prompt: OwnedObjectPath = item.call("Delete", &())?;
++        if prompt.as_str() != NONE && self.prompt(&prompt)?.is_none() {
++            return Err(zbus::Error::Failure("dismissed".to_owned()));
++        }
++        Ok(())
++    }
++
+     /// 解锁 `objects`，返回已解锁的对象。
+     fn unlock(&self, objects: &[OwnedObjectPath]) -> zbus::Result<Vec<OwnedObjectPath>> {
+         let (mut unlocked, prompt): (Vec<OwnedObjectPath>, OwnedObjectPath) =
+@@ -140,17 +157,26 @@ pub(super) fn set(service: &str, name: &str, secret: &str) -> bool {
+     Session::open().is_ok_and(|session| session.create(service, name, secret).is_ok())
+ }
+ 
+-pub(super) fn delete(service: &str, name: &str) {
++pub(super) fn delete(service: &str, name: &str) -> bool {
+     let Ok(session) = Session::open() else {
+-        return;
++        return false;
+     };
+-    for item in session
+-        .search(&attributes(service, Some(name)))
+-        .unwrap_or_default()
+-    {
+-        if let Ok(item) = proxy(&session.connection, item.as_str(), "Item") {
+-            let _ = item.call::<_, _, OwnedObjectPath>("Delete", &());
+-        }
++    let query = attributes(service, Some(name));
++    let Ok((mut items, locked)) = session.search_items(&query) else {
++        return false;
++    };
++    if !locked.is_empty() {
++        let Ok(unlocked) = session.unlock(&locked) else {
++            return false;
++        };
++        items.extend(unlocked);
++    }
++    for item in &items {
++        let _ = session.delete_item(item);
++    }
++    match session.search_items(&query) {
++        Ok((items, locked)) => items.is_empty() && locked.is_empty(),
++        Err(_) => false,
+     }
+ }
+ 
+diff --git a/crates/winc-app/src/credentials/windows.rs b/crates/winc-app/src/credentials/windows.rs
+index 380bedae9..a942a5076 100644
+--- a/crates/winc-app/src/credentials/windows.rs
++++ b/crates/winc-app/src/credentials/windows.rs
+@@ -5,7 +5,7 @@
+ use std::mem::MaybeUninit;
+ use std::ptr::null_mut;
+ 
+-use windows_sys::Win32::Foundation::FILETIME;
++use windows_sys::Win32::Foundation::{ERROR_NOT_FOUND, FILETIME, GetLastError};
+ use windows_sys::Win32::Security::Credentials::{
+     CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC, CREDENTIALW, CredDeleteW, CredEnumerateW,
+     CredFree, CredReadW, CredWriteW,
+@@ -78,10 +78,16 @@ pub(super) fn set(service: &str, name: &str, secret: &str) -> bool {
+     unsafe { CredWriteW(&credential, 0) != 0 }
+ }
+ 
+-pub(super) fn delete(service: &str, name: &str) {
++pub(super) fn delete(service: &str, name: &str) -> bool {
+     let target = target(service, name);
+     // SAFETY: `target` 以 NUL 结尾。
+-    unsafe { CredDeleteW(target.as_ptr(), CRED_TYPE_GENERIC, 0) };
++    let deleted = unsafe { CredDeleteW(target.as_ptr(), CRED_TYPE_GENERIC, 0) != 0 };
++    if deleted {
++        return true;
++    }
++    // SAFETY: `CredDeleteW` 返回失败后立即读取当前线程的错误码。
++    let error = unsafe { GetLastError() };
++    error == ERROR_NOT_FOUND
+ }
+ 
+ pub(super) fn names(service: &str) -> Vec<String> {
 diff --git a/crates/winc-app/src/view/editor/places.rs b/crates/winc-app/src/view/editor/places.rs
-index 254f852ce..904a21928 100644
+index 254f852ce..76f6b6ac9 100644
 --- a/crates/winc-app/src/view/editor/places.rs
 +++ b/crates/winc-app/src/view/editor/places.rs
-@@ -1,8 +1,8 @@
- //! 位置浮窗：在名字上转到定义（多处定义）、在定义上转到定义（用法）、列出书签时，挂在光标所在
+@@ -2,7 +2,7 @@
  //! 名字旁边的卡片。
  //!
--//! 卡片分标题行（名字、发起查找的文件、数量、「在底部显示」）、列表（文件图标、文件名、行号和
+ //! 卡片分标题行（名字、发起查找的文件、数量、「在底部显示」）、列表（文件图标、文件名、行号和
 -//! 该行代码，名字铺查找结果的琥珀色底）和底栏（选中项的完整路径和行号）。
-+//! 卡片分标题行（名字、发起查找的文件、数量）、列表（文件图标、文件名、行号和
 +//! 该行代码，名字铺查找结果的琥珀色底）、选中处周围的代码和底栏（选中项的完整路径和行号）。
  //!
  //! 出现时从名字那一侧滑出并淡入，关掉时原地淡出（`Picker::places_in`、`Picker::places_out`）；
@@ -1638,10 +2033,9 @@ index 254f852ce..904a21928 100644
  
  use super::*;
  use crate::app::editor::definition::{Place, Places, PlacesKind};
--use crate::app::{Focus, PICKER_ICON_X, PICKER_ROW, PICKER_TEXT_X, PickerPart, PlacesGhost};
 +use crate::app::hits::SearchPreview;
 +use crate::app::workspace::search_dialog::preview::Preview;
-+use crate::app::{Focus, PICKER_ICON_X, PICKER_ROW, PICKER_TEXT_X, PlacesGhost};
+ use crate::app::{Focus, PICKER_ICON_X, PICKER_ROW, PICKER_TEXT_X, PickerPart, PlacesGhost};
 +use crate::view::workspace::search_dialog::draw_context;
  use winc_layout::PickerParts;
  
@@ -1780,51 +2174,11 @@ index 254f852ce..904a21928 100644
  
 -/// 绘制标题行：左侧是名字和查找的种类、发起查找的文件，右侧是数量和「在底部显示」；有筛选文字
 -/// 时数量左边是筛选胶囊。
-+/// 绘制标题行：左侧是名字和查找的种类、发起查找的文件，右侧是数量。有筛选文字时数量左边是
-+/// 筛选胶囊。
++/// 绘制标题行：左侧是名字和查找的种类、发起查找的文件，右侧是数量和「在底部显示」；有筛选
++/// 文字时数量左边是筛选胶囊。
  ///
  /// 返回筛选文字的光标矩形。
  fn draw_header(
-@@ -189,24 +222,8 @@ fn draw_header(
-             .sum();
-         format!("{shown} / {}", places_count(places))
-     };
--    let dock = crate::app::workspace::picker::places_dock_button(bar);
--    let hovered = app.pointer.hover == Hover::PickerPart(PickerPart::DockPlaces);
--    draw_button(frame, p, dock, bar, hovered, false);
--    let kind = app
--        .overlays
--        .picker
--        .places
--        .as_ref()
--        .map(|places| places.kind);
--    icons::panel(
--        frame,
--        center(dock),
--        app.result_tab_right(kind),
--        p.text_muted,
--        dock,
--    );
-     let count_w = frame.measure(Font::ui(app.fonts.ui_small), &count);
--    let count_x = dock.x - 8.0 - count_w;
-+    let count_x = bar.right() - PICKER_ICON_X - count_w;
-     ui_text_small(frame, app, count_x, bar, &count, p.text_dim, bar);
- 
-     // 筛选：有输入时是一枚胶囊（放大镜 + 文字 + 光标）。没有输入时什么也不绘制，直接打字即可。
-diff --git a/crates/winc-app/src/view/overlays.rs b/crates/winc-app/src/view/overlays.rs
-index e51f7ad6e..7f8fa3d76 100644
---- a/crates/winc-app/src/view/overlays.rs
-+++ b/crates/winc-app/src/view/overlays.rs
-@@ -143,9 +143,6 @@ fn draw_picker_card(app: &mut App, frame: &mut Frame<'_>) {
-         if let Some(caret) = super::editor::places::draw_live(app, frame, rect) {
-             app.ime.cursor = Some(caret);
-         }
--        let bar = crate::app::workspace::picker::picker_parts(app, rect).bar;
--        let dock = crate::app::workspace::picker::places_dock_button(bar);
--        app.hits.picker_parts = vec![(dock, crate::app::PickerPart::DockPlaces)];
-         return;
-     }
- 
 diff --git a/crates/winc-app/src/view/settings.rs b/crates/winc-app/src/view/settings.rs
 index fe8852580..59a8879bf 100644
 --- a/crates/winc-app/src/view/settings.rs
@@ -1855,7 +2209,7 @@ index fe8852580..59a8879bf 100644
 -    format!("{}{tail}", "•".repeat(8))
 -}
 diff --git a/crates/winc-app/src/view/workspace/search_dialog.rs b/crates/winc-app/src/view/workspace/search_dialog.rs
-index abc5e8027..50b87460c 100644
+index abc5e8027..3451ff8a9 100644
 --- a/crates/winc-app/src/view/workspace/search_dialog.rs
 +++ b/crates/winc-app/src/view/workspace/search_dialog.rs
 @@ -6,6 +6,7 @@ use winc_syntax::Token;
@@ -1895,26 +2249,7 @@ index abc5e8027..50b87460c 100644
                  ))
              })
          })
-@@ -307,17 +307,12 @@ fn dock_tip(app: &App) -> String {
-     format!("{name}{}{key}", winc_layout::TIP_KEY)
- }
- 
--/// 返回对话框、底部面板「搜索」标签和位置浮窗中悬停处的提示：按钮的名称和快捷键，「目录」是
-+/// 返回对话框和底部面板「搜索」标签中悬停处的提示：按钮的名称和快捷键，「目录」是
- /// 目录的相对路径。
- pub(in crate::view) fn tooltip(app: &App, frame: &mut Frame<'_>) -> Option<(Rect, String)> {
-     use winc_keymap::{KeyCode, Mods, Os, Stroke};
-     use winc_layout::{SearchButton, TIP_KEY};
-     let part = match app.pointer.hover {
--        Hover::PickerPart(crate::app::PickerPart::DockPlaces) => {
--            let rect = (app.hits.picker_parts.iter())
--                .find(|(_, part)| *part == crate::app::PickerPart::DockPlaces)?;
--            return Some((rect.0, dock_tip(app)));
--        }
-         Hover::SearchDock(DialogPart::Option(i)) => {
-             let button = [SearchButton::Case, SearchButton::Word, SearchButton::Regex][i];
-             return Some((app.docked_parts()?.options[i], button.label()));
-@@ -400,7 +395,7 @@ pub(in crate::view) fn draw_dock(app: &mut App, frame: &mut Frame<'_>) {
+@@ -400,7 +400,7 @@ pub(in crate::view) fn draw_dock(app: &mut App, frame: &mut Frame<'_>) {
      let Some(dock) = app.docked_parts() else {
          return;
      };
@@ -1923,7 +2258,7 @@ index abc5e8027..50b87460c 100644
      let card = app.results_card();
      let row = dock.summary;
      match app.search_dialog.places.as_ref() {
-@@ -434,7 +429,7 @@ pub(in crate::view) fn draw_dock(app: &mut App, frame: &mut Frame<'_>) {
+@@ -434,7 +434,7 @@ pub(in crate::view) fn draw_dock(app: &mut App, frame: &mut Frame<'_>) {
              let divider = Rect::new(dock.preview.x, dock.preview.y, 1.0, dock.preview.h);
              frame.rect_clipped(divider, 0.0, p.separator, card);
              let place = places.items.get(d.selected)?;
@@ -1932,7 +2267,7 @@ index abc5e8027..50b87460c 100644
              // 第一行与列表的第一行在同一高度上居中。
              let lead =
                  crate::app::PICKER_PAD + (crate::app::PICKER_ROW - app.fonts.line_height) / 2.0;
-@@ -446,14 +441,13 @@ pub(in crate::view) fn draw_dock(app: &mut App, frame: &mut Frame<'_>) {
+@@ -446,14 +446,13 @@ pub(in crate::view) fn draw_dock(app: &mut App, frame: &mut Frame<'_>) {
              );
              frame.within(dock.preview, |frame| {
                  let len = d.lens.get(d.selected).copied();
@@ -1948,7 +2283,7 @@ index abc5e8027..50b87460c 100644
                  ))
              })
          })
-@@ -712,16 +706,21 @@ fn summary(app: &App) -> (String, Color) {
+@@ -712,16 +711,21 @@ fn summary(app: &App) -> (String, Color) {
  /// 在预览区 `area` 中绘制选中处周围的几行：左侧是行号，选中的一行铺底色、匹配铺琥珀色底；
  /// 返回代码区域的几何，横向滚动和滑块用（见 [`SearchPreview`]）。
  ///
@@ -1975,7 +2310,7 @@ index abc5e8027..50b87460c 100644
      let p = &*app.palette;
      let line_h = app.fonts.line_height;
      let top = area.y + PREVIEW_PAD;
-@@ -768,7 +767,7 @@ fn draw_context(
+@@ -768,7 +772,7 @@ fn draw_context(
          }
          _ => 0.0,
      };
@@ -1985,7 +2320,7 @@ index abc5e8027..50b87460c 100644
      for (k, text) in lines.iter().enumerate() {
          let n = first + k;
 diff --git a/crates/winc-i18n/locales/en-US/settings.ftl b/crates/winc-i18n/locales/en-US/settings.ftl
-index 751f77467..012a4bd7e 100644
+index 751f77467..2fcd70bdd 100644
 --- a/crates/winc-i18n/locales/en-US/settings.ftl
 +++ b/crates/winc-i18n/locales/en-US/settings.ftl
 @@ -397,7 +397,7 @@ settings-ai-base-url-default = Official URL
@@ -1997,8 +2332,16 @@ index 751f77467..012a4bd7e 100644
  settings-ai-protocol = API Protocol
  settings-ai-protocol-desc = Interface format of requests and responses
  settings-ai-model = Model
+@@ -881,6 +881,7 @@ settings-plugin-secret-not-set = Not set
+ settings-plugin-secret-unavailable = The system credential store isn’t available.
+ settings-plugin-secret-clear = Clear
+ settings-plugin-secret-save-failed = Couldn’t save “{ $title }” to the system credential store.
++settings-plugin-secret-clear-failed = Couldn’t clear “{ $title }” from the system credential store.
+ settings-plugin-enable = Turn On { $name }?
+ settings-plugin-enable-button = Turn On
+ settings-plugin-permission-detail = This plugin can start programs with your account and run commands on connected hosts.
 diff --git a/crates/winc-i18n/locales/zh-CN/settings.ftl b/crates/winc-i18n/locales/zh-CN/settings.ftl
-index 8d5dc60a2..b28d2fd90 100644
+index 8d5dc60a2..04f5504ea 100644
 --- a/crates/winc-i18n/locales/zh-CN/settings.ftl
 +++ b/crates/winc-i18n/locales/zh-CN/settings.ftl
 @@ -397,7 +397,7 @@ settings-ai-base-url-default = 官方地址
@@ -2010,8 +2353,16 @@ index 8d5dc60a2..b28d2fd90 100644
  settings-ai-protocol = 接口协议
  settings-ai-protocol-desc = 请求与响应采用的接口格式
  settings-ai-model = 模型
+@@ -872,6 +872,7 @@ settings-plugin-secret-not-set = 未设置
+ settings-plugin-secret-unavailable = 系统凭据存储不可用。
+ settings-plugin-secret-clear = 清除
+ settings-plugin-secret-save-failed = 无法将「{ $title }」保存到系统凭据存储。
++settings-plugin-secret-clear-failed = 无法从系统凭据存储中清除「{ $title }」。
+ settings-plugin-enable = 要开启「{ $name }」吗？
+ settings-plugin-enable-button = 开启
+ settings-plugin-permission-detail = 此插件可以以当前用户的身份启动程序，并在已连接的主机上运行命令。
 diff --git a/crates/winc-i18n/locales/zh-Hant/settings.ftl b/crates/winc-i18n/locales/zh-Hant/settings.ftl
-index 26e7a47c3..94f308e80 100644
+index 26e7a47c3..0249d53bb 100644
 --- a/crates/winc-i18n/locales/zh-Hant/settings.ftl
 +++ b/crates/winc-i18n/locales/zh-Hant/settings.ftl
 @@ -397,7 +397,7 @@ settings-ai-base-url-default = 官方地址
@@ -2023,6 +2374,14 @@ index 26e7a47c3..94f308e80 100644
  settings-ai-protocol = 介面協議
  settings-ai-protocol-desc = 請求與回應採用的介面格式
  settings-ai-model = 模型
+@@ -872,6 +872,7 @@ settings-plugin-secret-not-set = 未設定
+ settings-plugin-secret-unavailable = 系統憑據儲存不可用。
+ settings-plugin-secret-clear = 清除
+ settings-plugin-secret-save-failed = 無法將「{ $title }」儲存到系統憑據儲存。
++settings-plugin-secret-clear-failed = 無法從系統憑據儲存中清除「{ $title }」。
+ settings-plugin-enable = 要開啟「{ $name }」嗎？
+ settings-plugin-enable-button = 開啟
+ settings-plugin-permission-detail = 此外掛可以以目前使用者的身份啟動程式，並在已連線的主機上執行命令。
 diff --git a/crates/winc-layout/src/overlays.rs b/crates/winc-layout/src/overlays.rs
 index 1c4132ab4..8b73af42a 100644
 --- a/crates/winc-layout/src/overlays.rs
