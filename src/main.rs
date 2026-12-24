@@ -22,6 +22,10 @@ fn main() -> impl std::process::Termination {
             let mut root = platform::Root::of::<nibloom::App>()
                 .app_id("dev.nibloom.app")
                 .app_info_json(include_str!("../nsh.json"));
+            #[cfg(target_os = "macos")]
+            {
+                root = root.url_schemes([nsh_core::file_type::FILE_SCHEME]);
+            }
             let channel = winc_config::update::channel();
             let asset_base = std::env::current_exe()
                 .ok()

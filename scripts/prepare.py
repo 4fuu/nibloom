@@ -26,10 +26,8 @@ if subprocess.run(["git", "-C", checkout, "cat-file", "-e", rev]).returncode:
     git("fetch", "--depth=1", source["git"], rev)
 git("config", "core.autocrlf", "false")
 git("checkout", "-qf", "--detach", rev)
-git("apply", "--index", root / "scripts/nibloom.patch")
-git("apply", "--index", root / "scripts/zh-Hant.patch")
-git("apply", "--index", root / "scripts/window-privacy.patch")
-git("apply", "--index", root / "scripts/pinyin.patch")
+for patch in ("nibloom", "zh-Hant", "window-privacy", "pinyin", "finder"):
+    git("apply", "--index", root / "scripts" / f"{patch}.patch")
 
 for crate in ("winc-app", "winc-layout"):
     manifest = checkout / "crates" / crate / "Cargo.toml"

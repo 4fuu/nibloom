@@ -13,6 +13,12 @@ use winc_config::update::Channel;
 #[component]
 pub fn App() -> impl IntoElement {
     winc_backend::remote::forbid_blocking();
+    #[cfg(target_os = "macos")]
+    spawn(async {
+        loop {
+            winc_app::open_files(next_open_files().await);
+        }
+    });
     let (config, _) = winc_config::Config::load();
     let channel = winc_config::update::channel();
     match channel {

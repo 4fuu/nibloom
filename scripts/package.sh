@@ -27,10 +27,19 @@ if [[ $target == macos-arm64 ]]; then
   plutil -insert CFBundleExecutable -string nibloom "$plist"
   plutil -insert CFBundlePackageType -string APPL "$plist"
   plutil -insert NSHighResolutionCapable -bool YES "$plist"
+  documents=$(jq -c '.fileTypes | map({
+    CFBundleTypeName: .name,
+    CFBundleTypeRole: (if .role == "editor" then "Editor" else "Viewer" end),
+    CFBundleTypeExtensions: .extensions,
+    CFBundleTypeMIMETypes: .mimeTypes,
+    LSItemContentTypes: .contentTypes,
+    LSHandlerRank: "Alternate"
+  } | map_values(select(. != null)))' nsh.json)
+  plutil -insert CFBundleDocumentTypes -json "$documents" "$plist"
 fi
 
 mkdir -p "$resources/nsh/assets"
-jq '{id, name, version, build}' nsh.json > "$resources/nsh/app.json"
+jq '{id, name, version, build, fileTypes}' nsh.json > "$resources/nsh/app.json"
 jq '.updater + {id, name, version, build}' nsh.json > "$resources/nsh/assets/nsh-updater.json"
 cp assets/icon.svg "$resources/nsh/assets/"
 cp LICENSE NOTICE "$resources/"

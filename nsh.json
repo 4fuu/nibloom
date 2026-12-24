@@ -7,5 +7,34 @@
   "build": 6,
   "nsh": ">=0.11",
   "rust": ".",
-  "root": "App"
+  "root": "App",
+  "fileTypes": [
+    {
+      "name": "Text and Source Code",
+      "extensions": [
+        "txt", "text", "md", "markdown", "mdx", "rst", "adoc", "org",
+        "log", "csv", "tsv", "json", "jsonc", "json5", "ndjson", "toml", "yaml", "yml",
+        "xml", "ini", "cfg", "conf", "env", "properties",
+        "html", "htm", "xhtml", "css", "scss", "sass", "less", "styl",
+        "js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx", "vue", "svelte", "astro",
+        "py", "pyi", "pyw", "rb", "erb", "rake", "php", "lua", "pl", "pm", "r", "jl",
+        "rs", "go", "java", "kt", "kts", "scala", "groovy", "gradle",
+        "c", "h", "cc", "cpp", "cxx", "hh", "hpp", "hxx", "m", "mm", "cs", "fs", "fsx", "vb",
+        "swift", "dart", "zig", "nim", "ex", "exs", "erl", "hrl", "hs", "lhs", "ml", "mli",
+        "clj", "cljs", "cljc", "edn", "lisp", "el", "scm",
+        "sh", "bash", "zsh", "fish", "ksh", "csh", "ps1", "psm1", "bat", "cmd",
+        "sql", "graphql", "gql", "proto", "thrift",
+        "diff", "patch", "cmake", "mk", "nix", "tf", "hcl"
+      ],
+      "contentTypes": ["public.text", "public.source-code"],
+      "mimeTypes": ["text/plain"],
+      "role": "editor"
+    },
+    {
+      "name": "Folder",
+      "contentTypes": ["public.folder"],
+      "mimeTypes": ["inode/directory"],
+      "role": "viewer"
+    }
+  ]
 }
