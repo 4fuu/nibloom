@@ -2637,3 +2637,76 @@ where
         }
     }
 }
+
+#[cfg(test)]
+fn drain_window_events(rx: &mut UnboundedReceiver<InternalEvent>) -> Vec<WindowEvent> {
+    let mut events = Vec::new();
+    while let Ok(InternalEvent::WindowEvent { event, .. }) = rx.try_recv() {
+        events.push(event);
+    }
+    events
+}
+
+#[test]
+fn file_drop_events_emit_each_local_item_in_order_and_skip_other_urls() {
+    let host = LoopShared::new();
+    let shared = host.ensure_main_window();
+    let mut rx = host.take_internal_rx().expect("internal receiver");
+    let (uris, expected): (Vec<String>, Vec<std::path::PathBuf>) = if cfg!(windows) {
+        (
+            vec![
+                "file:///C:/Users/%E4%B8%AD%E6%96%87%20dir/%E6%96%87%E4%BB%B6.txt".to_owned(),
+                "https://example.com/file".to_owned(),
+                "file://server/share/a.txt".to_owned(),
+                "file:///C:/Users/folder".to_owned(),
+                "file:///C:/Users/second%20file.md".to_owned(),
+                "file:///C:/bad%2".to_owned(),
+            ],
+            vec![
+                std::path::PathBuf::from(r"C:\Users\中文 dir\文件.txt"),
+                std::path::PathBuf::from(r"C:\Users\folder"),
+                std::path::PathBuf::from(r"C:\Users\second file.md"),
+            ],
+        )
+    } else {
+        (
+            vec![
+                "file:///tmp/%E4%B8%AD%E6%96%87%20dir/%E6%96%87%E4%BB%B6.txt".to_owned(),
+                "https://example.com/file".to_owned(),
+                "file://server/share/a.txt".to_owned(),
+                "file:///tmp/folder".to_owned(),
+                "file:///tmp/second%20file.md".to_owned(),
+                "file:///tmp/bad%2".to_owned(),
+            ],
+            vec![
+                std::path::PathBuf::from("/tmp/中文 dir/文件.txt"),
+                std::path::PathBuf::from("/tmp/folder"),
+                std::path::PathBuf::from("/tmp/second file.md"),
+            ],
+        )
+    };
+
+    let mut drag = FileDragEvent::default();
+    drag.uris = uris.clone();
+    shared.handle_file_drag_enter(&drag);
+    assert_eq!(
+        drain_window_events(&mut rx),
+        expected
+            .iter()
+            .cloned()
+            .map(WindowEvent::HoveredFile)
+            .collect::<Vec<_>>()
+    );
+
+    let mut drop = FileDropEvent::default();
+    drop.uris = uris;
+    shared.handle_file_drop(&drop);
+    assert_eq!(
+        drain_window_events(&mut rx),
+        expected
+            .iter()
+            .cloned()
+            .map(WindowEvent::DroppedFile)
+            .collect::<Vec<_>>()
+    );
+}
