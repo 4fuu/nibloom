@@ -53,6 +53,20 @@ jobs:
           prefix-key: v1-release
           cache-bin: false
       - run: cargo +stable build --locked --release -p nibloom -p winc-pty --bins
+      - name: Build the offline WSL server from the pinned Winc sources
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
+        run: |
+          rustup target add --toolchain stable x86_64-unknown-linux-musl
+          git -C .upstream worktree add --detach "$RUNNER_TEMP/winc" HEAD
+          (
+            cd "$RUNNER_TEMP/winc"
+            cargo +stable build --locked --release -p winc-server --target x86_64-unknown-linux-musl
+          )
+          cp "$RUNNER_TEMP/winc/target/x86_64-unknown-linux-musl/release/winc-server" target/release/winc-server-Linux-x86_64
+          file target/release/winc-server-Linux-x86_64 | grep 'ELF 64-bit.*x86-64.*static'
       - if: runner.os == 'Windows'
         shell: pwsh
         run: |

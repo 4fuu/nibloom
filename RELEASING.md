@@ -22,7 +22,7 @@ gh release download "$tag" -R 4fuu/nibloom
 sha256sum -c SHA256SUMS
 ```
 
-Inspect all three archives for the editor, `nibloom-pty`, licenses and notices. Check Windows for `conpty.dll` and `OpenConsole.exe`. Launch the packaged editor with a file on each available platform. Distinguish a successful build from a tested desktop session.
+Inspect all three archives for the editor, `nibloom-pty`, licenses and notices. Check Windows for `conpty.dll`, `OpenConsole.exe` and `winc-server-Linux-x86_64` beside `nibloom.exe`. Open a folder in a fresh x64 WSL distribution offline and verify that a file saved in the editor appears inside the distribution. Launch the packaged editor with a file on each available platform. Distinguish a successful build from a tested desktop session.
 
 Verify `latest.json` names the intended GitHub repository, version, platform archives, byte sizes and SHA-256 hashes. NSH uses the GitHub HTTPS feed, without a separate manifest signing key. Each archive must contain one top-level app directory with `nsh/app.json` and `nsh/assets/nsh-updater.json` (under `Contents/Resources` on macOS). The Windows ZIP no longer includes `target/package` above that directory. After changing `assets/icon.svg`, regenerate the Windows and Mac icons with `uv run --with resvg-py --with pillow scripts/icons.py` before building.
 

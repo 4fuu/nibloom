@@ -41,7 +41,7 @@ for file in shims/*/NOTICE shims/*/LICENSE-* assets/fonts/*-OFL.txt; do
 done
 
 if [[ $target == windows-x64 ]]; then
-  cp target/release/{nibloom.exe,nibloom-pty.exe,OpenConsole.exe,conpty.dll} "$bin/"
+  cp target/release/{nibloom.exe,nibloom-pty.exe,OpenConsole.exe,conpty.dll,winc-server-Linux-x86_64} "$bin/"
   (cd target/package && 7z a -tzip "../../dist/$name.zip" "$name")
 else
   cp target/release/{nibloom,nibloom-pty} "$bin/"
