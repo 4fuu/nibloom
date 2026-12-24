@@ -213,6 +213,12 @@ unsafe fn apply_canvas(config: *mut c_void) {
     }
 }
 
+pub(crate) const SPACE_MARK: &str = "x";
+
+pub(crate) fn hangs(text: &str) -> bool {
+    text.ends_with(|c: char| c.is_whitespace() && !nsh_core::TextLineBreak::is_mandatory(c))
+}
+
 /// Measures `text` on a line as NSH's canvas lays it out, without the integer
 /// ceiling of the NSH text engine's `measureText`. Uses a PangoFT2 map on
 /// this thread, like NSH's engine, so measuring never touches the main
@@ -280,15 +286,13 @@ pub(crate) fn measure_text(font_css: &str, text: &str) -> Option<f32> {
             let (_, logical) = layout.extents();
             logical.width() as f32 / pango::SCALE as f32
         };
-        let hangs = text
-            .ends_with(|c: char| c.is_whitespace() && !nsh_core::TextLineBreak::is_mandatory(c));
-        if !hangs {
+        if !hangs(text) {
             return Some(width(text));
         }
-        let mut marked = String::with_capacity(text.len() + 1);
+        let mut marked = String::with_capacity(text.len() + SPACE_MARK.len());
         marked.push_str(text);
-        marked.push('x');
-        Some((width(&marked) - width("x")).max(0.0))
+        marked.push_str(SPACE_MARK);
+        Some((width(&marked) - width(SPACE_MARK)).max(0.0))
     })
 }
 

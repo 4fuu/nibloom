@@ -1445,7 +1445,55 @@ impl FontSystem {
         self.0.borrow_mut().measure_inner(font, &text[range])
     }
 
-    fn for_each_advance(&self, font: Font, text: &str, mut emit: impl FnMut(Range<usize>, f32)) {
+    fn for_each_advance(&self, font: Font, text: &str, emit: impl FnMut(Range<usize>, f32)) {
+        #[cfg(target_os = "linux")]
+        if text.contains(['\n', '\r', '\u{2028}', '\u{2029}'])
+            && crate::canvas_fonts::configured()
+            && self.0.borrow().nsh_ready_for(font)
+        {
+            // Pango reports the widest line. Canvas adds letter spacing to the whole run.
+            let plain = font.letter_spacing(0.0);
+            let mark = self.measure(plain, crate::canvas_fonts::SPACE_MARK);
+            let mut widest = 0.0_f32;
+            let mut previous = 0.0;
+            let mut count = 0;
+            let mut emit = emit;
+            let mut advance = |range: Range<usize>, width: f32| {
+                count += text[range.clone()].chars().count();
+                let next = width + (count - 1) as f32 * font.letter_spacing;
+                emit(range, next - previous);
+                previous = next;
+            };
+            let mut start = 0;
+            let breaks = text.grapheme_indices(true).filter(|(_, g)| {
+                matches!(*g, "\n" | "\r" | "\r\n" | "\u{2028}" | "\u{2029}")
+            });
+            for (end, separator) in breaks.chain(std::iter::once((text.len(), ""))) {
+                let line = &text[start..end];
+                let mut x = 0.0;
+                self.run_advances(plain, line, |range, width| {
+                    x += width;
+                    let floor = if crate::canvas_fonts::hangs(&line[range.clone()]) {
+                        widest - mark
+                    } else {
+                        widest
+                    };
+                    advance(start + range.start..start + range.end, floor.max(x));
+                });
+                if !separator.is_empty() {
+                    let after = end + separator.len();
+                    let full = &text[start..after];
+                    widest = widest.max(self.0.borrow_mut().measure_uncached(plain, full));
+                    advance(end..after, widest);
+                    start = after;
+                }
+            }
+            return;
+        }
+        self.run_advances(font, text, emit);
+    }
+
+    fn run_advances(&self, font: Font, text: &str, mut emit: impl FnMut(Range<usize>, f32)) {
         // Keep shaping context across windows without measuring and caching every growing prefix.
         const WINDOW: usize = 128;
         let mut inner = self.0.borrow_mut();
@@ -1995,6 +2043,23 @@ mod tests {
             "{}",
             system.css_font(Font::ui(13.0), 1.0)
         );
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn multiline_prefixes_keep_the_widest_line_until_the_next_line_overtakes_it() {
+        let _stable_fonts = FONT_REGISTRATION.read().unwrap();
+        let system = FontSystem::new(&FontSet::default()).unwrap();
+        let font = Font::ui(14.0).letter_spacing(0.25);
+        let text = format!("WWWW\r\na b\u{2028}{}\u{2029}a\tZ", "a".repeat(160));
+        let advances = system.advances(font, &text);
+        let mut x = 0.0;
+        let mut iter = advances.into_iter();
+        for (start, cluster) in text.grapheme_indices(true) {
+            x += iter.by_ref().take(cluster.chars().count()).sum::<f32>();
+            let expected = system.measure(font, &text[..start + cluster.len()]);
+            assert!((x - expected).abs() < 0.01, "byte {start}: {x} vs {expected}");
+        }
     }
 
     #[test]
