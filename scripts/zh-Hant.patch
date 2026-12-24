@@ -1,5 +1,5 @@
 diff --git a/crates/winc-app/src/app/git/commit/generate.rs b/crates/winc-app/src/app/git/commit/generate.rs
-index 1a3fc9c..ab534d6 100644
+index 1a3fc9ce7..ab534d6cd 100644
 --- a/crates/winc-app/src/app/git/commit/generate.rs
 +++ b/crates/winc-app/src/app/git/commit/generate.rs
 @@ -190,6 +190,7 @@ impl App {
@@ -11,7 +11,7 @@ index 1a3fc9c..ab534d6 100644
              }
              .to_owned()
 diff --git a/crates/winc-app/src/app/settings/choices.rs b/crates/winc-app/src/app/settings/choices.rs
-index 2ef8dd6..8511811 100644
+index 2ef8dd68e..8511811c0 100644
 --- a/crates/winc-app/src/app/settings/choices.rs
 +++ b/crates/winc-app/src/app/settings/choices.rs
 @@ -164,13 +164,7 @@ impl App {
@@ -30,10 +30,10 @@ index 2ef8dd6..8511811 100644
                          return None;
                      }
 diff --git a/crates/winc-app/src/lib.rs b/crates/winc-app/src/lib.rs
-index 7f0e417..65e6a2b 100644
+index 6aa549ad9..019f9a196 100644
 --- a/crates/winc-app/src/lib.rs
 +++ b/crates/winc-app/src/lib.rs
-@@ -769,8 +769,8 @@ pub(crate) fn set_external_locale(
+@@ -774,8 +774,8 @@ pub(crate) fn set_external_locale(
  
  /// 返回汉字字形所用的语言，按界面语言决定。
  ///
@@ -44,7 +44,7 @@ index 7f0e417..65e6a2b 100644
  pub(crate) fn cjk_language() -> Option<&'static str> {
      if winc_i18n::external_tag().is_some_and(|tag| winc_i18n::Locale::is_traditional_chinese(&tag))
      {
-@@ -778,6 +778,7 @@ pub(crate) fn cjk_language() -> Option<&'static str> {
+@@ -783,6 +783,7 @@ pub(crate) fn cjk_language() -> Option<&'static str> {
      }
      match current_locale() {
          winc_i18n::Locale::ZhCn => Some("zh-cn"),
@@ -53,7 +53,7 @@ index 7f0e417..65e6a2b 100644
      }
  }
 diff --git a/crates/winc-app/src/macos/window.rs b/crates/winc-app/src/macos/window.rs
-index d0962bc..9c9cda0 100644
+index d0962bc79..9c9cda017 100644
 --- a/crates/winc-app/src/macos/window.rs
 +++ b/crates/winc-app/src/macos/window.rs
 @@ -521,6 +521,7 @@ pub fn sync_apple_languages(choice: &winc_i18n::LocaleChoice) {
@@ -65,7 +65,7 @@ index d0962bc..9c9cda0 100644
                  let Some(lang) = ns_string(tag) else {
                      return;
 diff --git a/crates/winc-app/src/shell_integration/registry.rs b/crates/winc-app/src/shell_integration/registry.rs
-index 2cf2eed..d1dd633 100644
+index 2cf2eeddc..d1dd63365 100644
 --- a/crates/winc-app/src/shell_integration/registry.rs
 +++ b/crates/winc-app/src/shell_integration/registry.rs
 @@ -365,10 +365,11 @@ pub(super) struct Menu<'a> {
@@ -95,7 +95,7 @@ index 2cf2eed..d1dd633 100644
      }
  }
 diff --git a/crates/winc-app/src/shell_integration/tests.rs b/crates/winc-app/src/shell_integration/tests.rs
-index 192f2a8..35cc8a8 100644
+index 192f2a8b2..35cc8a856 100644
 --- a/crates/winc-app/src/shell_integration/tests.rs
 +++ b/crates/winc-app/src/shell_integration/tests.rs
 @@ -80,6 +80,18 @@ fn menu() -> Menu<'static> {
@@ -119,7 +119,7 @@ index 192f2a8..35cc8a8 100644
      let mut registry = Fake::default().with_machine_menu();
 diff --git a/crates/winc-i18n/locales/zh-Hant/commands.ftl b/crates/winc-i18n/locales/zh-Hant/commands.ftl
 new file mode 100644
-index 0000000..7443348
+index 000000000..7443348dc
 --- /dev/null
 +++ b/crates/winc-i18n/locales/zh-Hant/commands.ftl
 @@ -0,0 +1,533 @@
@@ -658,7 +658,7 @@ index 0000000..7443348
 +completion-kind-snippet = 程式碼片段
 diff --git a/crates/winc-i18n/locales/zh-Hant/common.ftl b/crates/winc-i18n/locales/zh-Hant/common.ftl
 new file mode 100644
-index 0000000..369fd97
+index 000000000..369fd97ba
 --- /dev/null
 +++ b/crates/winc-i18n/locales/zh-Hant/common.ftl
 @@ -0,0 +1,99 @@
@@ -763,10 +763,10 @@ index 0000000..369fd97
 +net-invalid = 收到的內容無效
 diff --git a/crates/winc-i18n/locales/zh-Hant/config.ftl b/crates/winc-i18n/locales/zh-Hant/config.ftl
 new file mode 100644
-index 0000000..2c9d4ae
+index 000000000..09408cdda
 --- /dev/null
 +++ b/crates/winc-i18n/locales/zh-Hant/config.ftl
-@@ -0,0 +1,300 @@
+@@ -0,0 +1,303 @@
 +## 讀取設定檔時發現的問題。
 +
 +config-read-failed = 無法讀取設定檔（{ $error }），已使用預設設定
@@ -795,7 +795,10 @@ index 0000000..2c9d4ae
 +config-run-read-failed = 無法讀取（{ $error }），已忽略
 +config-run-unsupported-key = 不支援欄位 { $key }，已忽略
 +config-run-duplicate-name = 設定名「{ $name }」重複，已忽略後一項
-+config-run-template-note = 每項需要 name 和 command；args、cwd、env 為可選項。
++config-run-depends-order-invalid = dependsOrder 的值只能是 parallel 或 sequence，已忽略
++config-run-unknown-dependency = dependsOn 參照的設定「{ $name }」不存在
++config-run-dependency-cycle = dependsOn 存在循環依賴：{ $cycle }
++config-run-template-note = 每項需要 name 和 command（或 dependsOn）；args、cwd、env、dependsOrder 為可選項。
 +config-debug-template-note = 偵錯設定的每項需要 name 和 type。移除行首的斜線即可使用這個範例。
 +config-debug-draft-build = <建置帶有偵錯資訊的程式的命令>
 +config-debug-draft-program = <建置出的程式的路徑>
@@ -1069,7 +1072,7 @@ index 0000000..2c9d4ae
 +config-move-options = 移動伺服器選項
 diff --git a/crates/winc-i18n/locales/zh-Hant/debug.ftl b/crates/winc-i18n/locales/zh-Hant/debug.ftl
 new file mode 100644
-index 0000000..f471c8c
+index 000000000..f471c8ccc
 --- /dev/null
 +++ b/crates/winc-i18n/locales/zh-Hant/debug.ftl
 @@ -0,0 +1,38 @@
@@ -1113,7 +1116,7 @@ index 0000000..f471c8c
 +debug-empty-output = 尚無輸出
 diff --git a/crates/winc-i18n/locales/zh-Hant/editor.ftl b/crates/winc-i18n/locales/zh-Hant/editor.ftl
 new file mode 100644
-index 0000000..0c88e0e
+index 000000000..0c88e0e00
 --- /dev/null
 +++ b/crates/winc-i18n/locales/zh-Hant/editor.ftl
 @@ -0,0 +1,329 @@
@@ -1448,7 +1451,7 @@ index 0000000..0c88e0e
 +editor-unlock-preview = 啟用編輯
 diff --git a/crates/winc-i18n/locales/zh-Hant/format.ftl b/crates/winc-i18n/locales/zh-Hant/format.ftl
 new file mode 100644
-index 0000000..ae4397c
+index 000000000..ae4397c5f
 --- /dev/null
 +++ b/crates/winc-i18n/locales/zh-Hant/format.ftl
 @@ -0,0 +1,181 @@
@@ -1635,10 +1638,10 @@ index 0000000..ae4397c
 +format-install-note-xmllint = macOS 已預裝 xmllint。
 diff --git a/crates/winc-i18n/locales/zh-Hant/git.ftl b/crates/winc-i18n/locales/zh-Hant/git.ftl
 new file mode 100644
-index 0000000..1bdcc8d
+index 000000000..2c087dba1
 --- /dev/null
 +++ b/crates/winc-i18n/locales/zh-Hant/git.ftl
-@@ -0,0 +1,888 @@
+@@ -0,0 +1,889 @@
 +## Git 命令列：查詢、執行和讀取結果
 +
 +git-unavailable-not-installed = 未找到 Git，請安裝 Git 或在設定中指定 Git 程式
@@ -2126,17 +2129,18 @@ index 0000000..1bdcc8d
 +git-diff-title = { $name } · 差異
 +git-diff-title-changes = { $name } · 更改
 +git-diff-title-staged = { $name } · 暫存的更改
-+git-diff-submodule = 「{ $name }」是子模組，不顯示差異
 +git-diff-head-unreadable = 無法讀取「{ $name }」在上次提交中的版本：{ $error }
 +git-diff-index-unreadable = 無法讀取「{ $name }」在暫存區中的版本：{ $error }
 +git-diff-too-large = 「{ $name }」過大，不顯示差異
 +git-diff-binary = 「{ $name }」是二進位制檔案，不顯示差異
++git-diff-directory = 「{ $name }」是目錄，不顯示差異
 +git-image-diff-missing = 此版本中沒有這張圖片
 +git-image-diff-read-failed = 無法讀取圖片：{ $error }
 +git-image-diff-zoom = 切換符合窗格與原始尺寸
 +git-diff-identical = 「{ $name }」與上次提交時相同
 +git-diff-line-endings-only = 「{ $name }」與上次提交時只有換行符不同
 +git-diff-side-worktree-deleted = 工作區 · 已刪除
++git-diff-side-worktree-missing = 工作區 · 不存在
 +git-diff-side-head-missing = HEAD · 檔案不存在
 +git-diff-side-index = 暫存區
 +git-diff-side-index-missing = 暫存區 · 檔案不存在
@@ -2529,10 +2533,10 @@ index 0000000..1bdcc8d
 +git-log-repositories-count = { $count } 個儲存庫
 diff --git a/crates/winc-i18n/locales/zh-Hant/lsp.ftl b/crates/winc-i18n/locales/zh-Hant/lsp.ftl
 new file mode 100644
-index 0000000..06d81a8
+index 000000000..bbafd2a1c
 --- /dev/null
 +++ b/crates/winc-i18n/locales/zh-Hant/lsp.ftl
-@@ -0,0 +1,109 @@
+@@ -0,0 +1,110 @@
 +## 狀態列。狀態項寫作「名稱 · 狀態」，尚未確定伺服器時名稱為「語言伺服器」。
 +
 +lsp-idle = 語言伺服器 · 未啟動
@@ -2595,6 +2599,7 @@ index 0000000..06d81a8
 +lsp-typescript-no-tsserver = TypeScript 7 不再提供「typescript-language-server」所需的 tsserver.js。請在專案中或全域性安裝 typescript 7 以使用它自帶的語言伺服器（「tsc --lsp --stdio」），或安裝 5.x 或 6.x 版本的 typescript
 +lsp-vue-typescript-missing = Vue 的指令碼功能需要「typescript-language-server」，請先安裝
 +lsp-vue-typescript-7 = Vue 的指令碼功能需要「typescript-language-server」與 5.x 或 6.x 版本的 typescript，TypeScript 7 的語言伺服器無法載入 Vue 外掛
++lsp-vue-typescript-old = Vue 的指令碼功能需要 TypeScript { $required }+（專案目前為 { $found }）；請升級 TypeScript 或在 typescript-language-server 的初始化選項中設定「tsserver.path」
 +lsp-vue-plugin-missing = 未找到「@vue/typescript-plugin」，請重新安裝「@vue/language-server」
 +
 +## 設定頁中的命令狀態。
@@ -2644,7 +2649,7 @@ index 0000000..06d81a8
 +lsp-install-with-terminal = 啟用終端機並安裝
 diff --git a/crates/winc-i18n/locales/zh-Hant/menu.ftl b/crates/winc-i18n/locales/zh-Hant/menu.ftl
 new file mode 100644
-index 0000000..28b86ea
+index 000000000..28b86ea82
 --- /dev/null
 +++ b/crates/winc-i18n/locales/zh-Hant/menu.ftl
 @@ -0,0 +1,310 @@
@@ -2960,7 +2965,7 @@ index 0000000..28b86ea
 +menu-md-block-callout-caution = 注意
 diff --git a/crates/winc-i18n/locales/zh-Hant/preview.ftl b/crates/winc-i18n/locales/zh-Hant/preview.ftl
 new file mode 100644
-index 0000000..3ed7083
+index 000000000..3ed70839e
 --- /dev/null
 +++ b/crates/winc-i18n/locales/zh-Hant/preview.ftl
 @@ -0,0 +1,195 @@
@@ -3161,10 +3166,10 @@ index 0000000..3ed7083
 +preview-tool-link = 連結
 diff --git a/crates/winc-i18n/locales/zh-Hant/settings.ftl b/crates/winc-i18n/locales/zh-Hant/settings.ftl
 new file mode 100644
-index 0000000..ace4e00
+index 000000000..26e7a47c3
 --- /dev/null
 +++ b/crates/winc-i18n/locales/zh-Hant/settings.ftl
-@@ -0,0 +1,1151 @@
+@@ -0,0 +1,1153 @@
 +## 設定卡片。
 +
 +settings-language = 介面語言
@@ -3396,6 +3401,7 @@ index 0000000..ace4e00
 +settings-diff-indent-heuristic = 按縮排切分差異
 +settings-status-bar = 狀態列
 +settings-full-tab-names = 完整顯示檔名
++settings-tab-bar-navigation = 後退與前進按鈕
 +settings-close-tab-on-double-click = 雙擊關閉分頁
 +settings-rename-on-tab-click = 單擊分頁時重新命名
 +settings-new-file-on-double-click = 雙擊分頁列新建檔案
@@ -3656,6 +3662,7 @@ index 0000000..ace4e00
 +settings-diff-indent-heuristic-desc = 按縮排把純新增、純刪除挪到更自然的程式碼塊邊界，與 git 的 --indent-heuristic 一致
 +settings-status-bar-desc = 在視窗底部顯示游標位置、編碼、分支等
 +settings-full-tab-names-desc = 分頁顯示完整的檔名，不截短
++settings-tab-bar-navigation-desc = 在分頁列左側顯示後退和前進按鈕
 +settings-close-tab-on-double-click-desc = 雙擊分頁將其關閉，不再用於保留預覽分頁
 +settings-rename-on-tab-click-desc = 單擊目前分頁時重新命名其檔案。分頁選單中的「重新命名…」仍然可用
 +settings-new-file-on-double-click-desc = 雙擊分頁列的空白處新建未命名檔案，不再縮放視窗
@@ -4318,7 +4325,7 @@ index 0000000..ace4e00
 +settings-plugin-dialog-palette = { $name }：{ $title }
 diff --git a/crates/winc-i18n/locales/zh-Hant/terminal.ftl b/crates/winc-i18n/locales/zh-Hant/terminal.ftl
 new file mode 100644
-index 0000000..9847051
+index 000000000..9847051f3
 --- /dev/null
 +++ b/crates/winc-i18n/locales/zh-Hant/terminal.ftl
 @@ -0,0 +1,124 @@
@@ -4448,10 +4455,10 @@ index 0000000..9847051
 +terminal-git-editor-new-only = 已開啟的終端機仍使用原來的 git 編輯器
 diff --git a/crates/winc-i18n/locales/zh-Hant/workspace.ftl b/crates/winc-i18n/locales/zh-Hant/workspace.ftl
 new file mode 100644
-index 0000000..76832a7
+index 000000000..fe5715e28
 --- /dev/null
 +++ b/crates/winc-i18n/locales/zh-Hant/workspace.ftl
-@@ -0,0 +1,626 @@
+@@ -0,0 +1,628 @@
 +## 通用
 +
 +workspace-open-folder-first = 請先開啟一個目錄
@@ -4857,6 +4864,8 @@ index 0000000..76832a7
 +workspace-picker-no-workspace-symbols = 沒有執行中的語言伺服器提供工作區符號
 +workspace-picker-folders-placeholder = 按名稱或路徑查詢…
 +workspace-picker-languages-placeholder = 選擇語言…
++workspace-project-icon-title = 變更專案圖示
++workspace-project-icon-choose-file = 選擇圖片…
 +workspace-picker-wsl-placeholder = 選擇 WSL 發行版…
 +workspace-picker-notices-placeholder = 篩選提示…
 +workspace-picker-folders-new-window = { $platform ->
@@ -5079,7 +5088,7 @@ index 0000000..76832a7
 +workspace-picker-snippets-placeholder = 搜尋程式碼片段
 +workspace-picker-no-matching-snippets = 沒有匹配的程式碼片段
 diff --git a/crates/winc-i18n/src/catalog.rs b/crates/winc-i18n/src/catalog.rs
-index 1aed609..4e8125e 100644
+index 1aed609e6..4e8125e2a 100644
 --- a/crates/winc-i18n/src/catalog.rs
 +++ b/crates/winc-i18n/src/catalog.rs
 @@ -11,6 +11,8 @@ macro_rules! catalog {
@@ -5100,7 +5109,7 @@ index 1aed609..4e8125e 100644
      };
      FILES.iter().copied().zip(sources.iter().copied())
 diff --git a/crates/winc-i18n/src/locale.rs b/crates/winc-i18n/src/locale.rs
-index 4478994..64bde34 100644
+index 44789946c..64bde340b 100644
 --- a/crates/winc-i18n/src/locale.rs
 +++ b/crates/winc-i18n/src/locale.rs
 @@ -8,16 +8,18 @@ use unic_langid::LanguageIdentifier;
@@ -5191,7 +5200,7 @@ index 4478994..64bde34 100644
      ];
  
 diff --git a/crates/winc-i18n/src/tests.rs b/crates/winc-i18n/src/tests.rs
-index 76fc56b..106b786 100644
+index 76fc56b2a..106b786e9 100644
 --- a/crates/winc-i18n/src/tests.rs
 +++ b/crates/winc-i18n/src/tests.rs
 @@ -105,11 +105,27 @@ fn every_message_formats_without_errors() {
