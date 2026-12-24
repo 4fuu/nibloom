@@ -640,10 +640,7 @@ impl Window {
     /// NSH points), and this method sends it to the window's content task,
     /// which updates the canvas painter on the engine thread.
     pub fn present_drawing(&self, drawing: nsh_core::canvas::Drawing) {
-        let queued = crate::nsh::present_stats::enabled().then(std::time::Instant::now);
-        let _ = self
-            .shared
-            .send(WindowControl::Present { drawing, queued });
+        let _ = self.shared.send(WindowControl::Present(drawing));
     }
 
     /// Finishes `painter` and presents its drawing (see [`Self::present_drawing`]).

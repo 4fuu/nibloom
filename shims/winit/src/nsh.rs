@@ -800,67 +800,8 @@ fn size_to_points(size: dpi::Size, scale: f64) -> NshSize<Points> {
     )
 }
 
-pub(crate) mod present_stats {
-    use super::*;
-    use std::sync::LazyLock;
-
-    static ENABLED: LazyLock<bool> = LazyLock::new(|| {
-        std::env::var_os("NIBLOOM_RENDER_STATS").is_some_and(|v| v != "0" && v != "false")
-    });
-    static PENDING: AtomicU64 = AtomicU64::new(0);
-    static PEAK: AtomicU64 = AtomicU64::new(0);
-    static COUNT: AtomicU64 = AtomicU64::new(0);
-    static DELAY_NS: AtomicU64 = AtomicU64::new(0);
-    static MAX_NS: AtomicU64 = AtomicU64::new(0);
-
-    pub(crate) fn enabled() -> bool {
-        *ENABLED
-    }
-
-    pub(crate) fn sent() {
-        if !*ENABLED {
-            return;
-        }
-        let now = PENDING.fetch_add(1, Ordering::Relaxed) + 1;
-        PEAK.fetch_max(now, Ordering::Relaxed);
-    }
-
-    pub(crate) fn dropped() {
-        if !*ENABLED {
-            return;
-        }
-        PENDING.fetch_sub(1, Ordering::Relaxed);
-    }
-
-    pub(crate) fn consumed(queued: Option<Instant>) {
-        if !*ENABLED {
-            return;
-        }
-        PENDING.fetch_sub(1, Ordering::Relaxed);
-        if let Some(queued) = queued {
-            let ns = queued.elapsed().as_nanos() as u64;
-            DELAY_NS.fetch_add(ns, Ordering::Relaxed);
-            MAX_NS.fetch_max(ns, Ordering::Relaxed);
-        }
-        let count = COUNT.fetch_add(1, Ordering::Relaxed) + 1;
-        if count % 100 == 0 {
-            let delay_ns = DELAY_NS.swap(0, Ordering::Relaxed);
-            let max_ns = MAX_NS.swap(0, Ordering::Relaxed);
-            let peak = PEAK.swap(PENDING.load(Ordering::Relaxed), Ordering::Relaxed);
-            eprintln!(
-                "nibloom-present count={count} queue_peak={peak} enqueue_to_consume_avg_ms={:.3} max_ms={:.3}",
-                delay_ns as f64 / 1e6 / 100.0,
-                max_ns as f64 / 1e6,
-            );
-        }
-    }
-}
-
 pub(crate) enum WindowControl {
-    Present {
-        drawing: nsh_core::canvas::Drawing,
-        queued: Option<Instant>,
-    },
+    Present(nsh_core::canvas::Drawing),
     Configure(WindowInit),
     SetTitle(String),
     SetVisible(bool),
@@ -1054,13 +995,7 @@ impl WindowShared {
         if self.closed.load(Ordering::Acquire) {
             return;
         }
-        let present = matches!(&control, WindowControl::Present { .. });
-        if present {
-            present_stats::sent();
-        }
-        if self.control_tx.send(control).is_err() && present {
-            present_stats::dropped();
-        }
+        let _ = self.control_tx.send(control);
     }
 
     pub(crate) fn take_control_rx(&self) -> Option<UnboundedReceiver<WindowControl>> {
@@ -2202,8 +2137,7 @@ async fn window_control_task(
     };
     while let Some(control) = rx.recv().await {
         match control {
-            WindowControl::Present { drawing, queued } => {
-                present_stats::consumed(queued);
+            WindowControl::Present(drawing) => {
                 painter_signal.set(Painter::from(drawing));
             }
             WindowControl::Configure(init) => {

@@ -703,6 +703,7 @@ dependencies = [
  "nsh-core",
  "nsh-platform-macos",
  "pangocairo",
+ "png",
  "skrifa",
  "tiny-skia",
  "unicode-segmentation",

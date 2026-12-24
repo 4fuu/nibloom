@@ -311,16 +311,10 @@ impl<'a> Frame<'a> {
 
     pub(crate) fn finish(self) -> FrameEnd {
         if let Some(painter) = self.painter {
-            let scene_ops = self.pending.len() as u64;
-            let started = crate::stats::start();
             let painter = nsh_sink::replay(
                 painter, &self.pending, self.fonts, self.target_factor, self.scale, self.bounds,
             );
-            let replay_ns = crate::stats::elapsed_ns(started);
-            let drawing = painter.finish();
-            let canvas_ops = drawing.ops.len() as u64;
-            crate::stats::record_frame(scene_ops, replay_ns, canvas_ops);
-            FrameEnd::Nsh(drawing)
+            FrameEnd::Nsh(painter.finish())
         } else {
             FrameEnd::Cpu(self.cpu)
         }
@@ -1502,7 +1496,6 @@ pub(crate) enum FrameEnd {
 }
 
 fn scale_alpha(rgba: &[u8], opacity: f32) -> Arc<[u8]> {
-    let started = crate::stats::start();
     let mut out: Arc<[u8]> = Arc::from(rgba);
     if !(opacity >= 1.0) {
         let pixels = Arc::get_mut(&mut out).expect("new image buffer is unique");
@@ -1510,7 +1503,6 @@ fn scale_alpha(rgba: &[u8], opacity: f32) -> Arc<[u8]> {
             px[3] = (f32::from(px[3]) * opacity).round() as u8;
         }
     }
-    crate::stats::image_copy(rgba.len() as u64, crate::stats::elapsed_ns(started));
     out
 }
 
