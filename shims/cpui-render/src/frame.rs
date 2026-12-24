@@ -3,8 +3,6 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use unicode_segmentation::UnicodeSegmentation;
-
 use crate::cpu::CpuCanvas;
 use crate::geometry::{pixel_round, round_half_up, IntRect};
 use crate::nsh_sink;
@@ -1197,27 +1195,13 @@ impl<'a> Frame<'a> {
     /// Returns the advance of each of `chars` in one run.
     pub fn advances(&mut self, font: Font, chars: &[char]) -> Vec<f32> {
         let text: String = chars.iter().collect();
-        let mut out = vec![0.0; chars.len()];
-        let mut previous = 0.0f32;
-        let mut char_start = 0usize;
-        for (start, cluster) in text.grapheme_indices(true) {
-            let next = start + cluster.len();
-            let prefix = self.fonts.measure(font, &text[..next]);
-            if char_start < out.len() {
-                out[char_start] = prefix - previous;
-            }
-            previous = prefix;
-            char_start += cluster.chars().count();
-        }
-        out
+        self.fonts.advances(font, &text)
     }
 
     /// Returns one advance per character in the byte range.
     pub fn advances_in(&mut self, font: Font, text: &str, range: Range<usize>) -> Vec<f32> {
         validate_range(text, &range);
-        let slice = &text[range.clone()];
-        let chars: Vec<char> = slice.chars().collect();
-        self.advances(font, &chars)
+        self.fonts.advances(font, &text[range])
     }
 
     /// Returns how far the ink of `c` reaches above and below the baseline.

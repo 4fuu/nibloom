@@ -1441,25 +1441,53 @@ impl FontSystem {
         self.0.borrow_mut().measure_inner(font, &text[range])
     }
 
-    /// Passes the clusters of `text` to `each`, left to right.
-    pub fn clusters(&self, font: Font, text: &str, dir: Direction, mut each: impl FnMut(TextCluster)) {
+    fn for_each_advance(&self, font: Font, text: &str, mut emit: impl FnMut(Range<usize>, f32)) {
+        // Keep shaping context across windows without measuring and caching every growing prefix.
+        const WINDOW: usize = 128;
         let mut inner = self.0.borrow_mut();
-        let mut clusters: Vec<(Range<usize>, f32, f32)> = Vec::new();
-        let mut cursor = 0usize;
-        let mut previous = 0.0f32;
-        while cursor < text.len() {
-            let rest = &text[cursor..];
-            let len = rest.graphemes(true).next().map_or(0, str::len);
-            if len == 0 {
-                break;
+        let mut base = 0;
+        let mut overlap = 0;
+        let mut previous = 0.0;
+        for (start, grapheme) in text.grapheme_indices(true) {
+            let end = start + grapheme.len();
+            if overlap == base && start - base >= WINDOW / 2 {
+                overlap = start;
             }
-            let range = cursor..cursor + len;
-            cursor += len;
-            let prefix = inner.measure_inner(font, &text[..cursor]);
-            clusters.push((range, previous, prefix));
+            if end - base > WINDOW {
+                if end - overlap > WINDOW {
+                    overlap = start;
+                }
+                base = overlap;
+                previous = inner.measure_inner(font, &text[base..start]);
+            }
+            let prefix = inner.measure_inner(font, &text[base..end]);
+            let mut width = prefix - previous;
+            if start == base && start != 0 && font.letter_spacing.is_finite() {
+                width += font.letter_spacing;
+            }
+            emit(start..end, width);
             previous = prefix;
         }
-        drop(inner);
+    }
+
+    pub(crate) fn advances(&self, font: Font, text: &str) -> Vec<f32> {
+        let mut widths = Vec::with_capacity(text.len());
+        self.for_each_advance(font, text, |range, width| {
+            widths.push(width);
+            widths.extend(text[range].chars().skip(1).map(|_| 0.0));
+        });
+        widths
+    }
+
+    /// Passes the clusters of `text` to `each`, left to right.
+    pub fn clusters(&self, font: Font, text: &str, dir: Direction, mut each: impl FnMut(TextCluster)) {
+        let mut clusters = Vec::new();
+        let mut previous = 0.0;
+        self.for_each_advance(font, text, |range, width| {
+            let end = previous + width;
+            clusters.push((range, previous, end));
+            previous = end;
+        });
         let rtl = dir.is_rtl();
         if rtl {
             let total = previous;
@@ -1948,6 +1976,36 @@ mod tests {
             "{}",
             system.css_font(Font::ui(13.0), 1.0)
         );
+    }
+
+    #[test]
+    fn long_runs_keep_graphemes_spacing_and_visual_order() {
+        let _stable_fonts = FONT_REGISTRATION.read().unwrap();
+        let system = FontSystem::new(&FontSet::default()).unwrap();
+        let font = Font::ui(16.0).letter_spacing(1.25);
+        let text = format!("{}AVe\u{301}中a{}Z", "x".repeat(127), "\u{301}".repeat(90));
+        let advances = system.advances(font, &text);
+        assert_eq!(advances.len(), text.chars().count());
+        let mut ranges = Vec::new();
+        let mut offset = 0;
+        for (start, cluster) in text.grapheme_indices(true) {
+            let end = start + cluster.len();
+            let expected =
+                system.measure(font, &text[..end]) - system.measure(font, &text[..start]);
+            assert!((advances[offset] - expected).abs() < 0.01, "byte {start}");
+            let next = offset + cluster.chars().count();
+            assert!(advances[offset + 1..next].iter().all(|&w| w == 0.0));
+            offset = next;
+            ranges.push(start..end);
+        }
+        let mut x = 0.0;
+        system.clusters(font, &text, Direction::Rtl, |cluster| {
+            assert_eq!(Some(cluster.range), ranges.pop());
+            assert!(cluster.rtl && (cluster.x - x).abs() < 0.01);
+            x += cluster.width;
+        });
+        assert!(ranges.is_empty());
+        assert!((x - system.measure(font, &text)).abs() < 0.01);
     }
 
     #[test]
