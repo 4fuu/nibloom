@@ -70,7 +70,7 @@ cargo check --workspace --all-targets --locked
 cargo test --workspace --locked
 ```
 
-The [platform notes](PLATFORM.md) cover the event loop, input methods and macOS limitations. Always on Top and dragging files out of the editor are unavailable. Windows does not support dropping files into the editor. See [Releasing Nibloom](RELEASING.md) for packaging and release checks.
+The [platform notes](PLATFORM.md) cover the event loop, input methods, file drops and macOS limitations. Always on Top and dragging files out of the editor are unavailable. See [Releasing Nibloom](RELEASING.md) for packaging and release checks.
 
 ## License
 

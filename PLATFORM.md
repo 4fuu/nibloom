@@ -19,6 +19,17 @@ app root (`src/lib.rs`) sets it there too. Without it, work on remote files
 runs inline on the engine thread and the window stops responding until the
 host answers.
 
+## File drops
+
+Files and folders dragged from Explorer on Windows arrive through NSH's OLE
+drop target as local `file:` URLs. The winit shim converts each URL into an
+absolute native path before emitting `DroppedFile`, so Winc receives `C:\...`
+rather than `/C:/...`. Encoded names, spaces, Chinese names, folders and
+multiple dropped items are preserved in order, and the same conversion applies
+to POSIX paths on Linux and macOS. The shim accepts only local `file:` URLs
+(empty host or `localhost`); web links, other schemes, remote hosts and
+malformed URLs are ignored.
+
 ## Font features
 
 Nibloom reads Winc's `editor.fontFeatures` and `terminal.fontFeatures` settings,

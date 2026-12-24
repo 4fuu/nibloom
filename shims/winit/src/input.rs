@@ -321,33 +321,66 @@ fn touch_phase(phase: NshTouchPhase) -> TouchPhase {
     }
 }
 
-fn file_path(uri: &str) -> Option<std::path::PathBuf> {
-    let rest = uri.strip_prefix("file://")?;
-    let path = if let Some(after_localhost) = rest.strip_prefix("localhost/") {
-        format!("/{after_localhost}")
-    } else if rest.starts_with('/') {
-        rest.to_owned()
-    } else {
+/// Decodes a local `file://` URI to its percent-decoded path bytes.
+///
+/// Non-file schemes, remote hosts (including Windows UNC hosts), queries,
+/// fragments, NUL bytes and malformed escapes are rejected.
+fn local_file_uri_path(uri: &str) -> Option<Vec<u8>> {
+    let (scheme, rest) = uri.split_once("://")?;
+    if !scheme.eq_ignore_ascii_case("file") {
         return None;
-    };
-    let bytes = path.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while index < bytes.len() {
-        if bytes[index] == b'%' && index + 2 < bytes.len() {
-            let hi = (bytes[index + 1] as char).to_digit(16);
-            let lo = (bytes[index + 2] as char).to_digit(16);
-            if let (Some(hi), Some(lo)) = (hi, lo) {
-                out.push((hi * 16 + lo) as u8);
-                index += 3;
-                continue;
-            }
-        }
-        out.push(bytes[index]);
-        index += 1;
     }
-    let decoded = String::from_utf8_lossy(&out).into_owned();
-    Some(std::path::PathBuf::from(decoded))
+    let slash = rest.find('/')?;
+    let (host, path) = rest.split_at(slash);
+    if !host.is_empty() && !host.eq_ignore_ascii_case("localhost") {
+        return None;
+    }
+    if path.contains(['#', '?']) {
+        return None;
+    }
+    let raw = path.as_bytes();
+    let mut bytes = Vec::with_capacity(raw.len());
+    let mut index = 0;
+    while index < raw.len() {
+        if raw[index] == b'%' {
+            let hex = raw.get(index + 1..index + 3)?;
+            let hi = (hex[0] as char).to_digit(16)?;
+            let lo = (hex[1] as char).to_digit(16)?;
+            bytes.push((hi * 16 + lo) as u8);
+            index += 3;
+        } else {
+            bytes.push(raw[index]);
+            index += 1;
+        }
+    }
+    (!bytes.contains(&0)).then_some(bytes)
+}
+
+#[cfg(windows)]
+fn file_path(uri: &str) -> Option<std::path::PathBuf> {
+    windows_file_path(uri)
+}
+
+#[cfg(unix)]
+fn file_path(uri: &str) -> Option<std::path::PathBuf> {
+    use std::os::unix::ffi::OsStringExt;
+    let bytes = local_file_uri_path(uri)?;
+    Some(std::path::PathBuf::from(std::ffi::OsString::from_vec(bytes)))
+}
+
+#[cfg(any(windows, test))]
+fn windows_file_path(uri: &str) -> Option<std::path::PathBuf> {
+    let decoded = String::from_utf8(local_file_uri_path(uri)?).ok()?;
+    // NSH's Windows OLE target writes drive paths as `file:///C:/...`.
+    let path = decoded.strip_prefix('/')?;
+    let bytes = path.as_bytes();
+    if bytes.len() < 3 || !bytes[0].is_ascii_alphabetic() || bytes[1] != b':' || bytes[2] != b'/' {
+        return None;
+    }
+    let mut path = path.replace('/', "\\");
+    let drive = path[..1].to_ascii_uppercase();
+    path.replace_range(..1, &drive);
+    Some(std::path::PathBuf::from(path))
 }
 
 impl WindowShared {
@@ -678,5 +711,129 @@ impl WindowShared {
                 self.emit_window_event(WindowEvent::DroppedFile(path));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    #[test]
+    fn windows_file_paths_are_absolute_native_paths() {
+        let cases = [
+            ("file:///C:/Users/me/notes.txt", r"C:\Users\me\notes.txt"),
+            ("file:///c:/Users/Me/notes.txt", r"C:\Users\Me\notes.txt"),
+            (
+                "file://localhost/C:/Users/me/notes.txt",
+                r"C:\Users\me\notes.txt",
+            ),
+            (
+                "file://LOCALHOST/C%3A/Users/me/notes.txt",
+                r"C:\Users\me\notes.txt",
+            ),
+            (
+                "file:///C:/Users/%E4%B8%AD%E6%96%87%20dir/%E6%96%87%E4%BB%B6.txt",
+                r"C:\Users\中文 dir\文件.txt",
+            ),
+            (
+                "file:///C:/Users/中文 dir/文件.txt",
+                r"C:\Users\中文 dir\文件.txt",
+            ),
+            (
+                "file:///C:/Users/me/a%23b%25c%3Fd.txt",
+                r"C:\Users\me\a#b%c?d.txt",
+            ),
+            (
+                "file:///C:/Users/As%20df/folder/",
+                r"C:\Users\As df\folder\",
+            ),
+            ("file:///C:/", r"C:\"),
+            (
+                "file:///D:/Program%20Files/Tool/%E6%B5%8B%E8%AF%95",
+                r"D:\Program Files\Tool\测试",
+            ),
+            ("FILE:///C:/Users/me/notes.txt", r"C:\Users\me\notes.txt"),
+        ];
+        for (uri, expected) in cases {
+            assert_eq!(
+                windows_file_path(uri),
+                Some(PathBuf::from(expected)),
+                "{uri}"
+            );
+        }
+    }
+
+    #[test]
+    fn invalid_or_remote_urls_are_rejected() {
+        for uri in [
+            "https://example.com/file",
+            "http://localhost/file",
+            "javascript:alert(1)",
+            "ftp://example.com/archive.zip",
+            "file://server/share/a.txt",
+            "file://127.0.0.1/share/a.txt",
+            "file://C:/Users/me/a.txt",
+            "file://C%3A/Users/me/a.txt",
+            "file://localhost",
+            "file://",
+            "file:/tmp/a.txt",
+            "file:///missing-percent%2",
+            "file:///missing-percent%zz",
+            "file:///nul%00.txt",
+            "file:///tmp/a.txt?query",
+            "file:///tmp/a.txt#fragment",
+        ] {
+            assert!(file_path(uri).is_none(), "file_path accepted {uri}");
+            assert!(
+                windows_file_path(uri).is_none(),
+                "windows_file_path accepted {uri}"
+            );
+        }
+        for uri in [
+            "file:///C:",
+            "file:///relative",
+            "file:///",
+            "file:///C:/bad%FF",
+            "file:////server/share",
+        ] {
+            assert!(
+                windows_file_path(uri).is_none(),
+                "windows_file_path accepted {uri}"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unix_file_paths_keep_absolute_paths_and_decode_names() {
+        use std::os::unix::ffi::OsStringExt;
+
+        let cases = [
+            ("file:///tmp/notes.txt", PathBuf::from("/tmp/notes.txt")),
+            (
+                "file://localhost/tmp/notes.txt",
+                PathBuf::from("/tmp/notes.txt"),
+            ),
+            (
+                "file:///tmp/%E4%B8%AD%E6%96%87%20dir/%E6%96%87%E4%BB%B6.txt",
+                PathBuf::from("/tmp/中文 dir/文件.txt"),
+            ),
+            (
+                "file:///tmp/a%23b%25c%3Fd.txt",
+                PathBuf::from("/tmp/a#b%c?d.txt"),
+            ),
+            ("file:///tmp/folder/", PathBuf::from("/tmp/folder/")),
+            ("file:///", PathBuf::from("/")),
+        ];
+        for (uri, expected) in cases {
+            assert_eq!(file_path(uri), Some(expected), "{uri}");
+        }
+        assert_eq!(
+            file_path("file:///tmp/%FF"),
+            Some(PathBuf::from(std::ffi::OsString::from_vec(
+                b"/tmp/\xff".to_vec()
+            )))
+        );
     }
 }
