@@ -19,6 +19,17 @@ app root (`src/lib.rs`) sets it there too. Without it, work on remote files
 runs inline on the engine thread and the window stops responding until the
 host answers.
 
+## Screen capture
+
+On Windows and macOS, Settings → General → Window → Limit Screen Capture asks
+the system to exclude editor windows from screenshots and recordings. It is
+off by default. The setting (`editor.protectWindowContent`) applies to open
+windows and persists across restarts.
+
+Check the result in the tool you use before sharing your screen. On macOS 27,
+`screencapture` omitted the protected windows, but FFmpeg's AVFoundation screen
+recording still showed them. This setting does not protect files on disk.
+
 ## Font features
 
 Nibloom reads Winc's `editor.fontFeatures` and `terminal.fontFeatures` settings,
