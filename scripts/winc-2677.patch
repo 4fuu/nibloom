@@ -212,7 +212,7 @@ index cd3dcac9e..d099a98d8 100644
              ScrollTarget::CommitMessage => {
                  // 上限在绘制时按文字的行数收紧。
 diff --git a/crates/winc-app/src/app/settings.rs b/crates/winc-app/src/app/settings.rs
-index b0e1b2a8b..48da75960 100644
+index b0e1b2a8b..74680af35 100644
 --- a/crates/winc-app/src/app/settings.rs
 +++ b/crates/winc-app/src/app/settings.rs
 @@ -5,6 +5,7 @@
@@ -243,7 +243,24 @@ index b0e1b2a8b..48da75960 100644
              | SettingsPart::Action(setting @ Setting::PluginValue(..))
              | SettingsPart::Switch(setting @ Setting::PluginValue(..))
              | SettingsPart::Browse(setting @ Setting::PluginValue(..))
-@@ -895,6 +900,9 @@ impl App {
+@@ -805,11 +810,15 @@ impl App {
+         self.settings.scroll = 0.0;
+         self.settings.keyboard = false;
+         if self.settings_searching() {
+-            if let Some(&first) = self.settings_items().first() {
++            let items = self.settings_items();
++            if let Some(&first) = items.first() {
+                 let before = (self.settings.before_search).map_or(self.settings.selected, |b| b.0);
+                 self.settings.selected = first;
+                 self.settings.before_search = Some((before, first));
+             }
++            if items.contains(&Setting::AiApiKey) {
++                self.look_up_ai_api_key();
++            }
+         } else if let Some((before, first)) = self.settings.before_search.take()
+             && self.settings.selected == first
+         {
+@@ -895,6 +904,9 @@ impl App {
              self.plugin_updates_page_opened();
              self.look_up_github_token();
          }
@@ -255,10 +272,10 @@ index b0e1b2a8b..48da75960 100644
      /// 返回快捷键页当前帧的几何布局，内容按搜索框中的文字筛选。
 diff --git a/crates/winc-app/src/app/settings/ai_key.rs b/crates/winc-app/src/app/settings/ai_key.rs
 new file mode 100644
-index 000000000..d3b0dadca
+index 000000000..5a833fc8b
 --- /dev/null
 +++ b/crates/winc-app/src/app/settings/ai_key.rs
-@@ -0,0 +1,307 @@
+@@ -0,0 +1,309 @@
 +//! 模型服务的 API 密钥：保存在系统凭据存储中，不写入配置文件。
 +//!
 +//! 凭据存储中没有密钥时使用配置文件中的 `ai.apiKey`。在设置页中保存密钥后，配置文件中的明文随之
@@ -448,11 +465,10 @@ index 000000000..d3b0dadca
 +            return;
 +        }
 +        self.ai_key_task(|| {
-+            let available = credentials::available();
-+            let stored = available && credentials::has_ai_api_key();
++            let present = credentials::ai_api_key_present();
 +            AiKeyDone {
-+                available,
-+                stored,
++                available: present.is_some(),
++                stored: present.unwrap_or(false),
 +                change: AiKeyChange::None,
 +            }
 +        });
@@ -467,11 +483,14 @@ index 000000000..d3b0dadca
 +        self.settings.ai_key.stored = Some(true);
 +        self.ai_key_task(move || {
 +            let saved = credentials::save_ai_api_key(&key);
-+            let available = credentials::available();
-+            let stored = saved || (available && credentials::has_ai_api_key());
++            let present = if saved {
++                Some(true)
++            } else {
++                credentials::ai_api_key_present()
++            };
 +            AiKeyDone {
-+                available,
-+                stored,
++                available: saved || present.is_some(),
++                stored: present == Some(true),
 +                change: if saved {
 +                    AiKeyChange::Saved
 +                } else {
@@ -649,10 +668,10 @@ index 1f17ad6aa..93ace9e2f 100644
  mod plugins;
 diff --git a/crates/winc-app/src/app/snapshot/settings/ai_key.rs b/crates/winc-app/src/app/snapshot/settings/ai_key.rs
 new file mode 100644
-index 000000000..2a83b97c2
+index 000000000..e60a38f98
 --- /dev/null
 +++ b/crates/winc-app/src/app/snapshot/settings/ai_key.rs
-@@ -0,0 +1,250 @@
+@@ -0,0 +1,386 @@
 +//! AI 页中的「API 密钥」：保存到系统凭据存储，兼容配置文件中的 `ai.apiKey`。
 +
 +use std::sync::{Mutex, PoisonError};
@@ -674,6 +693,7 @@ index 000000000..2a83b97c2
 +fn reset_ai_store() {
 +    credentials::fail_ai_writes_for_test(false);
 +    credentials::fail_ai_deletes_for_test(false);
++    credentials::fail_ai_query_for_test(false);
 +    credentials::lock_ai_for_test(false);
 +    credentials::forget_ai_api_key();
 +}
@@ -778,7 +798,7 @@ index 000000000..2a83b97c2
 +        effective(app.config.ai_api_key.clone()).as_deref(),
 +        Some(stored)
 +    );
-+    assert!(credentials::has_ai_api_key());
++    assert_eq!(credentials::ai_api_key_present(), Some(true));
 +    assert_eq!(app.config.ai_api_key.as_deref(), Some(legacy));
 +    let saved = Config::load_from(&path).0;
 +    assert_eq!(saved.ai_api_key.as_deref(), Some(legacy));
@@ -788,11 +808,11 @@ index 000000000..2a83b97c2
 +    let expected = t!("settings-plugin-secret-clear-failed", title = t!("settings-ai-api-key"));
 +    assert_eq!(app.notices.text(), Some(expected.as_str()));
 +
-+    // 密钥锁定且拒绝解锁时查询看不到条目；清除失败仍保留已保存状态，不显示未设置，
++    // 密钥锁定且拒绝解锁时仍能查到它已保存；清除失败保留已保存状态，不显示未设置，
 +    // 也不立刻再次查询而触发解锁提示。
 +    credentials::fail_ai_deletes_for_test(false);
 +    credentials::lock_ai_for_test(true);
-+    assert!(!credentials::has_ai_api_key());
++    assert_eq!(credentials::ai_api_key_present(), Some(true));
 +    app.notices.clear();
 +    app.settings_reset(row);
 +    assert_eq!(
@@ -804,13 +824,12 @@ index 000000000..2a83b97c2
 +    assert_eq!(Config::load_from(&path).0.ai_api_key.as_deref(), Some(legacy));
 +    assert_eq!(app.notices.kind(), Some(NoticeKind::Error));
 +    credentials::lock_ai_for_test(false);
-+    assert!(credentials::has_ai_api_key());
 +
 +    // 删除成功：两处的密钥都去掉，模型不变。
 +    app.notices.clear();
 +    app.settings_reset(row);
 +    assert_eq!(effective(app.config.ai_api_key.clone()), None);
-+    assert!(!credentials::has_ai_api_key());
++    assert_eq!(credentials::ai_api_key_present(), Some(false));
 +    assert_eq!(app.config.ai_api_key, None);
 +    let saved = Config::load_from(&path).0;
 +    assert_eq!(saved.ai_api_key, None);
@@ -821,7 +840,7 @@ index 000000000..2a83b97c2
 +    // 凭据存储中本来就没有密钥时，仍然可以清除配置文件中的明文。
 +    app.config.ai_api_key = Some(legacy.into());
 +    app.save_config();
-+    assert!(!credentials::has_ai_api_key());
++    assert_eq!(credentials::ai_api_key_present(), Some(false));
 +    app.settings_reset(row);
 +    assert_eq!(effective(app.config.ai_api_key.clone()), None);
 +    assert_eq!(Config::load_from(&path).0.ai_api_key, None);
@@ -900,6 +919,142 @@ index 000000000..2a83b97c2
 +    assert!(!std::fs::read_to_string(&path).unwrap().contains("replacement-test-key"));
 +    assert_eq!(app.notices.kind(), Some(NoticeKind::Error));
 +    credentials::fail_ai_writes_for_test(false);
++    reset_ai_store();
++    delete_for_test(&dir).unwrap();
++}
++
++/// 冷启动从常规页直接搜索「API 密钥」触发查询：显示已保存和清除入口，清除后变为未设置；
++/// 搜索无关项不访问凭据库。
++#[test]
++fn cold_start_search_looks_up_the_ai_key_and_clears_it() {
++    let _guard = lock_store();
++    reset_ai_store();
++    let dir = search_folder("settings-ai-key-search");
++    let path = dir.join("config.json");
++    std::fs::write(&path, r#"{"ai":{"model":"m"}}"#).unwrap();
++    let mut app = app_with(&dir, false);
++    app.config = Config::load_from(&path).0;
++    app.store.saved_config = app.config.clone();
++    app.store.config_path = Some(path.clone());
++    assert!(credentials::save_ai_api_key("stored-test-key"));
++
++    app.open_settings();
++    paint(&mut app);
++    assert_eq!(app.ai_api_key_status(), AiKeyStatus::Unknown);
++    app.focus_settings_search();
++    app.edit_field(|field| {
++        field.set_text("terminal");
++        true
++    });
++    paint(&mut app);
++    assert!(app.settings_layout().row(Setting::AiApiKey).is_none());
++    assert_eq!(app.ai_api_key_status(), AiKeyStatus::Unknown);
++
++    app.edit_field(|field| {
++        field.set_text(t!("settings-ai-api-key"));
++        true
++    });
++    assert_eq!(app.ai_api_key_status(), AiKeyStatus::Set);
++    paint(&mut app);
++    assert!(app.settings_layout().row(Setting::AiApiKey).is_some());
++    assert!(app.settings.changed.contains(&Setting::AiApiKey));
++    let (x, y) = {
++        let (_, rect) = app
++            .hits
++            .reset_links
++            .iter()
++            .find(|(setting, _)| *setting == Setting::AiApiKey)
++            .expect("clear link in search result");
++        (rect.x + rect.w / 2.0, rect.y + rect.h / 2.0)
++    };
++    click(&mut app, (x, y));
++    assert_eq!(app.ai_api_key_status(), AiKeyStatus::Unset);
++    assert_eq!(credentials::ai_api_key_present(), Some(false));
++    assert_eq!(app.config.ai_api_key, None);
++    assert!(!app.settings.changed.contains(&Setting::AiApiKey));
++    reset_ai_store();
++    delete_for_test(&dir).unwrap();
++}
++
++/// 冷启动搜索时锁定的密钥仍算已保存，不需要为显示存在性解锁；清除失败保留状态并提示。
++#[test]
++fn cold_start_search_counts_a_locked_ai_key_as_saved() {
++    let _guard = lock_store();
++    reset_ai_store();
++    let dir = search_folder("settings-ai-key-search-locked");
++    let path = dir.join("config.json");
++    std::fs::write(&path, r#"{"ai":{"model":"m"}}"#).unwrap();
++    let mut app = app_with(&dir, false);
++    app.config = Config::load_from(&path).0;
++    app.store.saved_config = app.config.clone();
++    app.store.config_path = Some(path.clone());
++    assert!(credentials::save_ai_api_key("stored-test-key"));
++    credentials::lock_ai_for_test(true);
++    assert_eq!(credentials::ai_api_key_present(), Some(true));
++
++    app.open_settings();
++    app.focus_settings_search();
++    app.edit_field(|field| {
++        field.set_text(t!("settings-ai-api-key"));
++        true
++    });
++    assert_eq!(app.ai_api_key_status(), AiKeyStatus::Set);
++    paint(&mut app);
++    assert!(app.settings.changed.contains(&Setting::AiApiKey));
++    app.notices.clear();
++    app.settings_reset(Setting::AiApiKey);
++    assert_eq!(app.ai_api_key_status(), AiKeyStatus::Set);
++    assert_eq!(app.notices.kind(), Some(NoticeKind::Error));
++    credentials::lock_ai_for_test(false);
++    reset_ai_store();
++    delete_for_test(&dir).unwrap();
++}
++
++/// 查询失败与没有保存分开：失败显示凭据存储不可用并可重试，恢复后区分未设置和已保存。
++#[test]
++fn cold_start_search_distinguishes_failed_ai_key_query_from_absent() {
++    let _guard = lock_store();
++    reset_ai_store();
++    let dir = search_folder("settings-ai-key-search-failure");
++    let path = dir.join("config.json");
++    std::fs::write(&path, r#"{"ai":{"model":"m"}}"#).unwrap();
++    let mut app = app_with(&dir, false);
++    app.config = Config::load_from(&path).0;
++    app.store.saved_config = app.config.clone();
++    app.store.config_path = Some(path.clone());
++    credentials::fail_ai_query_for_test(true);
++    app.open_settings();
++    app.focus_settings_search();
++    app.edit_field(|field| {
++        field.set_text(t!("settings-ai-api-key"));
++        true
++    });
++    assert_eq!(app.ai_api_key_status(), AiKeyStatus::Unavailable);
++    paint(&mut app);
++    assert_eq!(
++        app.ai_api_key_placeholder(),
++        t!("settings-plugin-secret-unavailable")
++    );
++    credentials::fail_ai_query_for_test(false);
++    app.settings_search_changed();
++    assert_eq!(app.ai_api_key_status(), AiKeyStatus::Unset);
++
++    assert!(credentials::save_ai_api_key("stored-test-key"));
++    let mut app = app_with(&dir, false);
++    app.config = Config::load_from(&path).0;
++    app.store.saved_config = app.config.clone();
++    app.store.config_path = Some(path.clone());
++    credentials::fail_ai_query_for_test(true);
++    app.open_settings();
++    app.focus_settings_search();
++    app.edit_field(|field| {
++        field.set_text(t!("settings-ai-api-key"));
++        true
++    });
++    assert_eq!(app.ai_api_key_status(), AiKeyStatus::Unavailable);
++    credentials::fail_ai_query_for_test(false);
++    app.settings_search_changed();
++    assert_eq!(app.ai_api_key_status(), AiKeyStatus::Set);
 +    reset_ai_store();
 +    delete_for_test(&dir).unwrap();
 +}
@@ -1737,7 +1892,7 @@ index 000000000..f15e025ca
 +    (lines, tokens, settled)
 +}
 diff --git a/crates/winc-app/src/credentials.rs b/crates/winc-app/src/credentials.rs
-index ecf900f6f..78f290838 100644
+index ecf900f6f..89e240eb7 100644
 --- a/crates/winc-app/src/credentials.rs
 +++ b/crates/winc-app/src/credentials.rs
 @@ -2,11 +2,11 @@
@@ -1755,7 +1910,7 @@ index ecf900f6f..78f290838 100644
  
  use std::borrow::Cow;
  
-@@ -46,22 +46,63 @@ mod imp {
+@@ -46,22 +46,82 @@ mod imp {
      }
  
      pub(super) fn set(service: &str, name: &str, secret: &str) -> bool {
@@ -1780,6 +1935,9 @@ index ecf900f6f..78f290838 100644
 +        std::sync::atomic::AtomicBool::new(false);
 +    #[cfg(test)]
 +    static LOCK_AI: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++    #[cfg(test)]
++    static FAIL_AI_QUERY: std::sync::atomic::AtomicBool =
++        std::sync::atomic::AtomicBool::new(false);
 +
 +    #[cfg(test)]
 +    pub(super) fn fail_ai_writes(fail: bool) {
@@ -1796,6 +1954,22 @@ index ecf900f6f..78f290838 100644
 +        LOCK_AI.store(lock, std::sync::atomic::Ordering::Relaxed);
 +    }
 +
++    #[cfg(test)]
++    pub(super) fn fail_ai_query(fail: bool) {
++        FAIL_AI_QUERY.store(fail, std::sync::atomic::Ordering::Relaxed);
++    }
++
++    pub(super) fn has(service: &str, name: &str) -> Option<bool> {
++        #[cfg(test)]
++        if service == super::AI && FAIL_AI_QUERY.load(std::sync::atomic::Ordering::Relaxed) {
++            return None;
++        }
++        if !available() {
++            return None;
++        }
++        Some(entries().contains_key(&key(service, name)))
++    }
++
 +    pub(super) fn delete(service: &str, name: &str) -> bool {
 +        #[cfg(test)]
 +        if service == super::AI
@@ -1803,10 +1977,10 @@ index ecf900f6f..78f290838 100644
 +                || LOCK_AI.load(std::sync::atomic::Ordering::Relaxed))
 +        {
 +            return false;
-         }
++        }
 +        if !available() {
 +            return false;
-+        }
+         }
 +        entries().remove(&key(service, name));
 +        true
      }
@@ -1822,7 +1996,7 @@ index ecf900f6f..78f290838 100644
          let entries = entries();
          let found = entries.keys().filter(|(owner, _)| owner == service);
          found.map(|(_, name)| name.clone()).collect()
-@@ -80,6 +121,10 @@ const PLUGIN: &str = "Nibloom Plugin";
+@@ -80,6 +140,10 @@ const PLUGIN: &str = "Nibloom Plugin";
  const GITHUB: &str = "Nibloom GitHub";
  /// GitHub 令牌的条目名。
  const GITHUB_ENTRY: &str = "token";
@@ -1833,7 +2007,7 @@ index ecf900f6f..78f290838 100644
  
  /// 一份已保存的凭据。
  #[derive(Clone, PartialEq, Eq)]
-@@ -309,6 +354,46 @@ pub(crate) fn forget_github_token() {
+@@ -309,6 +373,54 @@ pub(crate) fn forget_github_token() {
      imp::delete(GITHUB, GITHUB_ENTRY);
  }
  
@@ -1844,9 +2018,11 @@ index ecf900f6f..78f290838 100644
 +    imp::get(AI, AI_ENTRY)
 +}
 +
-+/// 是否已保存模型服务的密钥。只读取条目名，不读取内容。应在后台线程调用。
-+pub(crate) fn has_ai_api_key() -> bool {
-+    imp::names(AI).iter().any(|name| name == AI_ENTRY)
++/// 模型服务的密钥是否已保存：`Some(true)` 已保存（包括被锁住、尚未解锁的条目），
++/// `Some(false)` 确认没有保存，`None` 无法查询凭据存储。只读取条目名，不读取内容，也不触发
++/// 解锁提示。应在后台线程调用。
++pub(crate) fn ai_api_key_present() -> Option<bool> {
++    imp::has(AI, AI_ENTRY)
 +}
 +
 +/// 保存模型服务的密钥，返回是否成功。应在后台线程调用。
@@ -1871,17 +2047,23 @@ index ecf900f6f..78f290838 100644
 +    imp::fail_ai_deletes(fail);
 +}
 +
-+/// 测试中用：模拟密钥被锁住且拒绝解锁：查询看不到条目，删除也会失败。
++/// 测试中用：模拟密钥被锁住且拒绝解锁：删除会失败。
 +#[cfg(test)]
 +pub(crate) fn lock_ai_for_test(lock: bool) {
 +    imp::lock_ai(lock);
++}
++
++/// 测试中用：让模型服务密钥的存在性查询失败或恢复成功。
++#[cfg(test)]
++pub(crate) fn fail_ai_query_for_test(fail: bool) {
++    imp::fail_ai_query(fail);
 +}
 +
  /// 返回条目 `names` 涉及的地址数：同一地址的两个条目只计一次。
  fn hosts(names: &[String]) -> usize {
      let mut hosts: Vec<&str> = names
 diff --git a/crates/winc-app/src/credentials/macos.rs b/crates/winc-app/src/credentials/macos.rs
-index 8bddb8235..ead991498 100644
+index 8bddb8235..382c1d2c4 100644
 --- a/crates/winc-app/src/credentials/macos.rs
 +++ b/crates/winc-app/src/credentials/macos.rs
 @@ -5,6 +5,9 @@ use security_framework::passwords::{
@@ -1894,7 +2076,7 @@ index 8bddb8235..ead991498 100644
  pub(super) fn available() -> bool {
      true
  }
-@@ -18,8 +21,11 @@ pub(super) fn set(service: &str, name: &str, secret: &str) -> bool {
+@@ -18,20 +21,33 @@ pub(super) fn set(service: &str, name: &str, secret: &str) -> bool {
      set_generic_password(service, name, secret.as_bytes()).is_ok()
  }
  
@@ -1907,9 +2089,37 @@ index 8bddb8235..ead991498 100644
 +    }
  }
  
- pub(super) fn names(service: &str) -> Vec<String> {
+-pub(super) fn names(service: &str) -> Vec<String> {
++fn search_names(service: &str) -> Option<Vec<String>> {
+     let found = ItemSearchOptions::new()
+         .class(ItemClass::generic_password())
+         .service(service)
+         .limit(Limit::All)
+         .load_attributes(true)
+         .search()
+-        .unwrap_or_default();
+-    found
+-        .iter()
+-        .filter_map(|item| item.simplify_dict()?.remove("acct"))
+-        .collect()
++        .ok()?;
++    Some(
++        found
++            .iter()
++            .filter_map(|item| item.simplify_dict()?.remove("acct"))
++            .collect(),
++    )
++}
++
++pub(super) fn names(service: &str) -> Vec<String> {
++    search_names(service).unwrap_or_default()
++}
++
++pub(super) fn has(service: &str, name: &str) -> Option<bool> {
++    search_names(service).map(|names| names.iter().any(|found| found == name))
+ }
 diff --git a/crates/winc-app/src/credentials/secret_service.rs b/crates/winc-app/src/credentials/secret_service.rs
-index aeb194a85..af79af430 100644
+index aeb194a85..0eb03e4de 100644
 --- a/crates/winc-app/src/credentials/secret_service.rs
 +++ b/crates/winc-app/src/credentials/secret_service.rs
 @@ -35,16 +35,33 @@ impl Session {
@@ -1948,7 +2158,7 @@ index aeb194a85..af79af430 100644
      /// 解锁 `objects`，返回已解锁的对象。
      fn unlock(&self, objects: &[OwnedObjectPath]) -> zbus::Result<Vec<OwnedObjectPath>> {
          let (mut unlocked, prompt): (Vec<OwnedObjectPath>, OwnedObjectPath) =
-@@ -140,17 +157,26 @@ pub(super) fn set(service: &str, name: &str, secret: &str) -> bool {
+@@ -140,18 +157,35 @@ pub(super) fn set(service: &str, name: &str, secret: &str) -> bool {
      Session::open().is_ok_and(|session| session.create(service, name, secret).is_ok())
  }
  
@@ -1977,15 +2187,24 @@ index aeb194a85..af79af430 100644
 +    }
 +    for item in &items {
 +        let _ = session.delete_item(item);
-+    }
+     }
 +    match session.search_items(&query) {
 +        Ok((items, locked)) => items.is_empty() && locked.is_empty(),
 +        Err(_) => false,
-     }
++    }
++}
++
++pub(super) fn has(service: &str, name: &str) -> Option<bool> {
++    let session = Session::open().ok()?;
++    let (items, locked) = session
++        .search_items(&attributes(service, Some(name)))
++        .ok()?;
++    Some(!items.is_empty() || !locked.is_empty())
  }
  
+ pub(super) fn names(service: &str) -> Vec<String> {
 diff --git a/crates/winc-app/src/credentials/windows.rs b/crates/winc-app/src/credentials/windows.rs
-index 380bedae9..a942a5076 100644
+index 380bedae9..f21db1b2c 100644
 --- a/crates/winc-app/src/credentials/windows.rs
 +++ b/crates/winc-app/src/credentials/windows.rs
 @@ -5,7 +5,7 @@
@@ -1997,7 +2216,7 @@ index 380bedae9..a942a5076 100644
  use windows_sys::Win32::Security::Credentials::{
      CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC, CREDENTIALW, CredDeleteW, CredEnumerateW,
      CredFree, CredReadW, CredWriteW,
-@@ -78,10 +78,16 @@ pub(super) fn set(service: &str, name: &str, secret: &str) -> bool {
+@@ -78,25 +78,33 @@ pub(super) fn set(service: &str, name: &str, secret: &str) -> bool {
      unsafe { CredWriteW(&credential, 0) != 0 }
  }
  
@@ -2015,7 +2234,42 @@ index 380bedae9..a942a5076 100644
 +    error == ERROR_NOT_FOUND
  }
  
- pub(super) fn names(service: &str) -> Vec<String> {
+-pub(super) fn names(service: &str) -> Vec<String> {
++fn names_result(service: &str) -> Option<Vec<String>> {
+     let filter = target(service, "*");
+     let mut count = 0;
+     let mut found = MaybeUninit::<*mut *mut CREDENTIALW>::uninit();
+     // SAFETY: `filter` 以 NUL 结尾，`count`、`found` 是有效的输出指针。
+     let listed = unsafe { CredEnumerateW(filter.as_ptr(), 0, &mut count, found.as_mut_ptr()) };
+     if listed == 0 {
+-        return Vec::new();
++        // SAFETY: `CredEnumerateW` 返回失败后立即读取当前线程的错误码。
++        let error = unsafe { GetLastError() };
++        return (error == ERROR_NOT_FOUND).then_some(Vec::new());
+     }
+     // SAFETY: 调用成功时系统已写入 `found`。
+     let found = unsafe { found.assume_init() };
+     if found.is_null() {
+-        return Vec::new();
++        return Some(Vec::new());
+     }
+     let prefix = format!("{service}:");
+     // SAFETY: `found` 非空，指向 `count` 个凭据指针；非空的目标名以 NUL 结尾。
+@@ -117,5 +125,13 @@ pub(super) fn names(service: &str) -> Vec<String> {
+     };
+     // SAFETY: `found` 由 `CredEnumerateW` 分配，此后不再使用。
+     unsafe { CredFree(found.cast()) };
+-    names
++    Some(names)
++}
++
++pub(super) fn names(service: &str) -> Vec<String> {
++    names_result(service).unwrap_or_default()
++}
++
++pub(super) fn has(service: &str, name: &str) -> Option<bool> {
++    names_result(service).map(|names| names.iter().any(|found| found == name))
+ }
 diff --git a/crates/winc-app/src/view/editor/places.rs b/crates/winc-app/src/view/editor/places.rs
 index 254f852ce..76f6b6ac9 100644
 --- a/crates/winc-app/src/view/editor/places.rs
