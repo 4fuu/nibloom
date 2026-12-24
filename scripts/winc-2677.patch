@@ -1,0 +1,2077 @@
+diff --git a/crates/winc-app/src/app.rs b/crates/winc-app/src/app.rs
+index 0fc87a0d2..b4692cbf6 100644
+--- a/crates/winc-app/src/app.rs
++++ b/crates/winc-app/src/app.rs
+@@ -252,6 +252,8 @@ pub enum UserEvent {
+     PluginCommandOutput,
+     /// 凭据线程已完成插件机密设置的读写。
+     PluginSecrets(Box<plugins::secrets::SecretsDone>),
++    /// 凭据线程已完成模型服务 API 密钥的读写。
++    AiKey(settings::ai_key::AiKeyDone),
+     /// 项目根目录的名称表已读出。
+     PluginRootEntries(Box<plugins::RootEntries>),
+     /// 大文件的主选区已读出。
+diff --git a/crates/winc-app/src/app/editor/definition.rs b/crates/winc-app/src/app/editor/definition.rs
+index 156aa3c9b..ea26344b9 100644
+--- a/crates/winc-app/src/app/editor/definition.rs
++++ b/crates/winc-app/src/app/editor/definition.rs
+@@ -874,6 +874,7 @@ impl App {
+         let origin = self.relative_name();
+         self.finish_name_input();
+         self.overlays.picker.places_out = None;
++        self.overlays.picker.preview = Default::default();
+         self.jumps.name_hint = None;
+         self.overlays.picker.places_wheel = 0.0;
+         self.overlays.picker.places_in = self.clock(POPUP_IN);
+diff --git a/crates/winc-app/src/app/git/branch/picker.rs b/crates/winc-app/src/app/git/branch/picker.rs
+index 23843ca4c..12664ef08 100644
+--- a/crates/winc-app/src/app/git/branch/picker.rs
++++ b/crates/winc-app/src/app/git/branch/picker.rs
+@@ -79,8 +79,6 @@ pub enum PickerPart {
+     ForgetFolder(usize),
+     /// 连接远端主机的面板中第几行行尾的「✕」：从最近的记录中移除这个目录或主机。
+     ForgetRemote(usize),
+-    /// 位置浮窗标题行的「在辅助栏中显示」：列出的条目放进辅助栏（见 `App::pin_places`）。
+-    DockPlaces,
+     /// 命令面板某一行右侧的配置快捷键按钮（`hits` 中的下标）。
+     ConfigureShortcut(usize),
+ }
+@@ -584,7 +582,6 @@ impl App {
+             }
+             PickerPart::ForgetFolder(row) => self.forget_picker_folder(row),
+             PickerPart::ForgetRemote(row) => self.forget_remote_row(row),
+-            PickerPart::DockPlaces => self.pin_places(),
+             PickerPart::ConfigureShortcut(hit) => self.open_palette_shortcut(hit),
+         }
+         self.request_redraw();
+diff --git a/crates/winc-app/src/app/git/commit/generate.rs b/crates/winc-app/src/app/git/commit/generate.rs
+index ab534d6cd..6055687c0 100644
+--- a/crates/winc-app/src/app/git/commit/generate.rs
++++ b/crates/winc-app/src/app/git/commit/generate.rs
+@@ -14,6 +14,7 @@ use super::compose::PendingScope;
+ use super::*;
+ use crate::app::NoticeKind;
+ use crate::app::lifecycle::notice::NoticeAction;
++use crate::app::settings::ai_key;
+ use winc_layout::Setting;
+ 
+ /// 发送给模型参照的最近提交的条数。
+@@ -166,7 +167,7 @@ impl App {
+             self.notify_with(NoticeKind::Warning, t!("git-generate-off"), action);
+             return;
+         }
+-        let Some(endpoint) = Endpoint::from_config(&self.config) else {
++        let Some(mut endpoint) = Endpoint::from_config(&self.config) else {
+             let action = NoticeAction::ShowSetting(Setting::AiModel);
+             self.notify_with(NoticeKind::Warning, t!("git-generate-unset"), action);
+             return;
+@@ -217,6 +218,8 @@ impl App {
+                     "--user-agent",
+                     &format!("Nibloom/{}", env!("CARGO_PKG_VERSION")),
+                 ]);
++                // 可能等待用户解锁钥匙串，只在这个后台线程中读取。
++                endpoint.api_key = ai_key::effective(endpoint.api_key.take());
+                 let reply = ai::complete(&endpoint, &system, &input, curl, &cancel);
+                 reply.map_err(|error| describe(error, endpoint.verify_certificate))
+             });
+diff --git a/crates/winc-app/src/app/hits.rs b/crates/winc-app/src/app/hits.rs
+index 41e2f2390..edc78fe67 100644
+--- a/crates/winc-app/src/app/hits.rs
++++ b/crates/winc-app/src/app/hits.rs
+@@ -58,7 +58,7 @@ pub(crate) struct DiagnosticCardHit {
+     pub(crate) at: usize,
+ }
+ 
+-/// 「在文件中查找」预览区中代码的一帧几何，横向滚动用。
++/// 「在文件中查找」或位置浮窗的预览区中代码的一帧几何，横向滚动用。
+ #[derive(Debug, Clone, Copy, PartialEq)]
+ pub(crate) struct SearchPreview {
+     /// 代码所在的区域（不含行号）。
+@@ -211,6 +211,8 @@ pub struct Hits {
+     pub(crate) suggest_card: Option<Rect>,
+     /// 上一帧绘制的「在文件中查找」预览区的代码，横向滚动按它限制范围；没有画出时为 `None`。
+     pub(crate) search_preview: Option<SearchPreview>,
++    /// 上一帧绘制的位置浮窗预览区的代码，没有画出时为 `None`。
++    pub(crate) places_preview: Option<SearchPreview>,
+     /// 上一帧绘制的链接地址补全列表的各行：位置和行号。
+     pub(crate) suggest: Vec<(Rect, usize)>,
+     /// 上一帧在补全列表旁绘制的候选说明卡片；没有画出时为 `None`。
+@@ -315,6 +317,7 @@ impl Hits {
+             markdown_numbers,
+             suggest_card,
+             search_preview,
++            places_preview,
+             suggest,
+             suggest_doc,
+             selection_card,
+@@ -343,6 +346,7 @@ impl Hits {
+         start.clear();
+         *suggest_card = None;
+         *search_preview = None;
++        *places_preview = None;
+         *suggest_doc = None;
+         *selection_card = None;
+         selection_tools.clear();
+diff --git a/crates/winc-app/src/app/hover.rs b/crates/winc-app/src/app/hover.rs
+index aacf9b69c..dc55c19c2 100644
+--- a/crates/winc-app/src/app/hover.rs
++++ b/crates/winc-app/src/app/hover.rs
+@@ -296,7 +296,6 @@ impl Hover {
+                         | PickerPart::StarRow(_)
+                         | PickerPart::Push
+                         | PickerPart::Fetch
+-                        | PickerPart::DockPlaces
+                         | PickerPart::ConfigureShortcut(_)
+                 )
+                 | Hover::Combined(
+diff --git a/crates/winc-app/src/app/input/mouse/drag.rs b/crates/winc-app/src/app/input/mouse/drag.rs
+index 0ef55691f..215cfff22 100644
+--- a/crates/winc-app/src/app/input/mouse/drag.rs
++++ b/crates/winc-app/src/app/input/mouse/drag.rs
+@@ -30,6 +30,7 @@ impl App {
+         let prev_hover = self.pointer.hover;
+         self.follow_pointer(x, y);
+         if moved {
++            self.select_hovered_place();
+             self.restart_blame_hover(prev_hover != self.pointer.hover);
+         }
+     }
+diff --git a/crates/winc-app/src/app/input/mouse/regions.rs b/crates/winc-app/src/app/input/mouse/regions.rs
+index 02bdbb309..749461744 100644
+--- a/crates/winc-app/src/app/input/mouse/regions.rs
++++ b/crates/winc-app/src/app/input/mouse/regions.rs
+@@ -1,6 +1,7 @@
+ //! 各区域的点击：全局搜索面板、设置浮层、快速打开、输入框、文件树、编辑区。
+ 
+ use super::*;
++use crate::app::editor::definition::PlacesKind;
+ use winc_layout::PanelButton;
+ 
+ impl App {
+@@ -455,6 +456,10 @@ impl App {
+             // 分组标题点击没有反应。
+             if self.picker_row_selectable(index) {
+                 self.overlays.picker.selected = index;
++                // 位置浮窗中单击一项在旁边窗格打开，跳转历史仍回到原来的窗格。
++                if let Some(places) = &mut self.overlays.picker.places {
++                    places.beside |= places.kind != PlacesKind::JumpHistory;
++                }
+                 self.picker_accept();
+             }
+         }
+diff --git a/crates/winc-app/src/app/lifecycle/events.rs b/crates/winc-app/src/app/lifecycle/events.rs
+index 80afe92ff..1b9554147 100644
+--- a/crates/winc-app/src/app/lifecycle/events.rs
++++ b/crates/winc-app/src/app/lifecycle/events.rs
+@@ -705,7 +705,14 @@ impl App {
+             UserEvent::BrowserOpened(result, dirty) => self.browser_opened(result, dirty),
+             #[cfg(all(unix, not(target_os = "macos")))]
+             UserEvent::PickFailed(kind, error) => self.pick_failed(kind, error.as_deref()),
+-            UserEvent::Searched => self.poll_global(),
++            UserEvent::Searched => {
++                self.poll_global();
++                if self.search_dialog.preview.is_loading()
++                    || self.overlays.picker.preview.0.is_loading()
++                {
++                    self.request_redraw();
++                }
++            }
+             UserEvent::Definitions => {
+                 self.poll_definitions();
+                 self.poll_lsp_places();
+@@ -897,6 +904,7 @@ impl App {
+             UserEvent::PluginCommandFinished(done) => self.finish_background_plugin_command(*done),
+             UserEvent::PluginCommandOutput => self.drain_plugin_output(),
+             UserEvent::PluginSecrets(done) => self.receive_plugin_secrets(*done),
++            UserEvent::AiKey(done) => self.ai_key_done(done),
+             UserEvent::ProjectPlugins(project) => self.project_plugins_loaded(*project),
+             UserEvent::SnippetFiles(files) => self.snippet_files_loaded(*files),
+             UserEvent::PluginSyntaxChanged => self.plugin_syntax_changed(),
+diff --git a/crates/winc-app/src/app/plugins/community/token.rs b/crates/winc-app/src/app/plugins/community/token.rs
+index 436c3c6c1..0e8ad4931 100644
+--- a/crates/winc-app/src/app/plugins/community/token.rs
++++ b/crates/winc-app/src/app/plugins/community/token.rs
+@@ -183,12 +183,15 @@ impl App {
+         }
+     }
+ 
+-    /// 设置项 `row` 是否可以编辑：插件设置按插件的状态，系统凭据存储不可用时「GitHub 令牌」
+-    /// 不可编辑，其余设置项总是可以。
++    /// 设置项 `row` 是否可以编辑：插件设置按插件的状态，系统凭据存储不可用时「GitHub 令牌」和
++    /// 模型服务的密钥不可编辑，其余设置项总是可以。
+     pub(crate) fn setting_editable(&self, row: Setting) -> bool {
+         match row {
+             Setting::PluginValue(..) => self.plugin_value_editable(row),
+             Setting::GithubToken => self.github_token_state() != SecretState::Unavailable,
++            Setting::AiApiKey => {
++                self.ai_api_key_status() != crate::app::settings::ai_key::AiKeyStatus::Unavailable
++            }
+             _ => true,
+         }
+     }
+diff --git a/crates/winc-app/src/app/plugins/settings.rs b/crates/winc-app/src/app/plugins/settings.rs
+index 6a7283b60..9344ff09a 100644
+--- a/crates/winc-app/src/app/plugins/settings.rs
++++ b/crates/winc-app/src/app/plugins/settings.rs
+@@ -197,9 +197,11 @@ impl App {
+             .then(|| self.plugin_secret_state(id, &setting.key))
+     }
+ 
+-    /// 返回设置行 `row` 的恢复链接文字：机密设置和 GitHub 令牌为「清除」。
++    /// 返回设置行 `row` 的恢复链接文字：机密设置、GitHub 令牌和模型服务的密钥为「清除」。
+     pub(crate) fn reset_label(&self, row: Setting) -> &'static str {
+-        if row == Setting::GithubToken || self.plugin_value_secret(row).is_some() {
++        if matches!(row, Setting::GithubToken | Setting::AiApiKey)
++            || self.plugin_value_secret(row).is_some()
++        {
+             t!("settings-plugin-secret-clear")
+         } else {
+             t!("settings-reset")
+diff --git a/crates/winc-app/src/app/scroll/target.rs b/crates/winc-app/src/app/scroll/target.rs
+index cd3dcac9e..d099a98d8 100644
+--- a/crates/winc-app/src/app/scroll/target.rs
++++ b/crates/winc-app/src/app/scroll/target.rs
+@@ -313,7 +313,11 @@ impl App {
+                     find.field.wheel_scroll(-along);
+                 }
+             }
+-            ScrollTarget::Picker if self.overlays.picker.places.is_some() => self.step_places(dy),
++            ScrollTarget::Picker if self.overlays.picker.places.is_some() => {
++                if !(sx.abs() > sy.abs() && self.scroll_places_preview(origin, sx)) {
++                    self.step_places(dy);
++                }
++            }
+             ScrollTarget::Tabs => self.scroll_pane_by(target, along),
+             ScrollTarget::CommitMessage => {
+                 // 上限在绘制时按文字的行数收紧。
+diff --git a/crates/winc-app/src/app/settings.rs b/crates/winc-app/src/app/settings.rs
+index b0e1b2a8b..48da75960 100644
+--- a/crates/winc-app/src/app/settings.rs
++++ b/crates/winc-app/src/app/settings.rs
+@@ -5,6 +5,7 @@
+ 
+ pub(crate) mod about;
+ mod adopt;
++pub(in crate::app) mod ai_key;
+ mod card;
+ mod choices;
+ pub(in crate::app) mod diagnostics;
+@@ -59,6 +60,8 @@ pub struct SettingsState {
+     pub open: bool,
+     /// 是否在用自定义的提交信息提示词；打开浮层时读取一次，绘制时不读磁盘。
+     pub(crate) custom_commit_prompt: bool,
++    /// 模型服务 API 密钥保存在系统凭据存储中的状态。
++    pub(crate) ai_key: ai_key::AiKeyState,
+     /// 本次打开了只对新终端生效的设置、且已有终端：关闭浮层时提示。
+     pub(crate) new_terminal_hint: bool,
+     /// 当前选中的设置项，由键盘上下键或鼠标点击选中；右侧显示的是该设置项所在的那一页。
+@@ -618,7 +621,9 @@ impl App {
+             {
+                 None
+             }
+-            SettingsPart::Field(setting @ (Setting::PluginValue(..) | Setting::GithubToken))
++            SettingsPart::Field(
++                setting @ (Setting::PluginValue(..) | Setting::GithubToken | Setting::AiApiKey),
++            )
+             | SettingsPart::Action(setting @ Setting::PluginValue(..))
+             | SettingsPart::Switch(setting @ Setting::PluginValue(..))
+             | SettingsPart::Browse(setting @ Setting::PluginValue(..))
+@@ -895,6 +900,9 @@ impl App {
+             self.plugin_updates_page_opened();
+             self.look_up_github_token();
+         }
++        if page == SettingsPage::Ai {
++            self.look_up_ai_api_key();
++        }
+     }
+ 
+     /// 返回快捷键页当前帧的几何布局，内容按搜索框中的文字筛选。
+diff --git a/crates/winc-app/src/app/settings/ai_key.rs b/crates/winc-app/src/app/settings/ai_key.rs
+new file mode 100644
+index 000000000..72075b89c
+--- /dev/null
++++ b/crates/winc-app/src/app/settings/ai_key.rs
+@@ -0,0 +1,246 @@
++//! 模型服务的 API 密钥：保存在系统凭据存储中，不写入配置文件。
++//!
++//! 凭据存储中没有密钥时使用配置文件中的 `ai.apiKey`。在设置页中保存密钥后，配置文件中的明文随之
++//! 去掉；写入凭据存储失败时明文保持不变。读写按顺序在凭据线程中进行，界面只使用是否已保存的缓存。
++
++use std::sync::mpsc::{self, Sender};
++use std::sync::{Mutex, PoisonError};
++
++use super::*;
++use crate::app::plugins::secrets::DOTS;
++use crate::credentials;
++
++/// 模型服务密钥在界面上的状态。
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub(crate) enum AiKeyStatus {
++    /// 尚未查到是否已保存。
++    Unknown,
++    /// 已保存。
++    Set,
++    /// 没有保存。
++    Unset,
++    /// 系统凭据存储不可用。
++    Unavailable,
++}
++
++/// 本窗口缓存的状态：系统凭据存储是否可用、密钥是否已保存、是否正在查找。
++#[derive(Debug, Default)]
++pub(crate) struct AiKeyState {
++    available: Option<bool>,
++    stored: Option<bool>,
++    pending: bool,
++}
++
++impl AiKeyState {
++    fn status(&self) -> AiKeyStatus {
++        match (self.available, self.stored) {
++            (Some(false), _) => AiKeyStatus::Unavailable,
++            (_, None) => AiKeyStatus::Unknown,
++            (_, Some(true)) => AiKeyStatus::Set,
++            (_, Some(false)) => AiKeyStatus::Unset,
++        }
++    }
++}
++
++/// 凭据线程送回界面线程的结果，不含密钥本身。
++#[derive(Debug)]
++pub(crate) struct AiKeyDone {
++    available: bool,
++    stored: bool,
++    change: AiKeyChange,
++}
++
++/// 一次保存的结果。
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub(crate) enum AiKeyChange {
++    /// 查找或删除，没有写入。
++    None,
++    /// 已写入。
++    Saved,
++    /// 写入失败，原来保存的值不变。
++    Failed,
++}
++
++type Task = Box<dyn FnOnce() + Send>;
++
++/// 模型服务密钥的凭据任务队列，按提交顺序读写。
++static QUEUE: Mutex<Option<Sender<Task>>> = Mutex::new(None);
++
++fn enqueue(task: Task) {
++    let mut queue = QUEUE.lock().unwrap_or_else(PoisonError::into_inner);
++    let task = match queue.as_ref() {
++        Some(sender) => match sender.send(task) {
++            Ok(()) => return,
++            Err(mpsc::SendError(task)) => task,
++        },
++        None => task,
++    };
++    let (sender, receiver) = mpsc::channel::<Task>();
++    let spawned = std::thread::Builder::new()
++        .name("nibloom-ai-key".into())
++        .spawn(move || {
++            for task in receiver {
++                task();
++            }
++        });
++    let task = match spawned {
++        Ok(_) => match sender.send(task) {
++            Ok(()) => {
++                *queue = Some(sender);
++                return;
++            }
++            Err(mpsc::SendError(task)) => task,
++        },
++        Err(_) => task,
++    };
++    winc_editor::background::spawn_blocking(task);
++}
++
++/// 返回请求使用的密钥：系统凭据存储中保存的优先，没有时使用配置文件中的 `configured`。
++///
++/// 访问系统的凭据存储，可能等待用户解锁钥匙串：应在后台线程调用。
++pub(in crate::app) fn effective(configured: Option<String>) -> Option<String> {
++    credentials::find_ai_api_key().or(configured)
++}
++
++/// 返回密钥 `key` 的显示文本：8 个圆点加末尾 4 个字符；不超过 8 个字符时只显示圆点。
++fn masked(key: &str) -> String {
++    let count = key.chars().count();
++    let shown = if count > 8 { 4 } else { 0 };
++    let tail: String = key.chars().skip(count - shown).collect();
++    format!("{DOTS}{tail}")
++}
++
++impl App {
++    /// 返回模型服务密钥在界面上的状态。
++    pub(crate) fn ai_api_key_status(&self) -> AiKeyStatus {
++        self.settings.ai_key.status()
++    }
++
++    /// 「API 密钥」一项显示的文字：已保存时为固定的圆点，使用配置文件中的密钥时另显示末尾几位，
++    /// 都没有时返回 `None`。
++    pub(crate) fn ai_api_key_text(&self) -> Option<String> {
++        if self.ai_api_key_status() == AiKeyStatus::Set {
++            return Some(DOTS.to_owned());
++        }
++        self.config.ai_api_key.as_deref().map(masked)
++    }
++
++    /// 「API 密钥」一项为空时显示的提示文字。
++    pub(crate) fn ai_api_key_placeholder(&self) -> &'static str {
++        let editing = matches!(&self.settings.editing, Some((s, _)) if *s == Setting::AiApiKey);
++        match self.ai_api_key_status() {
++            AiKeyStatus::Unavailable => t!("settings-plugin-secret-unavailable"),
++            _ if editing && self.ai_api_key_text().is_some() => DOTS,
++            _ => t!("settings-ai-api-key-unset"),
++        }
++    }
++
++    /// 在凭据线程中查找是否已保存密钥，已经查到时使用缓存。
++    pub(in crate::app) fn look_up_ai_api_key(&mut self) {
++        let state = &mut self.settings.ai_key;
++        let known = state.stored.is_some() && state.available != Some(false);
++        if known || state.pending {
++            return;
++        }
++        state.pending = true;
++        self.ai_key_task(|| {
++            let available = credentials::available();
++            let stored = available && credentials::has_ai_api_key();
++            AiKeyDone {
++                available,
++                stored,
++                change: AiKeyChange::None,
++            }
++        });
++    }
++
++    /// 提交「API 密钥」的输入：留空（`None`）表示不修改，否则在凭据线程中保存，整体替换原来的值。
++    pub(super) fn commit_ai_api_key(&mut self, key: Option<String>) {
++        self.settings_cancel_field();
++        let Some(key) = key else {
++            return;
++        };
++        self.settings.ai_key.stored = Some(true);
++        self.ai_key_task(move || {
++            let saved = credentials::save_ai_api_key(&key);
++            let available = credentials::available();
++            let stored = saved || (available && credentials::has_ai_api_key());
++            AiKeyDone {
++                available,
++                stored,
++                change: if saved {
++                    AiKeyChange::Saved
++                } else {
++                    AiKeyChange::Failed
++                },
++            }
++        });
++        self.ai_key_changed();
++    }
++
++    /// 清除密钥：在凭据线程中删除已保存的，并去掉配置文件中的 `ai.apiKey`。
++    pub(super) fn clear_ai_api_key(&mut self) {
++        self.settings_cancel_field();
++        self.settings.ai_key.stored = Some(false);
++        self.ai_key_task(|| {
++            credentials::forget_ai_api_key();
++            AiKeyDone {
++                available: credentials::available(),
++                stored: false,
++                change: AiKeyChange::None,
++            }
++        });
++        self.remove_configured_ai_api_key();
++        self.ai_key_changed();
++    }
++
++    /// 凭据线程送回密钥的读写结果之后：保存成功时去掉配置文件中的明文，失败时提示，并更新界面。
++    pub(in crate::app) fn ai_key_done(&mut self, done: AiKeyDone) {
++        let state = &mut self.settings.ai_key;
++        state.pending = false;
++        state.available = Some(done.available);
++        state.stored = done.available.then_some(done.stored);
++        match done.change {
++            AiKeyChange::None => {}
++            AiKeyChange::Saved => self.remove_configured_ai_api_key(),
++            AiKeyChange::Failed => {
++                let title = t!("settings-ai-api-key");
++                let message = t!("settings-plugin-secret-save-failed", title = title);
++                self.notify(NoticeKind::Error, message);
++            }
++        }
++        self.ai_key_changed();
++    }
++
++    /// 去掉配置文件中的 `ai.apiKey`；没有这一项时不写文件。
++    fn remove_configured_ai_api_key(&mut self) {
++        if self.config.ai_api_key.take().is_some() {
++            self.save_config();
++        }
++    }
++
++    /// 在凭据线程中执行 `work`，结果送回本窗口。没有事件循环（测试）时就地执行。
++    fn ai_key_task(&mut self, work: impl FnOnce() -> AiKeyDone + Send + 'static) {
++        match self.link.proxy.clone() {
++            Some(proxy) => enqueue(Box::new(move || {
++                let done = work();
++                let _ = proxy.send_event(UserEvent::AiKey(done));
++            })),
++            None => {
++                let done = winc_backend::remote::allow_blocking(work);
++                self.ai_key_done(done);
++            }
++        }
++    }
++
++    /// 密钥的状态变化后，更新「清除」链接和界面。
++    fn ai_key_changed(&mut self) {
++        if self.settings.open {
++            self.refresh_changed_settings();
++            self.settings.cache = None;
++            self.settings.scroll_base = None;
++        }
++        self.request_redraw();
++    }
++}
+diff --git a/crates/winc-app/src/app/settings/fields.rs b/crates/winc-app/src/app/settings/fields.rs
+index 6a6c40df9..588e32eec 100644
+--- a/crates/winc-app/src/app/settings/fields.rs
++++ b/crates/winc-app/src/app/settings/fields.rs
+@@ -19,7 +19,7 @@ impl App {
+                 .and_then(|list| list.get(slot))
+                 .map(|entry| entry.line.clone()),
+             None if self.plugin_value_secret(setting).is_some() => None,
+-            None if setting == Setting::GithubToken => None,
++            None if matches!(setting, Setting::GithubToken | Setting::AiApiKey) => None,
+             None if matches!(setting, Setting::PluginValue(..)) => self.plugin_value_text(setting),
+             None if setting == Setting::TerminalShell => self.config.terminal_shell.clone(),
+             None if setting == Setting::Proxy => self.config.network_proxy.clone(),
+@@ -126,6 +126,7 @@ impl App {
+                 self.commit_plugin_field(setting)
+             }
+             None if setting == Setting::GithubToken => self.commit_github_token(),
++            None if setting == Setting::AiApiKey => self.commit_ai_api_key(value),
+             None if let Setting::LspCommand(id, slot) = setting => {
+                 self.settings_commit_lsp(id, slot, value)
+             }
+@@ -238,9 +239,9 @@ impl App {
+     }
+ }
+ 
+-/// 返回照原样保存的一项文本设置在配置中的值：调用模型的接口地址、模型名、推理强度或密钥
++/// 返回照原样保存的一项文本设置在配置中的值：调用模型的接口地址、模型名或推理强度
+ /// （见 [`Setting::is_ai_text`]），粘贴图片的目录、文件名（见 [`Setting::is_markdown_image`]），
+-/// 或终端的启动目录。
++/// 终端的启动目录，或单词分隔符。
+ fn plain_text(config: &mut Config, setting: Setting) -> &mut Option<String> {
+     match setting {
+         Setting::AiBaseUrl => &mut config.ai_base_url,
+@@ -249,7 +250,6 @@ fn plain_text(config: &mut Config, setting: Setting) -> &mut Option<String> {
+         Setting::MarkdownImageFolder => &mut config.markdown_image_folder,
+         Setting::MarkdownImageName => &mut config.markdown_image_name,
+         Setting::TerminalStartFolder => &mut config.terminal_start_folder,
+-        Setting::WordSeparators => &mut config.word_separators,
+-        _ => &mut config.ai_api_key,
++        _ => &mut config.word_separators,
+     }
+ }
+diff --git a/crates/winc-app/src/app/settings/values.rs b/crates/winc-app/src/app/settings/values.rs
+index 078e5c88d..5ec129cf6 100644
+--- a/crates/winc-app/src/app/settings/values.rs
++++ b/crates/winc-app/src/app/settings/values.rs
+@@ -290,6 +290,12 @@ impl App {
+         if self.github_token_state() == SecretState::Set {
+             changed.push(Setting::GithubToken);
+         }
++        // 写在配置文件中的密钥已在上面按配置项列出。
++        if self.ai_api_key_status() == crate::app::settings::ai_key::AiKeyStatus::Set
++            && !changed.contains(&Setting::AiApiKey)
++        {
++            changed.push(Setting::AiApiKey);
++        }
+         if let Some(plugin) = self.active_plugin_detail_index() {
+             changed.extend(
+                 self.settings
+@@ -309,6 +315,9 @@ impl App {
+         if setting == Setting::GithubToken {
+             return self.clear_github_token();
+         }
++        if setting == Setting::AiApiKey {
++            return self.clear_ai_api_key();
++        }
+         if setting == Setting::Proxy {
+             self.settings_cancel_field();
+             self.set_proxy(None, None);
+diff --git a/crates/winc-app/src/app/snapshot/settings.rs b/crates/winc-app/src/app/snapshot/settings.rs
+index 1f17ad6aa..93ace9e2f 100644
+--- a/crates/winc-app/src/app/snapshot/settings.rs
++++ b/crates/winc-app/src/app/snapshot/settings.rs
+@@ -1,6 +1,7 @@
+ //! 设置浮层的测试：模态行为、键盘遍历、快捷键打开、分类列表的滚动、窗口位置的记录，以及开始页的
+ //! 首次设置。
+ 
++mod ai_key;
+ // 格式化设置页的测试用 sh 脚本冒充格式化工具。
+ mod appearance;
+ mod plugins;
+diff --git a/crates/winc-app/src/app/snapshot/settings/ai_key.rs b/crates/winc-app/src/app/snapshot/settings/ai_key.rs
+new file mode 100644
+index 000000000..2df39fbdd
+--- /dev/null
++++ b/crates/winc-app/src/app/snapshot/settings/ai_key.rs
+@@ -0,0 +1,71 @@
++//! AI 页中的「API 密钥」：保存到系统凭据存储，兼容配置文件中的 `ai.apiKey`。
++
++use super::*;
++use crate::app::settings::ai_key::{AiKeyStatus, effective};
++use crate::credentials;
++
++/// 写入凭据存储失败时保留配置文件中的密钥，保存成功后从配置文件中去掉，其他设置不变。留空
++/// 提交不改变密钥，「清除」同时删除两处的密钥。
++#[test]
++fn saving_the_api_key_moves_it_out_of_the_config_file() {
++    let dir = search_folder("settings-ai-api-key");
++    let path = dir.join("config.json");
++    let legacy = "legacy-test-key";
++    let stored = "stored-test-key";
++    std::fs::write(
++        &path,
++        format!(r#"{{"ai":{{"apiKey":"{legacy}","model":"m"}}}}"#),
++    )
++    .unwrap();
++    let mut app = app_with(&dir, false);
++    app.config = Config::load_from(&path).0;
++    app.store.saved_config = app.config.clone();
++    app.store.config_path = Some(path.clone());
++    credentials::forget_ai_api_key();
++    let used = |app: &App| effective(app.config.ai_api_key.clone());
++    assert_eq!(used(&app).as_deref(), Some(legacy));
++
++    let row = Setting::AiApiKey;
++    app.open_settings();
++    app.settings_show_page(SettingsPage::Ai);
++    paint(&mut app);
++    assert_eq!(app.ai_api_key_status(), AiKeyStatus::Unset);
++
++    // 写入凭据存储失败：配置文件中的明文保持不变，请求仍用旧密钥。
++    credentials::fail_ai_writes_for_test(true);
++    app.settings_start_editing(row);
++    app.edit_field(|field| field.insert(stored));
++    app.settings_commit_field();
++    assert_eq!(used(&app).as_deref(), Some(legacy));
++    let saved = Config::load_from(&path).0;
++    assert_eq!(saved.ai_api_key.as_deref(), Some(legacy));
++    assert_eq!(saved.ai_model.as_deref(), Some("m"));
++    assert!(!std::fs::read_to_string(&path).unwrap().contains(stored));
++    assert_eq!(app.ai_api_key_status(), AiKeyStatus::Unset);
++
++    // 写入成功后从配置文件中去掉明文，其他设置不变；请求优先使用凭据存储中的密钥。
++    credentials::fail_ai_writes_for_test(false);
++    app.settings_start_editing(row);
++    app.edit_field(|field| field.insert(stored));
++    app.settings_commit_field();
++    assert_eq!(used(&app).as_deref(), Some(stored));
++    let saved = Config::load_from(&path).0;
++    assert_eq!(saved.ai_api_key, None);
++    assert_eq!(saved.ai_model.as_deref(), Some("m"));
++    assert_eq!(app.ai_api_key_status(), AiKeyStatus::Set);
++
++    // 留空提交不改变密钥。
++    app.settings_start_editing(row);
++    app.settings_commit_field();
++    assert_eq!(used(&app).as_deref(), Some(stored));
++
++    // 「清除」同时删除凭据存储和配置文件中的密钥。
++    app.config.ai_api_key = Some("legacy-test-key".into());
++    app.save_config();
++    app.settings_reset(row);
++    assert_eq!(used(&app), None);
++    assert_eq!(Config::load_from(&path).0.ai_api_key, None);
++    assert_eq!(app.ai_api_key_status(), AiKeyStatus::Unset);
++    credentials::forget_ai_api_key();
++    delete_for_test(&dir).unwrap();
++}
+diff --git a/crates/winc-app/src/app/snapshot/workspace.rs b/crates/winc-app/src/app/snapshot/workspace.rs
+index 1c253c33e..9771ebb09 100644
+--- a/crates/winc-app/src/app/snapshot/workspace.rs
++++ b/crates/winc-app/src/app/snapshot/workspace.rs
+@@ -12,6 +12,7 @@ mod new_files;
+ mod panes;
+ pub(super) mod picker;
+ mod places;
++mod places_preview;
+ mod project;
+ pub(super) mod search;
+ mod search_dialog;
+diff --git a/crates/winc-app/src/app/snapshot/workspace/places_preview.rs b/crates/winc-app/src/app/snapshot/workspace/places_preview.rs
+new file mode 100644
+index 000000000..1911b3370
+--- /dev/null
++++ b/crates/winc-app/src/app/snapshot/workspace/places_preview.rs
+@@ -0,0 +1,174 @@
++//! 位置浮窗（定义、用法、书签）的代码预览和分屏打开。
++
++use winit::keyboard::ModifiersState;
++
++use super::*;
++use crate::app::editor::definition::{Place, PlacesKind};
++use winc_layout::PickerParts;
++
++fn place(path: &Path, relative: &str, line: usize, preview: &str) -> Place {
++    Place {
++        path: path.to_path_buf(),
++        relative: relative.to_owned(),
++        line,
++        col: Some(0),
++        protocol_range: None,
++        preview: preview.to_owned(),
++        marks: vec![0..4],
++    }
++}
++
++fn sample(name: &str) -> (PathBuf, PathBuf, PathBuf, Vec<Place>) {
++    let dir = sample_folder(name);
++    let main = dir.join("src/main.rs");
++    let other = dir.join("src/other.rs");
++    std::fs::write(
++        &main,
++        "fn main() {\n    let needle = 1;\n    needle + 2\n}\n",
++    )
++    .unwrap();
++    std::fs::write(&other, "pub fn needle() {\n    let needle = 3;\n    needle\n}\n").unwrap();
++    let items = vec![
++        place(&main, "src/main.rs", 1, "let needle = 1;"),
++        place(&other, "src/other.rs", 1, "let needle = 3;"),
++    ];
++    (dir, main, other, items)
++}
++
++fn row_point(app: &App, index: usize) -> (f32, f32) {
++    let parts = PickerParts::places(app.layout.picker, app.overlays.picker.preview.1);
++    let row = parts.row(index, app.overlays.picker.scroll);
++    (row.x + 12.0, row.y + row.h / 2.0)
++}
++
++#[test]
++fn places_preview_follows_hover_and_keyboard_selection_for_all_place_kinds() {
++    let (dir, main, _other, items) = sample("places-preview");
++    for kind in [
++        PlacesKind::Definitions,
++        PlacesKind::Usages,
++        PlacesKind::Bookmarks,
++    ] {
++        let mut app = app_with(&main, false);
++        paint(&mut app);
++        app.show_places_in(kind, "needle".into(), items.clone(), false);
++        paint(&mut app);
++        assert!(app.overlays.picker.open, "{kind:?}");
++        let lines = app
++            .overlays
++            .picker
++            .preview
++            .0
++            .lines()
++            .expect("selected place preview");
++        assert!(lines.lines.iter().any(|line| line.contains("let needle = 1")));
++
++        let (x, y) = row_point(&app, 1);
++        app.on_mouse_move(x, y);
++        paint(&mut app);
++        assert_eq!(app.overlays.picker.selected, 1, "{kind:?}");
++        let lines = app.overlays.picker.preview.0.lines().unwrap();
++        assert!(lines.lines.iter().any(|line| line.contains("let needle = 3")));
++
++        app.picker_move(false);
++        paint(&mut app);
++        assert_eq!(app.overlays.picker.selected, 0, "{kind:?}");
++        let lines = app.overlays.picker.preview.0.lines().unwrap();
++        assert!(lines.lines.iter().any(|line| line.contains("let needle = 1")));
++    }
++    std::fs::remove_dir_all(dir).unwrap();
++}
++
++#[test]
++fn places_preview_reads_unsaved_edits_and_fits_short_windows() {
++    let (dir, main, _other, _items) = sample("places-preview-unsaved");
++    let mut app = app_with(&main, false);
++    paint(&mut app);
++    app.run(winc_editor::Command::Insert("// edited\n".into()));
++    let item = place(&main, "src/main.rs", 2, "let needle = 1;");
++    app.show_places_in(
++        PlacesKind::Definitions,
++        "needle".into(),
++        vec![item],
++        false,
++    );
++    paint(&mut app);
++    let lines = app.overlays.picker.preview.0.lines().unwrap();
++    assert_eq!(lines.at, 2);
++    assert!(lines.lines.iter().any(|line| line.contains("let needle = 1")));
++
++    let renderer = offscreen(&app, (360.0, 220.0), SCALE);
++    app.frame.renderer = Some(renderer);
++    app.relayout();
++    app.clamp_scroll();
++    paint(&mut app);
++    assert!(app.overlays.picker.open);
++    assert!(app.overlays.picker.preview.1 >= 0.0);
++    std::fs::remove_dir_all(dir).unwrap();
++}
++
++#[test]
++fn clicking_a_place_opens_beside_and_keyboard_enter_or_alt_enter_choose_in_place_or_beside() {
++    let (dir, main, other, items) = sample("places-split");
++
++    // 单击定义：在旁边窗格打开，原来的文档留在原窗格。
++    let mut app = app_with(&main, false);
++    paint(&mut app);
++    app.show_places_in(PlacesKind::Definitions, "needle".into(), items.clone(), false);
++    paint(&mut app);
++    let (x, y) = row_point(&app, 1);
++    click(&mut app, (x, y));
++    assert!(app.editor.panes.is_split());
++    assert_eq!(
++        app.editor.active().unwrap().path.as_deref(),
++        Some(other.as_path())
++    );
++    assert!(
++        app.editor
++            .documents
++            .iter()
++            .any(|doc| doc.path.as_deref() == Some(main.as_path()))
++    );
++
++    // 回车在当前位置打开，不拆分。
++    let mut app = app_with(&main, false);
++    paint(&mut app);
++    app.show_places_in(PlacesKind::Definitions, "needle".into(), items.clone(), false);
++    paint(&mut app);
++    app.picker_move(true);
++    app.picker_accept();
++    assert!(!app.editor.panes.is_split());
++    assert_eq!(
++        app.editor.active().unwrap().path.as_deref(),
++        Some(other.as_path())
++    );
++
++    // 按住 Alt 回车在旁边窗格打开。
++    let mut app = app_with(&main, false);
++    paint(&mut app);
++    app.show_places_in(PlacesKind::Definitions, "needle".into(), items.clone(), false);
++    paint(&mut app);
++    app.picker_move(true);
++    app.pointer.modifiers = ModifiersState::ALT;
++    app.picker_accept();
++    app.pointer.modifiers = ModifiersState::empty();
++    assert!(app.editor.panes.is_split());
++    assert_eq!(
++        app.editor.active().unwrap().path.as_deref(),
++        Some(other.as_path())
++    );
++
++    // 书签单击仍在当前窗格打开。
++    let mut app = app_with(&main, false);
++    paint(&mut app);
++    app.show_places_in(PlacesKind::Bookmarks, "needle".into(), items, false);
++    paint(&mut app);
++    let (x, y) = row_point(&app, 1);
++    click(&mut app, (x, y));
++    assert!(!app.editor.panes.is_split());
++    assert_eq!(
++        app.editor.active().unwrap().path.as_deref(),
++        Some(other.as_path())
++    );
++    std::fs::remove_dir_all(dir).unwrap();
++}
+diff --git a/crates/winc-app/src/app/snapshot/workspace/search_dialog.rs b/crates/winc-app/src/app/snapshot/workspace/search_dialog.rs
+index cf556653e..5a36cffc0 100644
+--- a/crates/winc-app/src/app/snapshot/workspace/search_dialog.rs
++++ b/crates/winc-app/src/app/snapshot/workspace/search_dialog.rs
+@@ -164,11 +164,12 @@ fn search_dialog_preview_horizontal_scrollbar_drags_to_scroll() {
+ 
+     let scrolled = app
+         .search_dialog
+-        .preview_x
+-        .expect("dragging preview scrollbar should update preview_x");
++        .preview
++        .x
++        .expect("dragging preview scrollbar should update the preview scroll");
+     assert!(
+         scrolled > preview.max * 0.5,
+-        "expected preview_x near right end, got {scrolled} (max={})",
++        "expected the preview scroll near right end, got {scrolled} (max={})",
+         preview.max
+     );
+ 
+diff --git a/crates/winc-app/src/app/workspace/picker.rs b/crates/winc-app/src/app/workspace/picker.rs
+index 605df9da5..13a7efe02 100644
+--- a/crates/winc-app/src/app/workspace/picker.rs
++++ b/crates/winc-app/src/app/workspace/picker.rs
+@@ -6,6 +6,7 @@
+ 
+ use winc_editor::goto::{self, TargetPos};
+ 
++use super::search_dialog::{PREVIEW_PAD, preview::Preview};
+ use super::*;
+ use crate::winc::WindowKey;
+ use winc_layout::PickerParts;
+@@ -26,6 +27,10 @@ pub const PICKER_MAX_ROWS: usize = 10;
+ const PLACES_WIDTH: f32 = 720.0;
+ /// 位置浮窗与名字所在行之间的间距（逻辑像素）。
+ const PLACES_GAP: f32 = 4.0;
++/// 位置浮窗的代码预览最多、最少显示的行数（行），放不下最少的行数时不显示预览。
++const PREVIEW_LINES: (usize, usize) = (9, 3);
++/// 位置浮窗放不下全部条目和预览时，列表先保留的行数（行）。
++const PLACES_KEPT_ROWS: usize = 4;
+ 
+ /// 位置浮窗关闭时的状态，淡出动画据此绘制（此时面板状态已清空）。
+ pub struct PlacesGhost {
+@@ -41,6 +46,8 @@ pub struct PlacesGhost {
+     pub filter: String,
+     /// 浮窗的位置。
+     pub rect: Rect,
++    /// 选中处的代码预览和预览区的高度（逻辑像素）。
++    pub(crate) preview: (Preview, f32),
+     /// 淡出的动画时钟。
+     pub clock: Clock,
+ }
+@@ -320,6 +327,7 @@ impl App {
+                 scroll: self.overlays.picker.scroll,
+                 filter: self.overlays.picker.input.text().to_owned(),
+                 rect: self.layout.picker,
++                preview: std::mem::take(&mut self.overlays.picker.preview),
+                 clock,
+             });
+         }
+@@ -401,11 +409,12 @@ impl App {
+ 
+     /// 列出位置（定义、用法、书签）时，将面板改为位于名字旁边的浮窗：在名字所在行的下方，
+     /// 左边缘比名字所在的列靠左 12 逻辑像素，使文件图标落在名字下方附近；下方放不下全部行、
+-    /// 上方空间更多时放在上方。
++    /// 上方空间更多时放在上方。列表下面是选中处的代码预览，空间不足时先减少预览的行数。
+     ///
+     /// 左右不超出编辑区，名字不在屏幕上时贴着编辑区顶部居中。
+     pub(in crate::app) fn place_places(&mut self) {
+         self.overlays.picker.places_bottom = None;
++        self.overlays.picker.preview.1 = 0.0;
+         let Some(places) = self
+             .overlays
+             .picker
+@@ -419,8 +428,12 @@ impl App {
+         let w = PLACES_WIDTH.min(editor.w - 24.0).max(0.0);
+         let chrome = BAR_HEIGHT + 2.0 * PICKER_PAD + PLACES_FOOTER;
+         let fit = |space: f32| ((space - chrome) / PICKER_ROW).floor().max(0.0) as usize;
+-        let wanted = self.overlays.picker.hits.len().clamp(1, PICKER_MAX_ROWS);
++        let hits = self.overlays.picker.hits.len();
++        let wanted = hits.clamp(1, PICKER_MAX_ROWS);
+         let line_h = self.fonts.line_height;
++        let (most, least) = PREVIEW_LINES;
++        let preview_h = |lines: usize| lines as f32 * line_h + 2.0 * PREVIEW_PAD;
++        let full = if hits > 0 { preview_h(most) } else { 0.0 };
+ 
+         let (x, top) = self
+             .anchor_point(places.anchor)
+@@ -431,9 +444,17 @@ impl App {
+             ));
+         let below = editor.bottom() - 8.0 - (top + line_h + PLACES_GAP);
+         let above = top - PLACES_GAP - (editor.y + 8.0);
+-        let up = fit(below) < wanted && above > below;
+-        let rows = wanted.min(fit(if up { above } else { below })).max(1);
+-        let h = chrome + rows as f32 * PICKER_ROW;
++        let up = fit(below - full) < wanted && above > below;
++        let space = if up { above } else { below };
++        let kept = wanted.min(PLACES_KEPT_ROWS) as f32 * PICKER_ROW;
++        let lines = ((space - chrome - kept - 2.0 * PREVIEW_PAD) / line_h).max(0.0) as usize;
++        let preview = if hits > 0 && lines >= least {
++            preview_h(lines.min(most))
++        } else {
++            0.0
++        };
++        let rows = wanted.min(fit(space - preview)).max(1);
++        let h = chrome + rows as f32 * PICKER_ROW + preview;
+         let right = editor.right() - SCROLLBAR_HIT - 8.0;
+         let x = (x - 12.0).min(right - w).max(editor.x + 8.0).round();
+         let y = if up {
+@@ -443,6 +464,47 @@ impl App {
+             top + line_h + PLACES_GAP
+         };
+         self.layout.picker = Rect::new(x, y.round(), w, h);
++        self.overlays.picker.preview.1 = preview;
++    }
++
++    /// 加载位置浮窗中选中处的预览，没有预览区时不加载。
++    pub(crate) fn load_places_preview(&mut self) {
++        let picker = &self.overlays.picker;
++        let height = picker.preview.1;
++        let place = (picker.places.as_ref())
++            .zip(picker.hits.get(picker.selected))
++            .and_then(|(places, &i)| places.items.get(i));
++        let Some(place) = place.filter(|_| height > 0.0) else {
++            return;
++        };
++        let (at, first) = ((place.path.clone(), place.line), picker.doc);
++        let count = ((height - 2.0 * PREVIEW_PAD) / self.fonts.line_height).round() as usize;
++        let mut preview = std::mem::take(&mut self.overlays.picker.preview.0);
++        self.load_preview(&mut preview, at, first, count);
++        self.overlays.picker.preview.0 = preview;
++    }
++
++    /// 横向滚动位置浮窗的预览 `dx`（逻辑像素，向右滚动为负）。(`x`, `y`) 不在预览的代码上、
++    /// 代码不能横向滚动时返回 `false`。
++    pub(in crate::app) fn scroll_places_preview(&mut self, (x, y): (f32, f32), dx: f32) -> bool {
++        let shown = self.hits.places_preview;
++        let Some(shown) = shown.filter(|p| p.max > 0.0 && p.area.contains(x, y)) else {
++            return false;
++        };
++        self.overlays.picker.preview.0.x = Some((shown.scroll - dx).clamp(0.0, shown.max));
++        true
++    }
++
++    /// 鼠标移到位置浮窗的一行上时选中这一行，预览和底栏随之更新。
++    pub(in crate::app) fn select_hovered_place(&mut self) {
++        let picker = &mut self.overlays.picker;
++        if let Hover::PickerRow(row) = self.pointer.hover
++            && picker.places.is_some()
++            && picker.selected != row
++        {
++            picker.selected = row;
++            self.request_redraw();
++        }
+     }
+ 
+     /// 面板是否为分支选择器或位置选择器。
+@@ -1056,21 +1118,6 @@ impl App {
+     }
+ }
+ 
+-/// 返回位置浮窗标题行 `bar` 右端「在底部显示」按钮的位置。
+-pub(crate) fn places_dock_button(bar: Rect) -> Rect {
+-    let side = winc_theme::BUTTON_SMALL;
+-    Rect::new(
+-        bar.right() - PLACES_BUTTON_INSET - side,
+-        bar.y + (bar.h - side) / 2.0,
+-        side,
+-        side,
+-    )
+-}
+-
+-/// 位置浮窗标题行中按钮离卡片右边的距离（逻辑像素）：等于按钮在标题行中上下的留白，按钮离
+-/// 右边与离上下边一样远。
+-const PLACES_BUTTON_INSET: f32 = (winc_theme::BAR_HEIGHT - winc_theme::BUTTON_SMALL) / 2.0;
+-
+ /// 返回快速打开卡片（或位置浮窗）中结果列表可显示区域的高度（逻辑像素）。
+ ///
+ /// 界面还没有排版（没有窗口）时为 0。
+@@ -1084,7 +1131,7 @@ pub(crate) fn picker_span(app: &App) -> f32 {
+ /// 绘制、点击和滚动都用这里的几何。
+ pub(crate) fn picker_parts(app: &App, card: Rect) -> PickerParts {
+     if app.overlays.picker.places.is_some() {
+-        PickerParts::places(card)
++        PickerParts::places(card, app.overlays.picker.preview.1)
+     } else if app.picker_is_git() {
+         use crate::app::git::branch::picker::GIT_PICKER_ACTIONS;
+         let actions = if app.picker_has_actions() {
+@@ -1140,6 +1187,8 @@ pub struct Picker {
+     pub(crate) symbols: Option<crate::app::editor::symbols::SymbolList>,
+     /// 转到定义找到多个位置时，卡片中列出的位置。
+     pub(crate) places: Option<crate::app::editor::definition::Places>,
++    /// 位置浮窗中选中处的代码预览和预览区的高度（逻辑像素），高度为 0 时不显示。
++    pub(crate) preview: (Preview, f32),
+     /// 日志多选筛选器中尚未应用的候选项与选择。
+     pub(crate) log_choices: Option<crate::app::git::log::LogChoices>,
+     /// 面板列出分支（分支选择器）时的各行。
+@@ -1212,6 +1261,7 @@ impl Default for Picker {
+             scroll: 0.0,
+             symbols: None,
+             places: None,
++            preview: Default::default(),
+             log_choices: None,
+             branch_rows: None,
+             form_branch_folders: Default::default(),
+diff --git a/crates/winc-app/src/app/workspace/search_dialog.rs b/crates/winc-app/src/app/workspace/search_dialog.rs
+index 454eb4c5e..b1d713fbf 100644
+--- a/crates/winc-app/src/app/workspace/search_dialog.rs
++++ b/crates/winc-app/src/app/workspace/search_dialog.rs
+@@ -4,20 +4,18 @@
+ //!
+ //! 「在面板中显示」把结果放进面板的「搜索」标签：顶部一行是查询和结果统计，左边是各处匹配，右边是
+ //! 选中处的上下文，与对话框共用查询、结果和选中项；面板标题栏上的「在对话框中打开」回到对话框。
+-//! 位置浮窗（书签、用法、定义）的「在面板中显示」把条目放进面板，每种条目一个标签，与「搜索」标签
+-//! 并列。
++//! 位置浮窗（书签、用法、定义）中按 `⌘↩` 把条目放进面板，每种条目一个标签，与「搜索」标签并列。
+ 
+ mod dock;
++pub(crate) mod preview;
+ pub(crate) mod rows;
+ mod session;
+ 
+ use std::path::PathBuf;
+-use std::sync::mpsc;
+ use std::time::Instant;
+ 
+ use cpui_render::Rect;
+ use winc_editor::{ProjectSearch, Query};
+-use winc_syntax::Token;
+ 
+ use super::global::SEARCH_DELAY;
+ use super::picker::PICKER_ROW;
+@@ -195,11 +193,8 @@ pub struct SearchDialog {
+     /// 在这批结果中选过一条：搜索途中插入新结果时选中项留在那一条上，否则停在第一条。
+     pub(crate) picked: bool,
+     pub(crate) scroll: f32,
+-    /// 预览区的内容，见 [`Context`]。
+-    context: Option<Context>,
+-    /// 预览区代码的横向滚动量（逻辑像素）；`None` 时自动滚到露出匹配，换了选中处时恢复为
+-    /// `None`。
+-    pub(crate) preview_x: Option<f32>,
++    /// 预览区的内容。
++    pub(crate) preview: preview::Preview,
+     /// 结果各行的高亮状态，见 [`rows::RowStates`]。
+     pub(crate) rows: rows::RowStates,
+     /// 新的搜索还没有结果，列出的仍是上一次的结果（淡色显示）。
+@@ -264,32 +259,11 @@ impl SearchDialog {
+         std::mem::swap(&mut self.scroll, &mut list.scroll);
+         std::mem::swap(&mut self.pinned_bookmarks, &mut list.bookmarks);
+         self.rows.reset();
+-        self.context = None;
+-        self.preview_x = None;
++        self.preview = Default::default();
+         self.stale = false;
+     }
+ }
+ 
+-/// 选中行、首行、预览文字与着色范围。
+-type SearchContext = (usize, usize, Vec<String>, Vec<Vec<Token>>);
+-type ContextLines = (Vec<String>, Vec<Vec<Token>>, bool);
+-
+-/// 缓存的预览内容。
+-struct Context {
+-    /// 选中处的路径和行号。
+-    at: (PathBuf, usize),
+-    /// 要取的行数；文件较短时多于 `lines` 的行数。
+-    taken: usize,
+-    /// 首行的行号。
+-    first: usize,
+-    lines: Vec<String>,
+-    tokens: Vec<Vec<Token>>,
+-    document: Option<(winc_editor::DocumentId, u64, &'static str, u64)>,
+-    /// 所用的词法规则均已就绪。
+-    settled: bool,
+-    pending: Option<mpsc::Receiver<ContextLines>>,
+-}
+-
+ /// 辅助栏的「搜索」标签中各部件的位置。
+ #[derive(Debug, Clone, Copy)]
+ pub(crate) struct DockParts {
+@@ -896,7 +870,7 @@ impl App {
+         let Some(preview) = self.hits.search_preview.filter(|p| p.max > 0.0) else {
+             return false;
+         };
+-        self.search_dialog.preview_x = Some((preview.scroll - dx).clamp(0.0, preview.max));
++        self.search_dialog.preview.x = Some((preview.scroll - dx).clamp(0.0, preview.max));
+         self.request_redraw();
+         true
+     }
+@@ -913,7 +887,7 @@ impl App {
+             return;
+         };
+         let to = winc_layout::scroll_for_thumb(track.x, track.w, thumb.w, x, grab, preview.max);
+-        self.search_dialog.preview_x = Some(to.clamp(0.0, preview.max));
++        self.search_dialog.preview.x = Some(to.clamp(0.0, preview.max));
+         self.request_redraw();
+     }
+ 
+@@ -1317,124 +1291,21 @@ impl App {
+         self.request_redraw();
+     }
+ 
+-    /// 返回预览的行号、原文与着色范围。
+-    pub(crate) fn search_dialog_context(&mut self) -> Option<SearchContext> {
++    /// 加载选中处的预览（见 [`SearchDialog::preview`]）。
++    pub(crate) fn load_search_preview(&mut self) {
+         let d = &self.search_dialog;
+-        let place = d.places.as_ref()?.items.get(d.selected)?;
+-        let key = (place.path.clone(), place.line);
+-        // 路径为空的书签属于排在最前的未命名文档。
+-        let untitled = (d.pinned_bookmarks)
+-            .filter(|_| key.0.as_os_str().is_empty())
+-            .map(|pinned| pinned.first);
+-        let count = self.search_dialog_preview_lines();
+-        let open_index = match untitled {
+-            Some(first) => Some(first.and_then(|id| self.editor.index_of(id))?),
+-            None => self.result_document_index(&key.0),
+-        };
+-        let open = open_index.and_then(|index| self.editor.documents.get_mut(index));
+-        let document = open.as_ref().map(|doc| {
+-            (
+-                doc.id,
+-                doc.revision,
+-                doc.highlighter.language().id,
+-                doc.highlighter.syntax_revision(),
+-            )
+-        });
+-        if let Some(c) = self.search_dialog.context.as_mut().filter(|c| {
+-            c.at == key
+-                && c.taken >= count
+-                && c.document == document
+-                && (c.settled || c.pending.is_some())
+-        }) {
+-            if let Some(job) = &c.pending {
+-                match job.try_recv() {
+-                    Ok((lines, tokens, settled)) => {
+-                        c.lines = lines;
+-                        c.tokens = tokens;
+-                        c.pending = None;
+-                        c.settled = settled;
+-                        self.caches.highlight_pending |= !settled;
+-                    }
+-                    Err(mpsc::TryRecvError::Empty) => return None,
+-                    Err(mpsc::TryRecvError::Disconnected) => {
+-                        c.pending = None;
+-                        c.settled = true;
+-                    }
+-                }
+-            }
+-            return (!c.lines.is_empty())
+-                .then(|| (c.at.1, c.first, c.lines.clone(), c.tokens.clone()));
+-        }
+-        if self
+-            .search_dialog
+-            .context
+-            .as_ref()
+-            .is_none_or(|c| c.at != key)
+-        {
+-            self.search_dialog.preview_x = None;
+-        }
+-        let first = key.1.saturating_sub(count / 2);
+-        let mut pending = None;
+-        let empty = || (Vec::new(), Vec::new(), true);
+-        let (lines, tokens, settled) = match open {
+-            Some(doc) => context_lines(doc, first, count),
+-            None if winc_backend::is_remote(&key.0)
+-                || winc_backend::fs::metadata(&key.0).is_ok_and(|m| m.len > 512 << 10) =>
+-            {
+-                let (send, receive) = mpsc::channel();
+-                pending = Some(receive);
+-                let path = key.0.clone();
+-                let proxy = self.link.proxy.clone();
+-                winc_editor::background::spawn(move || {
+-                    let contents = winc_editor::Document::read_search_preview(&path)
+-                        .map_or_else(|_| empty(), |mut doc| context_lines(&mut doc, first, count));
+-                    if send.send(contents).is_ok()
+-                        && let Some(proxy) = proxy
+-                    {
+-                        let _ = proxy.send_event(UserEvent::Searched);
+-                    }
+-                });
+-                empty()
+-            }
+-            None => winc_editor::Document::read_search_preview(&key.0)
+-                .map_or_else(|_| empty(), |mut doc| context_lines(&mut doc, first, count)),
++        let Some(place) = d.places.as_ref().and_then(|p| p.items.get(d.selected)) else {
++            return;
+         };
+-        let line = key.1;
+-        self.search_dialog.context = Some(Context {
+-            at: key,
+-            taken: count,
+-            first,
+-            lines: lines.clone(),
+-            tokens: tokens.clone(),
+-            document,
+-            settled,
+-            pending,
+-        });
+-        self.caches.highlight_pending |= !settled;
+-        (!lines.is_empty()).then_some((line, first, lines, tokens))
++        let at = (place.path.clone(), place.line);
++        let first = d.pinned_bookmarks.and_then(|pinned| pinned.first);
++        let count = self.search_dialog_preview_lines();
++        let mut preview = std::mem::take(&mut self.search_dialog.preview);
++        self.load_preview(&mut preview, at, first, count);
++        self.search_dialog.preview = preview;
+     }
+ }
+ 
+-/// 从文档中读取预览所需的文字与着色范围。
+-fn context_lines(doc: &mut winc_editor::Document, first: usize, count: usize) -> ContextLines {
+-    let total = doc.text().line_count();
+-    let last_is_empty = doc.text().line_prefix(total - 1, 1).slice().len_chars() == 0;
+-    let end = (first + count).min(total - usize::from(last_is_empty));
+-    let settled = first >= end || doc.prepare_highlight(end - 1);
+-    let (lines, tokens) = (first..end)
+-        .map(|line| {
+-            let source = doc
+-                .text()
+-                .line_prefix(line, winc_core::text::MAX_LINE_BYTES);
+-            let source = source.slice().to_string();
+-            let mut tokens = Vec::new();
+-            doc.highlight_tokens(line, &mut tokens);
+-            (source, tokens)
+-        })
+-        .unzip();
+-    (lines, tokens, settled)
+-}
+-
+ /// 把对话框限制在窗口 `window` 之内，并保证不小于最小大小（窗口放得下时）。
+ fn clamp_dialog(rect: Rect, window: Rect) -> Rect {
+     let w = rect.w.max(MIN_SIZE.0).min(window.w - 16.0).max(0.0);
+diff --git a/crates/winc-app/src/app/workspace/search_dialog/dock.rs b/crates/winc-app/src/app/workspace/search_dialog/dock.rs
+index 941c2ced9..cfce8566c 100644
+--- a/crates/winc-app/src/app/workspace/search_dialog/dock.rs
++++ b/crates/winc-app/src/app/workspace/search_dialog/dock.rs
+@@ -53,7 +53,7 @@ impl App {
+     }
+ 
+     /// 把位置浮窗列出的书签、用法或定义放进面板，关闭浮窗（浮窗中 `⌘↩`，Windows、Linux 上为
+-    /// `Ctrl+↩`，或标题行的「在面板中显示」）。每种条目一个标签，已有同种的标签时换掉其中的条目。
++    /// `Ctrl+↩`）。每种条目一个标签，已有同种的标签时换掉其中的条目。
+     ///
+     /// 列出的是浮窗中的全部条目，不受筛选文字影响；之后的修改不再反映到列表中（书签除外），与
+     /// 查找结果相同。
+@@ -109,7 +109,7 @@ impl App {
+         d.hits = (0..items.len()).collect();
+         d.selected = d.selected.min(items.len().saturating_sub(1));
+         // 预览按（路径，行号）缓存：书签的行号不变而文字改了时同样要重新取。
+-        d.context = None;
++        d.preview.forget();
+         if let Some(places) = &mut d.places {
+             places.set_items(items);
+         }
+diff --git a/crates/winc-app/src/app/workspace/search_dialog/preview.rs b/crates/winc-app/src/app/workspace/search_dialog/preview.rs
+new file mode 100644
+index 000000000..f15e025ca
+--- /dev/null
++++ b/crates/winc-app/src/app/workspace/search_dialog/preview.rs
+@@ -0,0 +1,179 @@
++//! 一处位置周围代码的预览：读取、着色和缓存，对话框、辅助栏和位置浮窗共用。
++
++use std::path::PathBuf;
++use std::sync::mpsc;
++
++use winc_editor::{Document, DocumentId};
++use winc_syntax::Token;
++
++use super::*;
++
++type Loaded = (Vec<String>, Vec<Vec<Token>>, bool);
++
++/// 选中处周围几行代码的预览。
++#[derive(Default)]
++pub(crate) struct Preview {
++    context: Option<Context>,
++    /// 代码的横向滚动量（逻辑像素），`None` 时自动滚到露出匹配，换了选中处时恢复为 `None`。
++    pub(crate) x: Option<f32>,
++}
++
++/// 预览中可以绘制的内容。
++#[derive(Clone, Copy)]
++pub(crate) struct PreviewLines<'a> {
++    /// 选中处的行号（从 0 起）。
++    pub(crate) at: usize,
++    /// `lines` 首行的行号（从 0 起）。
++    pub(crate) first: usize,
++    pub(crate) lines: &'a [String],
++    pub(crate) tokens: &'a [Vec<Token>],
++}
++
++/// 缓存的预览内容。
++struct Context {
++    /// 选中处的路径和行号。
++    at: (PathBuf, usize),
++    /// 要取的行数，文件较短时多于 `lines` 的行数。
++    taken: usize,
++    /// 首行的行号。
++    first: usize,
++    lines: Vec<String>,
++    tokens: Vec<Vec<Token>>,
++    document: Option<(DocumentId, u64, &'static str, u64)>,
++    /// 所用的词法规则均已就绪。
++    settled: bool,
++    pending: Option<mpsc::Receiver<Loaded>>,
++}
++
++impl Preview {
++    /// 返回已经读到的内容，还在后台读取、读取失败时返回 `None`。
++    pub(crate) fn lines(&self) -> Option<PreviewLines<'_>> {
++        let c = self.context.as_ref().filter(|c| !c.lines.is_empty())?;
++        Some(PreviewLines {
++            at: c.at.1,
++            first: c.first,
++            lines: &c.lines,
++            tokens: &c.tokens,
++        })
++    }
++
++    /// 丢弃已读到的内容，下次加载时重新读取。
++    pub(super) fn forget(&mut self) {
++        self.context = None;
++    }
++
++    /// 是否在等后台读取的结果。
++    pub(in crate::app) fn is_loading(&self) -> bool {
++        self.context.as_ref().is_some_and(|c| c.pending.is_some())
++    }
++}
++
++impl App {
++    /// 让 `preview` 显示 `at`（路径和从 0 起的行号）周围的 `count` 行，内容没有变化时沿用缓存。
++    ///
++    /// 路径为空的位置在文档 `untitled` 中。远端的文件和较大的文件在后台读取，读好后重新绘制。
++    pub(in crate::app) fn load_preview(
++        &mut self,
++        preview: &mut Preview,
++        at: (PathBuf, usize),
++        untitled: Option<DocumentId>,
++        count: usize,
++    ) {
++        let index = if at.0.as_os_str().is_empty() {
++            untitled.and_then(|id| self.editor.index_of(id))
++        } else {
++            self.result_document_index(&at.0)
++        };
++        let open = index.and_then(|index| self.editor.documents.get_mut(index));
++        let document = open.as_ref().map(|doc| {
++            (
++                doc.id,
++                doc.revision,
++                doc.highlighter.language().id,
++                doc.highlighter.syntax_revision(),
++            )
++        });
++        if let Some(c) = preview.context.as_mut().filter(|c| {
++            c.at == at
++                && c.taken >= count
++                && c.document == document
++                && (c.settled || c.pending.is_some())
++        }) {
++            match c.pending.as_ref().map(|job| job.try_recv()) {
++                Some(Ok((lines, tokens, settled))) => {
++                    (c.lines, c.tokens, c.settled) = (lines, tokens, settled);
++                    c.pending = None;
++                    self.caches.highlight_pending |= !settled;
++                }
++                Some(Err(mpsc::TryRecvError::Disconnected)) => {
++                    c.pending = None;
++                    c.settled = true;
++                }
++                Some(Err(mpsc::TryRecvError::Empty)) | None => {}
++            }
++            return;
++        }
++        if preview.context.as_ref().is_none_or(|c| c.at != at) {
++            preview.x = None;
++        }
++        let first = at.1.saturating_sub(count / 2);
++        let mut pending = None;
++        let empty = || (Vec::new(), Vec::new(), true);
++        let read = move |path: &std::path::Path| {
++            Document::read_search_preview(path)
++                .map_or_else(|_| empty(), |mut doc| read_lines(&mut doc, first, count))
++        };
++        let (lines, tokens, settled) = match open {
++            Some(doc) => read_lines(doc, first, count),
++            None if at.0.as_os_str().is_empty() => empty(),
++            None if winc_backend::is_remote(&at.0)
++                || winc_backend::fs::metadata(&at.0).is_ok_and(|m| m.len > 512 << 10) =>
++            {
++                let (send, receive) = mpsc::channel();
++                pending = Some(receive);
++                let path = at.0.clone();
++                let proxy = self.link.proxy.clone();
++                winc_editor::background::spawn(move || {
++                    if send.send(read(&path)).is_ok()
++                        && let Some(proxy) = proxy
++                    {
++                        let _ = proxy.send_event(UserEvent::Searched);
++                    }
++                });
++                empty()
++            }
++            None => read(&at.0),
++        };
++        self.caches.highlight_pending |= !settled;
++        preview.context = Some(Context {
++            at,
++            taken: count,
++            first,
++            lines,
++            tokens,
++            document,
++            settled,
++            pending,
++        });
++    }
++}
++
++/// 从文档中读取预览所需的文字与着色范围。
++fn read_lines(doc: &mut Document, first: usize, count: usize) -> Loaded {
++    let total = doc.text().line_count();
++    let last_is_empty = doc.text().line_prefix(total - 1, 1).slice().len_chars() == 0;
++    let end = (first + count).min(total - usize::from(last_is_empty));
++    let settled = first >= end || doc.prepare_highlight(end - 1);
++    let (lines, tokens) = (first..end)
++        .map(|line| {
++            let source = doc
++                .text()
++                .line_prefix(line, winc_core::text::MAX_LINE_BYTES);
++            let source = source.slice().to_string();
++            let mut tokens = Vec::new();
++            doc.highlight_tokens(line, &mut tokens);
++            (source, tokens)
++        })
++        .unzip();
++    (lines, tokens, settled)
++}
+diff --git a/crates/winc-app/src/credentials.rs b/crates/winc-app/src/credentials.rs
+index ecf900f6f..4980ce037 100644
+--- a/crates/winc-app/src/credentials.rs
++++ b/crates/winc-app/src/credentials.rs
+@@ -2,11 +2,11 @@
+ //! 文件。
+ //!
+ //! macOS 为钥匙串，Windows 为凭据管理器，其他 Unix 平台为 Secret Service（D-Bus）。条目分属
+-//! 五个服务名（[`GIT`]、[`KEY`]、[`SSH`]、[`PLUGIN`]、[`GITHUB`]）。Git 条目的名称是
++//! 六个服务名（[`GIT`]、[`KEY`]、[`SSH`]、[`PLUGIN`]、[`GITHUB`]、[`AI`]）。Git 条目的名称是
+ //! `协议://主机` 或 `协议://用户名@主机`，SSH 条目的名称是连接目标，两者的内容都是用户名、换行符
+ //! 和密码。私钥口令条目的名称是密钥文件的路径，内容是文件摘要、换行符和口令。插件机密设置的条目
+-//! 名称是 `插件标识/设置标识`，内容是设置值本身。GitHub 令牌只有一个条目，内容是令牌本身。测试中
+-//! 使用进程内的表，不访问系统的凭据存储。
++//! 名称是 `插件标识/设置标识`，内容是设置值本身。GitHub 令牌和模型服务的密钥各只有一个条目，内容
++//! 是令牌或密钥本身。测试中使用进程内的表，不访问系统的凭据存储。
+ 
+ use std::borrow::Cow;
+ 
+@@ -46,12 +46,25 @@ mod imp {
+     }
+ 
+     pub(super) fn set(service: &str, name: &str, secret: &str) -> bool {
++        #[cfg(test)]
++        if service == super::AI && FAIL_AI_WRITES.load(std::sync::atomic::Ordering::Relaxed) {
++            return false;
++        }
+         available() && {
+             entries().insert(key(service, name), secret.to_owned());
+             true
+         }
+     }
+ 
++    #[cfg(test)]
++    static FAIL_AI_WRITES: std::sync::atomic::AtomicBool =
++        std::sync::atomic::AtomicBool::new(false);
++
++    #[cfg(test)]
++    pub(super) fn fail_ai_writes(fail: bool) {
++        FAIL_AI_WRITES.store(fail, std::sync::atomic::Ordering::Relaxed);
++    }
++
+     pub(super) fn delete(service: &str, name: &str) {
+         if available() {
+             entries().remove(&key(service, name));
+@@ -80,6 +93,10 @@ const PLUGIN: &str = "Nibloom Plugin";
+ const GITHUB: &str = "Nibloom GitHub";
+ /// GitHub 令牌的条目名。
+ const GITHUB_ENTRY: &str = "token";
++/// 模型服务的密钥的服务名，与插件机密设置分开，插件读不到。
++const AI: &str = "Nibloom AI";
++/// 模型服务的密钥的条目名。
++const AI_ENTRY: &str = "api-key";
+ 
+ /// 一份已保存的凭据。
+ #[derive(Clone, PartialEq, Eq)]
+@@ -309,6 +326,34 @@ pub(crate) fn forget_github_token() {
+     imp::delete(GITHUB, GITHUB_ENTRY);
+ }
+ 
++/// 返回已保存的模型服务的密钥，没有保存或无法读取时返回 `None`。
++///
++/// 访问系统的凭据存储，可能等待用户解锁钥匙串：应在后台线程调用。
++pub(crate) fn find_ai_api_key() -> Option<String> {
++    imp::get(AI, AI_ENTRY)
++}
++
++/// 是否已保存模型服务的密钥。只读取条目名，不读取内容。应在后台线程调用。
++pub(crate) fn has_ai_api_key() -> bool {
++    imp::names(AI).iter().any(|name| name == AI_ENTRY)
++}
++
++/// 保存模型服务的密钥，返回是否成功。应在后台线程调用。
++pub(crate) fn save_ai_api_key(key: &str) -> bool {
++    imp::set(AI, AI_ENTRY, key)
++}
++
++/// 删除已保存的模型服务的密钥。应在后台线程调用。
++pub(crate) fn forget_ai_api_key() {
++    imp::delete(AI, AI_ENTRY);
++}
++
++/// 测试中用：让模型服务密钥的写入失败或恢复成功，不影响其他凭据。
++#[cfg(test)]
++pub(crate) fn fail_ai_writes_for_test(fail: bool) {
++    imp::fail_ai_writes(fail);
++}
++
+ /// 返回条目 `names` 涉及的地址数：同一地址的两个条目只计一次。
+ fn hosts(names: &[String]) -> usize {
+     let mut hosts: Vec<&str> = names
+diff --git a/crates/winc-app/src/view/editor/places.rs b/crates/winc-app/src/view/editor/places.rs
+index 254f852ce..904a21928 100644
+--- a/crates/winc-app/src/view/editor/places.rs
++++ b/crates/winc-app/src/view/editor/places.rs
+@@ -1,8 +1,8 @@
+ //! 位置浮窗：在名字上转到定义（多处定义）、在定义上转到定义（用法）、列出书签时，挂在光标所在
+ //! 名字旁边的卡片。
+ //!
+-//! 卡片分标题行（名字、发起查找的文件、数量、「在底部显示」）、列表（文件图标、文件名、行号和
+-//! 该行代码，名字铺查找结果的琥珀色底）和底栏（选中项的完整路径和行号）。
++//! 卡片分标题行（名字、发起查找的文件、数量）、列表（文件图标、文件名、行号和
++//! 该行代码，名字铺查找结果的琥珀色底）、选中处周围的代码和底栏（选中项的完整路径和行号）。
+ //!
+ //! 出现时从名字那一侧滑出并淡入，关掉时原地淡出（`Picker::places_in`、`Picker::places_out`）；
+ //! 选择、筛选、滚动和键盘操作与快速打开面板共用（`picker_*`），这里只负责绘制。
+@@ -14,7 +14,10 @@ use winc_syntax::{Token, TokenKind};
+ 
+ use super::*;
+ use crate::app::editor::definition::{Place, Places, PlacesKind};
+-use crate::app::{Focus, PICKER_ICON_X, PICKER_ROW, PICKER_TEXT_X, PickerPart, PlacesGhost};
++use crate::app::hits::SearchPreview;
++use crate::app::workspace::search_dialog::preview::Preview;
++use crate::app::{Focus, PICKER_ICON_X, PICKER_ROW, PICKER_TEXT_X, PlacesGhost};
++use crate::view::workspace::search_dialog::draw_context;
+ use winc_layout::PickerParts;
+ 
+ /// 文件名与行号之后、代码之前的间距（逻辑像素）。
+@@ -40,6 +43,8 @@ pub(in crate::view) struct PlacesView<'a> {
+     filter: &'a str,
+     /// 是否绘制筛选文字的光标（浮窗有焦点、光标处于亮的一拍）。
+     caret: bool,
++    /// 选中处的代码预览和预览区的高度（逻辑像素）。
++    preview: Option<&'a (Preview, f32)>,
+ }
+ 
+ impl<'a> PlacesView<'a> {
+@@ -59,6 +64,7 @@ impl<'a> PlacesView<'a> {
+             scroll,
+             filter: "",
+             caret: false,
++            preview: None,
+         }
+     }
+ 
+@@ -75,6 +81,7 @@ impl<'a> PlacesView<'a> {
+             scroll: app.overlays.picker.scroll,
+             filter: app.overlays.picker.input.text(),
+             caret: app.focus == Focus::Picker && app.blink.visible,
++            preview: Some(&app.overlays.picker.preview),
+         })
+     }
+ 
+@@ -88,15 +95,18 @@ impl<'a> PlacesView<'a> {
+             scroll: ghost.scroll,
+             filter: &ghost.filter,
+             caret: false,
++            preview: Some(&ghost.preview),
+         }
+     }
+ }
+ 
+-/// 绘制打开中的浮窗，返回筛选文字的光标矩形（供输入法候选框定位）。
++/// 绘制打开中的浮窗并记录可点击、可滚动的部分，返回筛选文字的光标矩形（供输入法候选框定位）。
+ ///
+ /// 刚打开的一百多毫秒里从名字那一侧滑出并淡入：不透明度按二次缓出（很快就看得清），位置按
+ /// 三次缓出（最后一段慢慢停稳）。
+-pub(in crate::view) fn draw_live(app: &App, frame: &mut Frame<'_>, rect: Rect) -> Option<Rect> {
++pub(in crate::view) fn draw_live(app: &mut App, frame: &mut Frame<'_>, rect: Rect) -> Option<Rect> {
++    app.load_places_preview();
++    app.hits.picker_parts.clear();
+     let view = PlacesView::live(app)?;
+     let t = app
+         .overlays
+@@ -105,7 +115,10 @@ pub(in crate::view) fn draw_live(app: &App, frame: &mut Frame<'_>, rect: Rect) -
+         .map_or(1.0, |clock| clock.linear());
+     let opacity = 1.0 - (1.0 - t).powi(2);
+     let rect = slid(rect, app.places_above(), (1.0 - t).powi(3));
+-    frame.with_opacity(opacity, |frame| draw_places(app, frame, rect, &view))
++    let (caret, preview) =
++        frame.with_opacity(opacity, |frame| draw_places(app, frame, rect, &view));
++    app.hits.places_preview = preview;
++    caret
+ }
+ 
+ /// 绘制关掉之后正在淡出的浮窗：原地淡出，不透明度按二次缓入（先慢后快，开头不会立即变淡）。
+@@ -113,7 +126,7 @@ pub(in crate::view) fn draw_ghost(app: &App, frame: &mut Frame<'_>, ghost: &Plac
+     let t = ghost.clock.linear();
+     let view = PlacesView::ghost(ghost);
+     frame.with_opacity(1.0 - t * t, |frame| {
+-        draw_places(app, frame, ghost.rect, &view)
++        draw_places(app, frame, ghost.rect, &view);
+     });
+ }
+ 
+@@ -124,15 +137,21 @@ fn slid(rect: Rect, above: bool, away: f32) -> Rect {
+     Rect::new(rect.x, rect.y + toward_name * SLIDE * away, rect.w, rect.h)
+ }
+ 
+-/// 绘制位置浮窗的内容（标题行、分隔线、结果列表和底栏），返回筛选文字的光标矩形。
+-fn draw_places(app: &App, frame: &mut Frame<'_>, rect: Rect, view: &PlacesView) -> Option<Rect> {
++/// 绘制位置浮窗的内容（标题行、分隔线、结果列表、代码预览和底栏），返回筛选文字的光标矩形和
++/// 预览中代码的几何。
++fn draw_places(
++    app: &App,
++    frame: &mut Frame<'_>,
++    rect: Rect,
++    view: &PlacesView,
++) -> (Option<Rect>, Option<SearchPreview>) {
+     let p = &*app.palette;
+-    let parts = PickerParts::places(rect);
++    let parts = PickerParts::places(rect, view.preview.map_or(0.0, |preview| preview.1));
+     draw_card(frame, p, rect, RADIUS_BAR, p.popup_bg);
+ 
+     let caret = draw_header(app, frame, &parts, view);
+     if rect.h <= BAR_HEIGHT {
+-        return caret;
++        return (caret, None);
+     }
+     let line = |y: f32| Rect::new(rect.x + 1.0, y, rect.w - 2.0, 1.0);
+     frame.rect_clipped(line(parts.bar.bottom()), 0.0, p.separator, rect);
+@@ -147,12 +166,26 @@ fn draw_places(app: &App, frame: &mut Frame<'_>, rect: Rect, view: &PlacesView)
+         draw_rows(app, frame, &parts, view);
+     }
+ 
++    let selected = view
++        .hits
++        .get(view.selected)
++        .and_then(|&i| view.places.items.get(i));
++    let area = parts.preview();
++    let mut shown = None;
++    if area.h >= 1.0 {
++        frame.rect_clipped(line(area.y), 0.0, p.separator, rect);
++        let lines = view.preview.and_then(|(preview, _)| preview.lines());
++        if let (Some(place), Some(lines)) = (selected, lines) {
++            let len = place.marks.first().map(|mark| mark.len());
++            let x = view.preview.and_then(|(preview, _)| preview.x);
++            shown = Some(frame.within(area, |frame| {
++                draw_context(app, frame, area, lines, (place, len), x)
++            }));
++        }
++    }
++
+     if parts.footer.h > 0.0 {
+         frame.rect_clipped(line(parts.footer.y), 0.0, p.separator, rect);
+-        let selected = view
+-            .hits
+-            .get(view.selected)
+-            .and_then(|&i| view.places.items.get(i));
+         if let Some(place) = selected {
+             let path = format!("{}:{}", place.relative, place.line + 1);
+             let room = parts.footer.w - 2.0 * PICKER_ICON_X;
+@@ -162,11 +195,11 @@ fn draw_places(app: &App, frame: &mut Frame<'_>, rect: Rect, view: &PlacesView)
+         }
+     }
+ 
+-    caret
++    (caret, shown)
+ }
+ 
+-/// 绘制标题行：左侧是名字和查找的种类、发起查找的文件，右侧是数量和「在底部显示」；有筛选文字
+-/// 时数量左边是筛选胶囊。
++/// 绘制标题行：左侧是名字和查找的种类、发起查找的文件，右侧是数量。有筛选文字时数量左边是
++/// 筛选胶囊。
+ ///
+ /// 返回筛选文字的光标矩形。
+ fn draw_header(
+@@ -189,24 +222,8 @@ fn draw_header(
+             .sum();
+         format!("{shown} / {}", places_count(places))
+     };
+-    let dock = crate::app::workspace::picker::places_dock_button(bar);
+-    let hovered = app.pointer.hover == Hover::PickerPart(PickerPart::DockPlaces);
+-    draw_button(frame, p, dock, bar, hovered, false);
+-    let kind = app
+-        .overlays
+-        .picker
+-        .places
+-        .as_ref()
+-        .map(|places| places.kind);
+-    icons::panel(
+-        frame,
+-        center(dock),
+-        app.result_tab_right(kind),
+-        p.text_muted,
+-        dock,
+-    );
+     let count_w = frame.measure(Font::ui(app.fonts.ui_small), &count);
+-    let count_x = dock.x - 8.0 - count_w;
++    let count_x = bar.right() - PICKER_ICON_X - count_w;
+     ui_text_small(frame, app, count_x, bar, &count, p.text_dim, bar);
+ 
+     // 筛选：有输入时是一枚胶囊（放大镜 + 文字 + 光标）。没有输入时什么也不绘制，直接打字即可。
+diff --git a/crates/winc-app/src/view/overlays.rs b/crates/winc-app/src/view/overlays.rs
+index e51f7ad6e..7f8fa3d76 100644
+--- a/crates/winc-app/src/view/overlays.rs
++++ b/crates/winc-app/src/view/overlays.rs
+@@ -143,9 +143,6 @@ fn draw_picker_card(app: &mut App, frame: &mut Frame<'_>) {
+         if let Some(caret) = super::editor::places::draw_live(app, frame, rect) {
+             app.ime.cursor = Some(caret);
+         }
+-        let bar = crate::app::workspace::picker::picker_parts(app, rect).bar;
+-        let dock = crate::app::workspace::picker::places_dock_button(bar);
+-        app.hits.picker_parts = vec![(dock, crate::app::PickerPart::DockPlaces)];
+         return;
+     }
+ 
+diff --git a/crates/winc-app/src/view/settings.rs b/crates/winc-app/src/view/settings.rs
+index fe8852580..59a8879bf 100644
+--- a/crates/winc-app/src/view/settings.rs
++++ b/crates/winc-app/src/view/settings.rs
+@@ -1106,11 +1106,7 @@ fn draw_field(app: &mut App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect
+             app.config.ai_reasoning_effort.clone(),
+             t!("settings-ai-effort-unset"),
+         ),
+-        // 密钥不显示明文，只显示末尾几位，用于区分不同的密钥。
+-        Setting::AiApiKey => (
+-            app.config.ai_api_key.as_deref().map(masked),
+-            t!("settings-ai-api-key-unset"),
+-        ),
++        Setting::AiApiKey => (app.ai_api_key_text(), app.ai_api_key_placeholder()),
+         _ => (app.config.editor_font.clone(), t!("settings-font-default")),
+     };
+     // 字体和路径输入框的文字不进入右端的按钮。
+@@ -1314,11 +1310,3 @@ fn outline(frame: &mut Frame<'_>, color: Color, rect: Rect, radius: f32, clip: R
+     let shapes = Stroke::rounded_rect(Rect::new(inner.x, inner.y, inner.w, inner.h), radius - 0.5);
+     frame.stroke(&shapes, 1.0, color, clip);
+ }
+-
+-/// 返回密钥 `key` 的显示文本：8 个圆点加末尾 4 个字符；不超过 8 个字符时只显示圆点。
+-fn masked(key: &str) -> String {
+-    let count = key.chars().count();
+-    let shown = if count > 8 { 4 } else { 0 };
+-    let tail: String = key.chars().skip(count - shown).collect();
+-    format!("{}{tail}", "•".repeat(8))
+-}
+diff --git a/crates/winc-app/src/view/workspace/search_dialog.rs b/crates/winc-app/src/view/workspace/search_dialog.rs
+index abc5e8027..50b87460c 100644
+--- a/crates/winc-app/src/view/workspace/search_dialog.rs
++++ b/crates/winc-app/src/view/workspace/search_dialog.rs
+@@ -6,6 +6,7 @@ use winc_syntax::Token;
+ use super::*;
+ use crate::app::editor::definition::{Place, Places};
+ use crate::app::hits::SearchPreview;
++use crate::app::workspace::search_dialog::preview::PreviewLines;
+ use crate::app::workspace::search_dialog::{
+     CLOSE_MARK, DialogPart, DialogParts, DockParts, PREVIEW_PAD, SIDE,
+ };
+@@ -51,7 +52,7 @@ fn draw_results_scrollbar(app: &mut App, frame: &mut Frame<'_>, list: Rect) {
+ /// 样式与其他对话框相同：标题行右端是范围、「在底部显示」和关闭按钮，输入框、分段控件和按钮
+ /// 沿用侧栏搜索、设置和表单对话框的样式，结果列表与跳转到定义的列表相同。
+ fn draw_dialog(app: &mut App, frame: &mut Frame<'_>) {
+-    let context = app.search_dialog_context();
++    app.load_search_preview();
+     let parts = dialog_parts(app, frame);
+     let p = &*app.palette;
+     let card = parts.card;
+@@ -229,17 +230,16 @@ fn draw_dialog(app: &mut App, frame: &mut Frame<'_>) {
+             let room = (head.right() - PICKER_ICON_X - end - 8.0).max(0.0);
+             let dir = ellipsize(frame, dir, app.fonts.ui_small, room);
+             ui_text_small(frame, app, end + 8.0, head, &dir, p.text_dim, card);
+-            let (at, first, lines, tokens) = context.as_ref()?;
++            let lines = d.preview.lines()?;
+             frame.within(parts.preview, |frame| {
+                 let len = d.lens.get(d.selected).copied();
+-                let lines = (lines.as_slice(), tokens.as_slice());
+                 Some(draw_context(
+                     app,
+                     frame,
+                     parts.preview,
+-                    (*at, *first),
+                     lines,
+                     (place, len),
++                    d.preview.x,
+                 ))
+             })
+         })
+@@ -307,17 +307,12 @@ fn dock_tip(app: &App) -> String {
+     format!("{name}{}{key}", winc_layout::TIP_KEY)
+ }
+ 
+-/// 返回对话框、底部面板「搜索」标签和位置浮窗中悬停处的提示：按钮的名称和快捷键，「目录」是
++/// 返回对话框和底部面板「搜索」标签中悬停处的提示：按钮的名称和快捷键，「目录」是
+ /// 目录的相对路径。
+ pub(in crate::view) fn tooltip(app: &App, frame: &mut Frame<'_>) -> Option<(Rect, String)> {
+     use winc_keymap::{KeyCode, Mods, Os, Stroke};
+     use winc_layout::{SearchButton, TIP_KEY};
+     let part = match app.pointer.hover {
+-        Hover::PickerPart(crate::app::PickerPart::DockPlaces) => {
+-            let rect = (app.hits.picker_parts.iter())
+-                .find(|(_, part)| *part == crate::app::PickerPart::DockPlaces)?;
+-            return Some((rect.0, dock_tip(app)));
+-        }
+         Hover::SearchDock(DialogPart::Option(i)) => {
+             let button = [SearchButton::Case, SearchButton::Word, SearchButton::Regex][i];
+             return Some((app.docked_parts()?.options[i], button.label()));
+@@ -400,7 +395,7 @@ pub(in crate::view) fn draw_dock(app: &mut App, frame: &mut Frame<'_>) {
+     let Some(dock) = app.docked_parts() else {
+         return;
+     };
+-    let context = app.search_dialog_context();
++    app.load_search_preview();
+     let card = app.results_card();
+     let row = dock.summary;
+     match app.search_dialog.places.as_ref() {
+@@ -434,7 +429,7 @@ pub(in crate::view) fn draw_dock(app: &mut App, frame: &mut Frame<'_>) {
+             let divider = Rect::new(dock.preview.x, dock.preview.y, 1.0, dock.preview.h);
+             frame.rect_clipped(divider, 0.0, p.separator, card);
+             let place = places.items.get(d.selected)?;
+-            let (at, first, lines, tokens) = context.as_ref()?;
++            let lines = d.preview.lines()?;
+             // 第一行与列表的第一行在同一高度上居中。
+             let lead =
+                 crate::app::PICKER_PAD + (crate::app::PICKER_ROW - app.fonts.line_height) / 2.0;
+@@ -446,14 +441,13 @@ pub(in crate::view) fn draw_dock(app: &mut App, frame: &mut Frame<'_>) {
+             );
+             frame.within(dock.preview, |frame| {
+                 let len = d.lens.get(d.selected).copied();
+-                let lines = (lines.as_slice(), tokens.as_slice());
+                 Some(draw_context(
+                     app,
+                     frame,
+                     area,
+-                    (*at, *first),
+                     lines,
+                     (place, len),
++                    d.preview.x,
+                 ))
+             })
+         })
+@@ -712,16 +706,21 @@ fn summary(app: &App) -> (String, Color) {
+ /// 在预览区 `area` 中绘制选中处周围的几行：左侧是行号，选中的一行铺底色、匹配铺琥珀色底；
+ /// 返回代码区域的几何，横向滚动和滑块用（见 [`SearchPreview`]）。
+ ///
+-/// `at` 是选中行与首行的行号，均从 0 起。`len` 是匹配的字符数。
+-/// 各行共用横向滚动位置，首次绘制时使选中行的匹配可见。
+-fn draw_context(
++/// `len` 是匹配的字符数。各行共用横向滚动量 `scroll`，为 `None` 时使选中行的匹配可见。
++pub(in crate::view) fn draw_context(
+     app: &App,
+     frame: &mut Frame<'_>,
+     area: Rect,
+-    (at, first): (usize, usize),
+-    (lines, tokens): (&[String], &[Vec<Token>]),
++    preview: PreviewLines<'_>,
+     (place, len): (&Place, Option<usize>),
++    scroll: Option<f32>,
+ ) -> SearchPreview {
++    let PreviewLines {
++        at,
++        first,
++        lines,
++        tokens,
++    } = preview;
+     let p = &*app.palette;
+     let line_h = app.fonts.line_height;
+     let top = area.y + PREVIEW_PAD;
+@@ -768,7 +767,7 @@ fn draw_context(
+         }
+         _ => 0.0,
+     };
+-    let scroll = app.search_dialog.preview_x.unwrap_or(auto).clamp(0.0, max);
++    let scroll = scroll.unwrap_or(auto).clamp(0.0, max);
+     let (ascent, descent) = (app.metrics.mono.ascent, app.metrics.mono.descent);
+     for (k, text) in lines.iter().enumerate() {
+         let n = first + k;
+diff --git a/crates/winc-i18n/locales/en-US/settings.ftl b/crates/winc-i18n/locales/en-US/settings.ftl
+index 751f77467..012a4bd7e 100644
+--- a/crates/winc-i18n/locales/en-US/settings.ftl
++++ b/crates/winc-i18n/locales/en-US/settings.ftl
+@@ -397,7 +397,7 @@ settings-ai-base-url-default = Official URL
+ settings-ai-base-url-desc = Endpoint of the model service, including the version path
+ settings-ai-api-key = API Key
+ settings-ai-api-key-unset = Not set
+-settings-ai-api-key-desc = Stored in the local config file
++settings-ai-api-key-desc = Saved in the system credential store, falls back to ai.apiKey in the config file
+ settings-ai-protocol = API Protocol
+ settings-ai-protocol-desc = Interface format of requests and responses
+ settings-ai-model = Model
+diff --git a/crates/winc-i18n/locales/zh-CN/settings.ftl b/crates/winc-i18n/locales/zh-CN/settings.ftl
+index 8d5dc60a2..b28d2fd90 100644
+--- a/crates/winc-i18n/locales/zh-CN/settings.ftl
++++ b/crates/winc-i18n/locales/zh-CN/settings.ftl
+@@ -397,7 +397,7 @@ settings-ai-base-url-default = 官方地址
+ settings-ai-base-url-desc = 模型服务的接口地址，包含版本路径
+ settings-ai-api-key = API 密钥
+ settings-ai-api-key-unset = 未设置
+-settings-ai-api-key-desc = 保存在本机的配置文件中
++settings-ai-api-key-desc = 保存在系统凭据存储中，未保存时使用配置文件中的 ai.apiKey
+ settings-ai-protocol = 接口协议
+ settings-ai-protocol-desc = 请求与响应采用的接口格式
+ settings-ai-model = 模型
+diff --git a/crates/winc-i18n/locales/zh-Hant/settings.ftl b/crates/winc-i18n/locales/zh-Hant/settings.ftl
+index 26e7a47c3..94f308e80 100644
+--- a/crates/winc-i18n/locales/zh-Hant/settings.ftl
++++ b/crates/winc-i18n/locales/zh-Hant/settings.ftl
+@@ -397,7 +397,7 @@ settings-ai-base-url-default = 官方地址
+ settings-ai-base-url-desc = 模型服務的介面地址，包含版本路徑
+ settings-ai-api-key = API 金鑰
+ settings-ai-api-key-unset = 未設定
+-settings-ai-api-key-desc = 儲存在本機的設定檔中
++settings-ai-api-key-desc = 儲存在系統憑據儲存中，未儲存時使用設定檔中的 ai.apiKey
+ settings-ai-protocol = 介面協議
+ settings-ai-protocol-desc = 請求與回應採用的介面格式
+ settings-ai-model = 模型
+diff --git a/crates/winc-layout/src/overlays.rs b/crates/winc-layout/src/overlays.rs
+index 1c4132ab4..8b73af42a 100644
+--- a/crates/winc-layout/src/overlays.rs
++++ b/crates/winc-layout/src/overlays.rs
+@@ -126,9 +126,18 @@ impl PickerParts {
+     }
+ 
+     /// 根据位置浮窗（定义、用法、书签）的矩形 `card` 计算各部件的位置：比快速打开面板多一条
+-    /// 高 [`PLACES_FOOTER`] 的底栏。
+-    pub fn places(card: Rect) -> PickerParts {
+-        Self::with_footer(card, PLACES_FOOTER)
++    /// 高 [`PLACES_FOOTER`] 的底栏，列表与底栏之间是高 `preview` 的代码预览（没有时为 0）。
++    pub fn places(card: Rect, preview: f32) -> PickerParts {
++        let mut parts = Self::with_footer(card, PLACES_FOOTER);
++        parts.list.h = (parts.list.h - preview).max(0.0);
++        parts
++    }
++
++    /// 位置浮窗中列表与底栏之间的代码预览，没有预览时高度为 0。
++    pub fn preview(&self) -> Rect {
++        let top = self.list.bottom() + PICKER_PAD;
++        let h = (self.footer.y - top).max(0.0);
++        Rect::new(self.list.x, top, self.list.w, h)
+     }
+ 
+     /// 根据分支、位置选择器的矩形 `card` 计算各部件的位置：顶部是内嵌搜索框的一行，下面是高
+diff --git a/crates/winc-layout/src/settings/controls.rs b/crates/winc-layout/src/settings/controls.rs
+index 0d475d570..00765b11c 100644
+--- a/crates/winc-layout/src/settings/controls.rs
++++ b/crates/winc-layout/src/settings/controls.rs
+@@ -16,6 +16,7 @@ impl Setting {
+                 | Setting::WordSeparators
+                 | Setting::FilesExclude
+                 | Setting::AiHeader(_)
++                | Setting::AiApiKey
+                 | Setting::GithubToken
+                 | Setting::RemoteServerDir
+                 | Setting::RemoteEnv(_)
+@@ -82,11 +83,11 @@ impl Setting {
+         )
+     }
+ 
+-    /// 是否为调用模型的一项文本设置：接口地址、模型名、推理强度或密钥。
++    /// 是否为调用模型的一项文本设置：接口地址、模型名或推理强度。
+     pub fn is_ai_text(self) -> bool {
+         matches!(
+             self,
+-            Setting::AiBaseUrl | Setting::AiModel | Setting::AiReasoningEffort | Setting::AiApiKey
++            Setting::AiBaseUrl | Setting::AiModel | Setting::AiReasoningEffort
+         )
+     }
+ }

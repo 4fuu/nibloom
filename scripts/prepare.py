@@ -28,6 +28,7 @@ git("config", "core.autocrlf", "false")
 git("checkout", "-qf", "--detach", rev)
 git("apply", "--index", root / "scripts/nibloom.patch")
 git("apply", "--index", root / "scripts/zh-Hant.patch")
+git("apply", "--index", root / "scripts/winc-2677.patch")
 
 for crate in ("winc-app", "winc-layout"):
     manifest = checkout / "crates" / crate / "Cargo.toml"
