@@ -1,6 +1,6 @@
 [package]
 name = "nibloom"
-version = "2026.1224.0"
+version = "2026.1224.1"
 edition = "2024"
 publish = false
 repository = "https://github.com/4fuu/nibloom"
