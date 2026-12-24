@@ -2063,20 +2063,20 @@ index ecf900f6f..89e240eb7 100644
  fn hosts(names: &[String]) -> usize {
      let mut hosts: Vec<&str> = names
 diff --git a/crates/winc-app/src/credentials/macos.rs b/crates/winc-app/src/credentials/macos.rs
-index 8bddb8235..382c1d2c4 100644
+index 8bddb8235..dcbe7a0e3 100644
 --- a/crates/winc-app/src/credentials/macos.rs
 +++ b/crates/winc-app/src/credentials/macos.rs
 @@ -5,6 +5,9 @@ use security_framework::passwords::{
      delete_generic_password, get_generic_password, set_generic_password,
  };
  
-+/// Security.framework 的 `errSecItemNotFound`：条目不存在时删除返回这个错误。
++/// Security.framework 的 `errSecItemNotFound`：查询或删除的条目不存在。
 +const ERR_SEC_ITEM_NOT_FOUND: i32 = -25300;
 +
  pub(super) fn available() -> bool {
      true
  }
-@@ -18,20 +21,33 @@ pub(super) fn set(service: &str, name: &str, secret: &str) -> bool {
+@@ -18,11 +21,27 @@ pub(super) fn set(service: &str, name: &str, secret: &str) -> bool {
      set_generic_password(service, name, secret.as_bytes()).is_ok()
  }
  
@@ -2089,35 +2089,23 @@ index 8bddb8235..382c1d2c4 100644
 +    }
  }
  
--pub(super) fn names(service: &str) -> Vec<String> {
-+fn search_names(service: &str) -> Option<Vec<String>> {
++pub(super) fn has(service: &str, name: &str) -> Option<bool> {
++    match ItemSearchOptions::new()
++        .class(ItemClass::generic_password())
++        .service(service)
++        .account(name)
++        .load_attributes(true)
++        .search()
++    {
++        Ok(items) => Some(!items.is_empty()),
++        Err(error) => (error.code() == ERR_SEC_ITEM_NOT_FOUND).then_some(false),
++    }
++}
++
+ pub(super) fn names(service: &str) -> Vec<String> {
      let found = ItemSearchOptions::new()
          .class(ItemClass::generic_password())
          .service(service)
-         .limit(Limit::All)
-         .load_attributes(true)
-         .search()
--        .unwrap_or_default();
--    found
--        .iter()
--        .filter_map(|item| item.simplify_dict()?.remove("acct"))
--        .collect()
-+        .ok()?;
-+    Some(
-+        found
-+            .iter()
-+            .filter_map(|item| item.simplify_dict()?.remove("acct"))
-+            .collect(),
-+    )
-+}
-+
-+pub(super) fn names(service: &str) -> Vec<String> {
-+    search_names(service).unwrap_or_default()
-+}
-+
-+pub(super) fn has(service: &str, name: &str) -> Option<bool> {
-+    search_names(service).map(|names| names.iter().any(|found| found == name))
- }
 diff --git a/crates/winc-app/src/credentials/secret_service.rs b/crates/winc-app/src/credentials/secret_service.rs
 index aeb194a85..0eb03e4de 100644
 --- a/crates/winc-app/src/credentials/secret_service.rs

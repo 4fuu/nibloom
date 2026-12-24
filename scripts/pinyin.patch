@@ -95,7 +95,7 @@ index e6e6634..e6e06f3 100644
  pub use list::ACTIONS;
 diff --git a/crates/winc-keymap/src/action/pinyin.rs b/crates/winc-keymap/src/action/pinyin.rs
 new file mode 100644
-index 0000000..53e832c
+index 0000000..c4677e6
 --- /dev/null
 +++ b/crates/winc-keymap/src/action/pinyin.rs
 @@ -0,0 +1,500 @@
