@@ -105,11 +105,21 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      - name: Prepare NSH and the previous release for incremental updates
+        run: |
+          curl -fsSL https://github.com/longbridge/nsh/releases/download/v0.11.0/nsh-linux-x86_64.tar.gz -o nsh.tar.gz
+          echo '518c8536ce9c4bbcf47b5827af70404027a2bb7d287c05f1537d0dbbdd4dc287  nsh.tar.gz' | sha256sum -c -
+          tar xzf nsh.tar.gz nsh/bin/nsh
+          echo "$PWD/nsh/bin" >> "$GITHUB_PATH"
+          gh release download -D previous -p 'nibloom-v*' -p latest.json -p SHA256SUMS
+          (cd previous && sha256sum --check --ignore-missing SHA256SUMS)
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Stage archives and checksums in an unpublished draft
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.prepare.outputs.tag }}
         run: |
-          bash scripts/update-manifest.sh
-          (cd dist && sha256sum latest.json nibloom-"$TAG"-{linux-x64.tar.gz,macos-arm64.zip,windows-x64.zip} > SHA256SUMS)
+          bash scripts/update-manifest.sh previous
+          (cd dist && sha256sum * > SHA256SUMS)
           gh release create "$TAG" --target "$GITHUB_SHA" --draft --title "Nibloom ${TAG#v}" dist/*

@@ -1,6 +1,6 @@
 # Releasing Nibloom
 
-The [Release workflow](https://github.com/4fuu/nibloom/actions/workflows/release.yml) stops at an unpublished GitHub draft with three archives, the NSH updater manifest `latest.json` and `SHA256SUMS`. The agent handling this release must inspect that draft, write its release notes and publish it. A green workflow means the draft is ready, not that the release is live.
+The [Release workflow](https://github.com/4fuu/nibloom/actions/workflows/release.yml) stops at an unpublished GitHub draft with three archives, optional incremental patches, the NSH updater manifest `latest.json` and `SHA256SUMS`. The agent handling this release must inspect that draft, write its release notes and publish it. A green workflow means the draft is ready, not that the release is live.
 
 ## Prepare the release
 
@@ -25,6 +25,8 @@ sha256sum -c SHA256SUMS
 Inspect all three archives for the editor, `nibloom-pty`, licenses and notices. Check Windows for `conpty.dll`, `OpenConsole.exe` and `winc-server-Linux-x86_64` beside `nibloom.exe`. Open a folder in a fresh x64 WSL distribution offline and verify that a file saved in the editor appears inside the distribution. Launch the packaged editor with a file on each available platform. Distinguish a successful build from a tested desktop session.
 
 Verify `latest.json` names the intended GitHub repository, version, platform archives, byte sizes and SHA-256 hashes. NSH uses the GitHub HTTPS feed, without a separate manifest signing key. Each archive must contain one top-level app directory with `nsh/app.json` and `nsh/assets/nsh-updater.json` (under `Contents/Resources` on macOS). The Windows ZIP no longer includes `target/package` above that directory. After changing `assets/icon.svg`, regenerate the Windows and Mac icons with `uv run --with resvg-py --with pillow scripts/icons.py` before building.
+
+Check that every `deltas` entry references the previous public version and an attached patch with the matching size and SHA-256. NSH omits patches that save less than 10%. Keep the full archives for fresh installs, older versions and installations that no longer match the patch base. To reproduce the manifest locally on Linux with NSH 0.11.0, put the three new archives in a clean `dist/` and run `bash scripts/update-manifest.sh previous` with the previous release's `latest.json` and three verified archives in `previous/`.
 
 ## Write the notes on GitHub, then publish
 
