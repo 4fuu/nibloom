@@ -136,7 +136,7 @@ index 0000000..53e832c
 +            RecentNotices => "zuijindetishi zjdts",
 +            KeyboardShortcuts => "kuaijiejian kjj",
 +            RecordKeys => "luzhianjian lzaj",
-+            NewPlugin => "chajianxinjianchajian cjxjcj xinjianchajian xjcj",
++            NewPlugin => "",
 +            EditSnippets => "bianjidaimapianduan bjdmpd",
 +            EditProjectSnippets => "bianjixiangmudaimapianduan bjxmdmpd",
 +            NewFile => "xinjianwenjian xjwj",
@@ -571,10 +571,10 @@ index 0000000..53e832c
 +                "zhongduanqiehuanmianbanweizhi zdqhmbwz qiehuanmianbanweizhi qhmbwz"
 +            }
 +            InstallShellCommand => {
-+                "shellminglinganzhuangwincmingling shellmlazwincml anzhuangwincmingling azwincml"
++                "shellminglinganzhuangnibloommingling shellmlaznibloomml anzhuangnibloommingling aznibloomml"
 +            }
 +            UninstallShellCommand => {
-+                "shellminglingxiezaiwincmingling shellmlxzwincml xiezaiwincmingling xzwincml"
++                "shellminglingxiezainibloommingling shellmlxznibloomml xiezainibloommingling xznibloomml"
 +            }
 +            RenameTerminal => "zhongduanchongmingming zdcmm chongmingming cmm",
 +            PreviousCommand => "zhongduanshangyitiaomingling zdsytml shangyitiaomingling sytml",
