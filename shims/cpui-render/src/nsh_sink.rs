@@ -662,6 +662,22 @@ fn write_image_file(path: &std::path::Path, png: &[u8]) -> bool {
     image_file_ready(path)
 }
 
+fn encode_rgba_png(width: u32, height: u32, rgba: &[u8]) -> Option<Vec<u8>> {
+    let expected = (width as usize)
+        .checked_mul(height as usize)?
+        .checked_mul(4)?;
+    let rgba = rgba.get(..expected)?;
+    let mut png = Vec::with_capacity(expected + expected / 0xffff * 5 + 128);
+    let mut encoder = png::Encoder::new(&mut png, width, height);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder.set_compression(png::Compression::NoCompression);
+    let mut writer = encoder.write_header().ok()?;
+    writer.write_image_data(rgba).ok()?;
+    writer.finish().ok()?;
+    Some(png)
+}
+
 fn image_uri(
     dir: &std::path::Path,
     width: u32,
@@ -672,7 +688,7 @@ fn image_uri(
     std::fs::create_dir_all(dir).ok()?;
     let path = dir.join(format!("image-{hash:016x}.png"));
     if !image_file_ready(&path) {
-        let png = nsh_core::image::rgba_png(width, height, rgba);
+        let png = encode_rgba_png(width, height, rgba)?;
         if !write_image_file(&path, &png) {
             return None;
         }

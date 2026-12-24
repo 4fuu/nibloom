@@ -10,6 +10,41 @@ fn fonts() -> FontSystem {
     FontSystem::new(&FontSet::default()).unwrap()
 }
 
+fn decode_png(bytes: &[u8]) -> (u32, u32, Vec<u8>) {
+    let decoder = png::Decoder::new(std::io::Cursor::new(bytes));
+    let mut reader = decoder.read_info().unwrap();
+    let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+    let info = reader.next_frame(&mut pixels).unwrap();
+    assert_eq!(info.color_type, png::ColorType::Rgba);
+    assert_eq!(info.bit_depth, png::BitDepth::Eight);
+    pixels.truncate(info.buffer_size());
+    (info.width, info.height, pixels)
+}
+
+fn assert_png_bytes(bytes: &[u8], width: u32, height: u32, rgba: &[u8]) {
+    let (decoded_width, decoded_height, pixels) = decode_png(bytes);
+    assert_eq!((decoded_width, decoded_height), (width, height));
+    assert_eq!(pixels, rgba);
+}
+
+fn assert_png_file(path: impl AsRef<std::path::Path>, width: u32, height: u32, rgba: &[u8]) {
+    let bytes = std::fs::read(path).unwrap();
+    assert_png_bytes(&bytes, width, height, rgba);
+}
+
+#[test]
+fn encoded_png_round_trips_pixels_for_odd_and_large_rows() {
+    for (width, height) in [(1, 1), (17, 13), (84, 620)] {
+        let pixels: Vec<u8> = (0..width as usize * height as usize * 4)
+            .map(|i| ((i * 37 + i / 7) % 251) as u8)
+            .collect();
+        let png = encode_rgba_png(width, height, &pixels).unwrap();
+        assert_png_bytes(&png, width, height, &pixels);
+    }
+    assert!(encode_rgba_png(2, 2, &[0; 15]).is_none());
+    assert!(encode_rgba_png(0, 2, &[]).is_none());
+}
+
 fn uris(drawing: &Drawing) -> Vec<String> {
     drawing
         .ops
@@ -74,18 +109,12 @@ fn image_uris_follow_content_not_source_address_or_size() {
     let first = frame_uris(&fonts, |f| f.pixels((0.0, 0.0), 2, 2, &rgba, BOUNDS));
     assert_eq!(first.len(), 1);
     assert!(std::path::Path::new(&first[0]).is_file(), "{}", first[0]);
-    assert_eq!(
-        std::fs::read(&first[0]).unwrap(),
-        nsh_core::image::rgba_png(2, 2, &rgba)
-    );
+    assert_png_file(&first[0], 2, 2, &rgba);
 
     rgba[0] = 1;
     let changed = frame_uris(&fonts, |f| f.pixels((0.0, 0.0), 2, 2, &rgba, BOUNDS));
     assert_ne!(first[0], changed[0]);
-    assert_eq!(
-        std::fs::read(&changed[0]).unwrap(),
-        nsh_core::image::rgba_png(2, 2, &rgba)
-    );
+    assert_png_file(&changed[0], 2, 2, &rgba);
 
     let copy = rgba.clone();
     let copied = frame_uris(&fonts, |f| f.pixels((0.0, 0.0), 2, 2, &copy, BOUNDS));
@@ -93,10 +122,7 @@ fn image_uris_follow_content_not_source_address_or_size() {
 
     let reshaped = frame_uris(&fonts, |f| f.pixels((0.0, 0.0), 4, 1, &rgba, BOUNDS));
     assert_ne!(changed[0], reshaped[0]);
-    assert_eq!(
-        std::fs::read(&reshaped[0]).unwrap(),
-        nsh_core::image::rgba_png(4, 1, &rgba)
-    );
+    assert_png_file(&reshaped[0], 4, 1, &rgba);
 
     let half = frame_uris(&fonts, |f| {
         f.with_opacity(0.5, |f| f.pixels((0.0, 0.0), 2, 2, &copy, BOUNDS));
@@ -106,10 +132,7 @@ fn image_uris_follow_content_not_source_address_or_size() {
     for px in half_rgba.chunks_exact_mut(4) {
         px[3] = (f32::from(px[3]) * 0.5).round() as u8;
     }
-    assert_eq!(
-        std::fs::read(&half[0]).unwrap(),
-        nsh_core::image::rgba_png(2, 2, &half_rgba)
-    );
+    assert_png_file(&half[0], 2, 2, &half_rgba);
     let half_again = frame_uris(&fonts, |f| {
         f.with_opacity(0.5, |f| f.pixels((0.0, 0.0), 2, 2, &copy, BOUNDS));
     });
@@ -143,10 +166,7 @@ fn scaled_images_keep_nearest_pixels_and_reuse_by_content_and_size() {
     }
     let rect = Rect::new(0.0, 0.0, 4.0, 4.0);
     let first = draw_image(&fonts, rect, 2, 2, &source, ImageFilter::Nearest);
-    assert_eq!(
-        std::fs::read(&first).unwrap(),
-        nsh_core::image::rgba_png(4, 4, &expected)
-    );
+    assert_png_file(&first, 4, 4, &expected);
     let second = draw_image(&fonts, rect, 2, 2, &source.to_vec(), ImageFilter::Nearest);
     assert_eq!(first, second);
 
@@ -159,16 +179,10 @@ fn scaled_images_keep_nearest_pixels_and_reuse_by_content_and_size() {
         ImageFilter::Nearest,
     );
     assert_ne!(first, small);
-    assert_eq!(
-        std::fs::read(&small).unwrap(),
-        nsh_core::image::rgba_png(1, 1, &a)
-    );
+    assert_png_file(&small, 1, 1, &a);
 
     let bilinear = draw_image(&fonts, rect, 2, 2, &source, ImageFilter::Bilinear);
-    assert_eq!(
-        std::fs::read(&bilinear).unwrap(),
-        nsh_core::image::rgba_png(2, 2, &source)
-    );
+    assert_png_file(&bilinear, 2, 2, &source);
     assert_ne!(first, bilinear);
 
     let mut changed = source;
@@ -178,10 +192,7 @@ fn scaled_images_keep_nearest_pixels_and_reuse_by_content_and_size() {
     for offset in [0, 4, 16, 20] {
         expected[offset] = 1;
     }
-    assert_eq!(
-        std::fs::read(&changed_uri).unwrap(),
-        nsh_core::image::rgba_png(4, 4, &expected)
-    );
+    assert_png_file(&changed_uri, 4, 4, &expected);
 }
 
 #[test]
@@ -210,10 +221,7 @@ fn image_cache_bounds_entries_outputs_and_keeps_files() {
         image_uri_for_in(&cache, &image_dir(), 1, 1, &a, (1, 1)).unwrap(),
         uri_a
     );
-    assert_eq!(
-        std::fs::read(&*uri_a).unwrap(),
-        nsh_core::image::rgba_png(1, 1, &a)
-    );
+    assert_png_file(&*uri_a, 1, 1, &a);
 
     let uri_b = image_uri_for_in(&cache, &image_dir(), 1, 1, &b, (1, 1)).unwrap();
     assert_ne!(uri_b, uri_a);
@@ -234,10 +242,7 @@ fn image_cache_bounds_entries_outputs_and_keeps_files() {
     assert!(std::path::Path::new(&*uri_a).is_file());
     assert!(std::path::Path::new(&*uri_a2).is_file());
     assert!(std::path::Path::new(&*uri_a3).is_file());
-    assert_eq!(
-        std::fs::read(&*uri_a).unwrap(),
-        nsh_core::image::rgba_png(1, 1, &a)
-    );
+    assert_png_file(&*uri_a, 1, 1, &a);
 
     let big: Arc<[u8]> = Arc::from([0u8; 12].as_slice());
     let uri_big = image_uri_for_in(&cache, &image_dir(), 3, 1, &big, (3, 1)).unwrap();
@@ -261,10 +266,7 @@ fn image_cache_verifies_full_content_on_hash_match() {
     pixels[8] ^= 0xff;
     let changed = frame_uris(&fonts, |f| f.pixels((0.0, 0.0), 16, 16, &pixels, BOUNDS));
     assert_ne!(original[0], changed[0]);
-    assert_eq!(
-        std::fs::read(&changed[0]).unwrap(),
-        nsh_core::image::rgba_png(16, 16, &pixels)
-    );
+    assert_png_file(&changed[0], 16, 16, &pixels);
 
     let shared: Arc<[u8]> = Arc::from(
         [9u8, 8, 7, 255, 6, 5, 4, 255, 3, 2, 1, 255, 0, 1, 2, 255].as_slice(),
@@ -288,16 +290,10 @@ fn image_cache_verifies_full_content_on_hash_match() {
     }
     let square = image_uri_for_in(&cache, &image_dir(), 2, 2, &shared, (2, 2)).unwrap();
     assert_ne!(square, stale);
-    assert_eq!(
-        std::fs::read(&*square).unwrap(),
-        nsh_core::image::rgba_png(2, 2, &shared)
-    );
+    assert_png_file(&*square, 2, 2, &shared);
     let wide = image_uri_for_in(&cache, &image_dir(), 4, 1, &shared, (4, 1)).unwrap();
     assert_ne!(square, wide);
-    assert_eq!(
-        std::fs::read(&*wide).unwrap(),
-        nsh_core::image::rgba_png(4, 1, &shared)
-    );
+    assert_png_file(&*wide, 4, 1, &shared);
 }
 
 #[test]
@@ -315,10 +311,7 @@ fn oversized_scaled_image_skips_cache() {
     let cache = Mutex::new(ImageCache::new(8, 8, 4));
     let uri = image_uri_for_in(&cache, &root, 2, 2, &shared, (1, 1)).unwrap();
     assert!(cache.lock().unwrap().entries.is_empty());
-    assert_eq!(
-        std::fs::read(&*uri).unwrap(),
-        nsh_core::image::rgba_png(1, 1, &[255, 0, 0, 255])
-    );
+    assert_png_file(&*uri, 1, 1, &[255, 0, 0, 255]);
     let again = image_uri_for_in(&cache, &root, 2, 2, &shared, (1, 1)).unwrap();
     assert_eq!(uri, again);
     assert!(cache.lock().unwrap().entries.is_empty());
@@ -342,10 +335,7 @@ fn oversized_scaled_image_skips_cache() {
     }
     let bypassed = image_uri_for_in(&cache, &root, 2, 2, &shared, (1, 1)).unwrap();
     assert_ne!(bypassed.as_ref(), fake.to_string_lossy().as_ref());
-    assert_eq!(
-        std::fs::read(&*bypassed).unwrap(),
-        nsh_core::image::rgba_png(1, 1, &[255, 0, 0, 255])
-    );
+    assert_png_file(&*bypassed, 1, 1, &[255, 0, 0, 255]);
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -365,10 +355,7 @@ fn image_uri_uses_content_addressed_path() {
     let uri = image_uri(&root, 2, 2, &rgba, hash).unwrap();
     assert_eq!(std::path::Path::new(&*uri), expected);
     assert!(expected.is_file());
-    assert_eq!(
-        std::fs::read(&expected).unwrap(),
-        nsh_core::image::rgba_png(2, 2, &rgba)
-    );
+    assert_png_file(&expected, 2, 2, &rgba);
     let mut tail = vec![0u8; 17 * 13 * 4];
     let before_hash = image_hash(17, 13, &tail);
     let before = image_uri(&root, 17, 13, &tail, before_hash).unwrap();
@@ -405,10 +392,7 @@ fn missing_image_file_is_rebuilt_and_failures_are_not_retained() {
     let rebuilt = image_uri_for_in(&cache, &root, 2, 2, &shared, (2, 2)).unwrap();
     assert_eq!(rebuilt, uri);
     assert!(path.is_file());
-    assert_eq!(
-        std::fs::read(&path).unwrap(),
-        nsh_core::image::rgba_png(2, 2, &rgba)
-    );
+    assert_png_file(&path, 2, 2, &rgba);
 
     std::fs::remove_file(&path).unwrap();
     std::fs::create_dir(&path).unwrap();
@@ -424,10 +408,7 @@ fn missing_image_file_is_rebuilt_and_failures_are_not_retained() {
     let retried = image_uri_for_in(&cache, &root, 2, 2, &shared, (2, 2)).unwrap();
     assert_eq!(retried, uri);
     assert!(path.is_file());
-    assert_eq!(
-        std::fs::read(&path).unwrap(),
-        nsh_core::image::rgba_png(2, 2, &rgba)
-    );
+    assert_png_file(&path, 2, 2, &rgba);
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -497,10 +478,7 @@ fn failed_image_writes_are_not_cached_and_retry_succeeds() {
 
     let uri = image_uri_for_in(&cache, &dir, 2, 2, &shared, (2, 2)).unwrap();
     assert!(std::path::Path::new(&*uri).is_file());
-    assert_eq!(
-        std::fs::read(&*uri).unwrap(),
-        nsh_core::image::rgba_png(2, 2, &rgba)
-    );
+    assert_png_file(&*uri, 2, 2, &rgba);
     assert_eq!(cache.lock().unwrap().entries.len(), 1);
     let _ = std::fs::remove_dir_all(&root);
 }
