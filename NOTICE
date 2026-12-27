@@ -24,6 +24,11 @@ Copyright Longbridge
 Licensed under the Apache License, Version 2.0. Used as the UI framework and
 runtime; the NSH crates are linked, none of them is modified.
 
+HarfRust
+https://github.com/harfbuzz/harfrust
+Used for SVG text shaping through resvg. See licenses/LICENSE-HARFRUST for
+the MIT license and licenses/LICENSE-HARFRUST-UNICODE for Unicode data.
+
 Bundled fonts
 The desktop app bundles unmodified font files under assets/fonts/, each
 licensed under the SIL Open Font License, Version 1.1. Sources, revisions,
