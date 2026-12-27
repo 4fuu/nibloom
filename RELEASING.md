@@ -26,7 +26,7 @@ Inspect all three archives for the editor, `nibloom-pty`, licenses and notices. 
 
 Verify `latest.json` names the intended GitHub repository, version, platform archives, byte sizes and SHA-256 hashes. NSH uses the GitHub HTTPS feed, without a separate manifest signing key. Each archive must contain one top-level app directory with `nsh/app.json` and `nsh/assets/nsh-updater.json` (under `Contents/Resources` on macOS). The Windows ZIP no longer includes `target/package` above that directory. After changing `assets/icon.svg`, regenerate the Windows and Mac icons with `uv run --with resvg-py --with pillow scripts/icons.py` before building.
 
-Check that every `deltas` entry references the previous public version and an attached patch with the matching size and SHA-256. NSH omits patches that save less than 10%. Keep the full archives for fresh installs, older versions and installations that no longer match the patch base. To reproduce the manifest locally on Linux with NSH 0.11.0, put the three new archives in a clean `dist/` and run `bash scripts/update-manifest.sh previous` with the previous release's `latest.json` and three verified archives in `previous/`.
+Check that every `deltas` entry references the previous public version and an attached patch with the matching size and SHA-256. NSH omits patches that save less than 10%. Keep the full archives for fresh installs, older versions and installations that no longer match the patch base. To reproduce the manifest locally on Linux with NSH 0.11.1, put the three new archives in a clean `dist/` and run `bash scripts/update-manifest.sh previous` with the previous release's `latest.json` and three verified archives in `previous/`.
 
 ## Write the notes on GitHub, then publish
 
