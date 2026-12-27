@@ -1,0 +1,943 @@
+diff --git a/crates/winc-app/src/app/editor/conflict.rs b/crates/winc-app/src/app/editor/conflict.rs
+index e64f579..8bcce6b 100644
+--- a/crates/winc-app/src/app/editor/conflict.rs
++++ b/crates/winc-app/src/app/editor/conflict.rs
+@@ -69,16 +69,22 @@ impl App {
+             ConflictAction::Compare => self.compare_with_disk(id),
+             ConflictAction::TakeDisk => self.take_disk_version(id),
+             ConflictAction::KeepMine => {
+-                if let Some(doc) = self.editor.document_mut(id) {
+-                    doc.keep_mine();
+-                    self.flash(t!("git-disk-conflict-kept-mine"));
+-                }
++                self.keep_mine(id);
++                self.flash(t!("git-disk-conflict-kept-mine"));
+             }
+         }
+         self.set_hover(Hover::None);
+         self.request_redraw();
+     }
+ 
++    /// 保留文档 `id` 未保存的内容，此前开始、尚未读完的磁盘版本不再换上。
++    fn keep_mine(&mut self, id: DocumentId) {
++        self.disk.rereads.reencodes.cancel(&id);
++        if let Some(doc) = self.editor.document_mut(id) {
++            doc.keep_mine();
++        }
++    }
++
+     /// 打开（或刷新）一个并排差异的标签：左边是磁盘上的版本，右边是未保存的内容。
+     ///
+     /// 两边内容相同时（例如别的程序写入的正是这些内容）不打开标签，直接解除冲突。
+@@ -247,9 +253,7 @@ impl App {
+         choice: OverwriteChoice,
+     ) {
+         if matches!(choice, OverwriteChoice::Overwrite(_)) {
+-            if let Some(doc) = self.editor.document_mut(id) {
+-                doc.keep_mine();
+-            }
++            self.keep_mine(id);
+             self.plugin_command_overwrite_confirmed(id);
+         } else {
+             self.plugin_command_save_done(id, false);
+@@ -268,9 +272,7 @@ impl App {
+                 self.compare_with_disk(id);
+             }
+             OverwriteChoice::Overwrite(as_is) => {
+-                if let Some(doc) = self.editor.document_mut(id) {
+-                    doc.keep_mine();
+-                }
++                self.keep_mine(id);
+                 self.save_with(id, as_is);
+             }
+             OverwriteChoice::Cancel => {}
+diff --git a/crates/winc-app/src/app/editor/editing.rs b/crates/winc-app/src/app/editor/editing.rs
+index 7a908a7..0795df1 100644
+--- a/crates/winc-app/src/app/editor/editing.rs
++++ b/crates/winc-app/src/app/editor/editing.rs
+@@ -603,12 +603,32 @@ impl App {
+         max_x
+     }
+ 
++    /// 把 `text` 写入剪贴板，返回是否成功；成功时清除远端复制的记录。
++    fn write_clipboard(&mut self, text: String, whole_line: bool) -> bool {
++        if self.clipboard.set_text(text, whole_line) {
++            self.forget_remote_copy();
++            true
++        } else {
++            false
++        }
++    }
++
+     /// 把 `text` 写入剪贴板。
+     ///
+     /// `whole_line` 为 `true` 表示复制的是整行，粘贴到编辑区时插入当前行上方。
+     pub(in crate::app) fn set_clipboard(&mut self, text: String, whole_line: bool) {
+-        if self.clipboard.set_text(text, whole_line) {
+-            self.forget_remote_copy();
++        self.write_clipboard(text, whole_line);
++    }
++
++    /// 把 `text` 写入剪贴板，返回是否成功；失败时提示。
++    ///
++    /// `whole_line` 为 `true` 表示复制的是整行，粘贴到编辑区时插入当前行上方。
++    pub(in crate::app) fn try_copy(&mut self, text: String, whole_line: bool) -> bool {
++        if self.write_clipboard(text, whole_line) {
++            true
++        } else {
++            self.notify(NoticeKind::Error, t!("editor-paste-clipboard-unavailable"));
++            false
+         }
+     }
+ 
+@@ -623,18 +643,27 @@ impl App {
+         let Some(doc) = self.editor.active() else {
+             return;
+         };
++        if !doc.edits_text() {
++            return;
++        }
++        let id = doc.id;
++        if self.lsp_rename_doc() == Some(id) {
++            self.run(Command::DeleteToLineEnd);
++            return;
++        }
++        if let Some(reason) = doc.edit_blocked(&Command::DeleteToLineEnd) {
++            self.flash(reason);
++            return;
++        }
+         let removed = winc_core::edit::delete_to_line_end(doc.text(), doc.selection)
+             .and_then(|t| t.changes.into_iter().next())
+             .map(|change| change.removed);
+         let Some(removed) = removed else {
+             return;
+         };
+-        let revision = doc.revision;
+         self.set_focus(Focus::Editor);
+-        self.run(Command::DeleteToLineEnd);
+-        // 只读的文档不会改动，剪贴板也不动。
+-        if self.editor.active().is_some_and(|d| d.revision != revision) {
+-            self.set_clipboard(removed, false);
++        if self.try_copy(removed, false) {
++            self.run(Command::DeleteToLineEnd);
+         }
+     }
+ 
+@@ -713,9 +742,7 @@ impl App {
+             content.push_str(doc.line_ending.as_str());
+         }
+ 
+-        self.set_clipboard(content, whole_line);
+-
+-        if cut {
++        if self.try_copy(content, whole_line) && cut {
+             self.run(if whole_line {
+                 Command::DeleteLine
+             } else {
+@@ -768,9 +795,7 @@ impl App {
+ 
+         // 整行各自带有行尾换行符，直接相连；选中的文字之间补充换行符。
+         let content = parts.join(if whole_line { "" } else { ending });
+-        self.set_clipboard(content, whole_line);
+-
+-        if cut {
++        if self.try_copy(content, whole_line) && cut {
+             if !whole_line && self.markdown_live() && self.live_delete_selection() {
+                 return;
+             }
+diff --git a/crates/winc-app/src/app/fields.rs b/crates/winc-app/src/app/fields.rs
+index 421b953..1d4ed55 100644
+--- a/crates/winc-app/src/app/fields.rs
++++ b/crates/winc-app/src/app/fields.rs
+@@ -162,9 +162,7 @@ impl App {
+             return;
+         };
+ 
+-        self.set_clipboard(text, false);
+-
+-        if cut {
++        if self.try_copy(text, false) && cut {
+             self.edit_field(|f| f.delete(Unit::Char, false));
+         }
+     }
+diff --git a/crates/winc-app/src/app/input/actions.rs b/crates/winc-app/src/app/input/actions.rs
+index 71ff73b..94a7520 100644
+--- a/crates/winc-app/src/app/input/actions.rs
++++ b/crates/winc-app/src/app/input/actions.rs
+@@ -899,6 +899,15 @@ impl App {
+                 return matches!(self.focus, Focus::Editor | Focus::Picker)
+                     && self.diff_source_path().is_some();
+             }
++            // 对话框沿用搜索面板的键位，但它的结果不能替换，按键不作用于侧栏中的结果。
++            Action::ReplaceAllInFiles
++                if matches!(
++                    self.focus,
++                    Focus::SearchDialog | Focus::SearchMask | Focus::SearchExclude
++                ) =>
++            {
++                return false;
++            }
+             Action::GitFocusChanges if self.git.root.is_none() => return false,
+             Action::ToggleProblems if !self.lsp_problems_enabled() => return false,
+             Action::RunConfiguration
+diff --git a/crates/winc-app/src/app/input/context_menu/paths.rs b/crates/winc-app/src/app/input/context_menu/paths.rs
+index 8e276b2..13e61ef 100644
+--- a/crates/winc-app/src/app/input/context_menu/paths.rs
++++ b/crates/winc-app/src/app/input/context_menu/paths.rs
+@@ -64,8 +64,9 @@ impl App {
+             return;
+         }
+ 
+-        self.set_clipboard(lines.join("\n"), false);
+-        self.flash(notice);
++        if self.try_copy(lines.join("\n"), false) {
++            self.flash(notice);
++        }
+     }
+ 
+     /// 复制代码引用：路径加行号，如 `src/app.rs:12`；选了几行时是 `src/app.rs:12-18`，选区停在
+@@ -98,8 +99,10 @@ impl App {
+         } else {
+             format!("{path}:{}", first + 1)
+         };
+-        self.flash(t!("menu-copied-reference", reference = reference.as_str()));
+-        self.set_clipboard(reference, false);
++        let notice = t!("menu-copied-reference", reference = reference.as_str());
++        if self.try_copy(reference, false) {
++            self.flash(notice);
++        }
+     }
+ 
+     /// 让全局搜索只搜索 `path` 所在的目录（`path` 是文件时取该文件所在的目录）。
+diff --git a/crates/winc-app/src/app/input/context_menu/present.rs b/crates/winc-app/src/app/input/context_menu/present.rs
+index b6cd243..b10deaf 100644
+--- a/crates/winc-app/src/app/input/context_menu/present.rs
++++ b/crates/winc-app/src/app/input/context_menu/present.rs
+@@ -137,7 +137,8 @@ impl App {
+             self.set_focus(Focus::Tree);
+             MenuTarget::Tree(path)
+         } else if let Some((path, m)) = self.search_context_target(x, y) {
+-            MenuTarget::SearchResult(path, m)
++            let version = self.panels.global.engine.version();
++            MenuTarget::SearchResult(path, m, version)
+         } else if let Some(index) = self.search_dock_context_target(x, y) {
+             MenuTarget::SearchDock(index)
+         } else if let Some(value) = self.debug_variable_at(x, y) {
+@@ -1021,7 +1022,7 @@ impl App {
+                 menu
+             }
+             MenuTarget::Repository(root) => repository_menu(self.relative_path(root).is_some()),
+-            MenuTarget::SearchResult(path, m) => {
++            MenuTarget::SearchResult(path, m, _) => {
+                 let g = &self.panels.global;
+                 let dir = m.is_none() && !g.engine.results.iter().any(|f| &f.path == path);
+                 let named = winc_editor::untitled_id(path).is_none();
+diff --git a/crates/winc-app/src/app/input/context_menu/run.rs b/crates/winc-app/src/app/input/context_menu/run.rs
+index 010736f..0af83ca 100644
+--- a/crates/winc-app/src/app/input/context_menu/run.rs
++++ b/crates/winc-app/src/app/input/context_menu/run.rs
+@@ -93,7 +93,9 @@ impl App {
+                     self.run_log_file_command(command, i, path);
+                 }
+             }
+-            MenuTarget::SearchResult(path, m) => self.run_search_result_command(command, path, m),
++            MenuTarget::SearchResult(path, m, version) => {
++                self.run_search_result_command(command, path, m, version)
++            }
+             MenuTarget::SearchDock(_) => self.run_docked_search_command(command),
+             // 分支、储藏的下标按弹出菜单时的列表解释：菜单打开期间状态刷新后，
+             // 最新列表中相同下标的项可能是另一个分支。
+diff --git a/crates/winc-app/src/app/input/context_menu/target.rs b/crates/winc-app/src/app/input/context_menu/target.rs
+index 2789989..6003d97 100644
+--- a/crates/winc-app/src/app/input/context_menu/target.rs
++++ b/crates/winc-app/src/app/input/context_menu/target.rs
+@@ -230,9 +230,10 @@ pub enum MenuTarget {
+     TerminalTab(u16),
+     /// 右键点着的终端编号和命令块编号，菜单打开后不随当前焦点改变。
+     Terminal(u16, Option<u32>),
+-    /// 全局搜索结果里的一行：文件的路径和该文件中第几处匹配（`None` 是文件行），和
+-    /// `GlobalSearch::selected` 的记法相同。
+-    SearchResult(PathBuf, Option<usize>),
++    /// 全局搜索结果里的一行：文件的路径、该文件中第几处匹配（`None` 是文件行），和
++    /// `GlobalSearch::selected` 的记法相同；最后是弹出菜单时的结果版本，结果刷新后旧菜单
++    /// 的序号可能已指向另一处匹配，不再执行替换。
++    SearchResult(PathBuf, Option<usize>, u64),
+     /// 状态栏路径一段的目录菜单（没有系统菜单时，各行是文件和目录，见 `PopupRow::Entry`）。
+     Folder,
+ }
+diff --git a/crates/winc-app/src/app/lsp/rename/edit.rs b/crates/winc-app/src/app/lsp/rename/edit.rs
+index 2bd53f5..7c51088 100644
+--- a/crates/winc-app/src/app/lsp/rename/edit.rs
++++ b/crates/winc-app/src/app/lsp/rename/edit.rs
+@@ -159,10 +159,11 @@ impl App {
+         if let Some(text) = doc
+             .text_range(range.start, range.end)
+             .filter(|t| !t.is_empty())
++            && self.try_copy(text, false)
++            && cut
++            && !committed
++            && !selection.is_empty()
+         {
+-            self.set_clipboard(text, false);
+-        }
+-        if cut && !committed && !selection.is_empty() {
+             self.run(Command::Insert(String::new()));
+         }
+     }
+diff --git a/crates/winc-app/src/app/preview/markdown/block_menu.rs b/crates/winc-app/src/app/preview/markdown/block_menu.rs
+index dbc5d3e..eae7671 100644
+--- a/crates/winc-app/src/app/preview/markdown/block_menu.rs
++++ b/crates/winc-app/src/app/preview/markdown/block_menu.rs
+@@ -407,8 +407,7 @@ impl App {
+         let Some(text) = self.block_source(element) else {
+             return false;
+         };
+-        self.set_clipboard(text, false);
+-        true
++        self.try_copy(text, false)
+     }
+ 
+     /// `element` 当前的块类型，排版与当前文字不一致或不可转换时返回 `None`。
+@@ -441,7 +440,7 @@ impl App {
+ 
+     /// 剪切 `element`：复制它的 Markdown 原文并删掉它，返回是否改动了文档。
+     ///
+-    /// 先删后写剪贴板：删除没有成功时不留下「已复制」的状态。
++    /// 核对删除后的块结构后写入剪贴板，写入成功才应用删除。
+     pub(in crate::app) fn markdown_block_cut(&mut self, element: Element) -> bool {
+         if !self.block_menu_ready(element) {
+             return false;
+@@ -452,11 +451,7 @@ impl App {
+         let Some((moved, expect)) = self.plan_block_delete(element) else {
+             return false;
+         };
+-        if !self.commit_block_move(&moved, &expect) {
+-            return false;
+-        }
+-        self.set_clipboard(text, false);
+-        true
++        self.commit_block_move(&moved, &expect, Some(text))
+     }
+ 
+     /// 删除 `element` 的原文，返回是否改动了文档。
+@@ -467,7 +462,7 @@ impl App {
+         let Some((moved, expect)) = self.plan_block_delete(element) else {
+             return false;
+         };
+-        self.commit_block_move(&moved, &expect)
++        self.commit_block_move(&moved, &expect, None)
+     }
+ 
+     /// 把剪贴板的内容粘贴到 `element` 下方，返回是否改动了文档。
+@@ -481,7 +476,7 @@ impl App {
+         let Some((moved, expect)) = self.plan_block_paste(element, &text) else {
+             return false;
+         };
+-        self.commit_block_move(&moved, &expect)
++        self.commit_block_move(&moved, &expect, None)
+     }
+ 
+     /// 把 `element` 转换成 `target`，返回是否改动了文档。
+@@ -496,7 +491,7 @@ impl App {
+         let Some((moved, expect)) = self.plan_block_convert(element, target) else {
+             return false;
+         };
+-        self.commit_block_move(&moved, &expect)
++        self.commit_block_move(&moved, &expect, None)
+     }
+ 
+     /// 块操作是否可以进行：解析结果与当前文字一致、文档可以编辑、单元可以操作。
+@@ -614,7 +609,12 @@ impl App {
+     /// 文档只读或超过编辑上限，或改写后的原文不再符合预期的块结构时，不改动原文，并在状态栏
+     /// 说明原因。块结构的核对需要重新解析全文，上一次解析超过 [`INLINE_PARSE`] 的文档不核对，
+     /// 与 [`commit_text_move`](super::drag::drop::commit_text_move) 一致。
+-    fn commit_block_move(&mut self, moved: &TextMove, expect: &Expect) -> bool {
++    fn commit_block_move(
++        &mut self,
++        moved: &TextMove,
++        expect: &Expect,
++        cut: Option<String>,
++    ) -> bool {
+         if !self.check_markdown_editable() {
+             return false;
+         }
+@@ -658,6 +658,11 @@ impl App {
+         transaction.extra_before = doc.extra_selections().to_vec();
+         transaction.after = Selection::point(caret);
+         transaction.extra_after = Vec::new();
++        if let Some(text) = cut
++            && !self.try_copy(text, false)
++        {
++            return false;
++        }
+         let Some(doc) = self.editor.active_mut() else {
+             return false;
+         };
+diff --git a/crates/winc-app/src/app/snapshot/editor/editing.rs b/crates/winc-app/src/app/snapshot/editor/editing.rs
+index eb887d8..85cc942 100644
+--- a/crates/winc-app/src/app/snapshot/editor/editing.rs
++++ b/crates/winc-app/src/app/snapshot/editor/editing.rs
+@@ -319,3 +319,47 @@ fn ime_reveals_the_start_of_an_offscreen_selection() {
+     let cursor = app.ime.cursor.unwrap();
+     assert!(app.layout.text.contains(cursor.x, cursor.y));
+ }
++
++#[test]
++fn failed_clipboard_writes_keep_the_cut_text() {
++    let mut app = blank_app(false);
++    app.editor.open_untitled_with("cut", "abc\ndef");
++    app.clipboard.unavailable = true;
++    app.select(1, 1);
++    app.cut_to_line_end();
++    assert_eq!(text(&app), "abc\ndef");
++    assert_eq!(app.notices.kind(), Some(NoticeKind::Error));
++    app.select(0, 2);
++    app.copy(true);
++    assert_eq!(text(&app), "abc\ndef");
++    app.editor
++        .active_mut()
++        .unwrap()
++        .set_selections(vec![Selection::new(0, 2), Selection::new(4, 6)], 0);
++    app.copy(true);
++    assert_eq!(text(&app), "abc\ndef");
++
++    // 剪贴板可写时，单处、整行与多光标剪切照常删除并复制。
++    app.clipboard.unavailable = false;
++    app.select(1, 1);
++    app.cut_to_line_end();
++    assert_eq!(text(&app), "a\ndef");
++    assert_eq!(app.clipboard.copied.as_deref(), Some("bc"));
++    app.select(0, 1);
++    app.copy(true);
++    assert_eq!(text(&app), "\ndef");
++    assert_eq!(app.clipboard.copied.as_deref(), Some("a"));
++    app.editor.open_untitled_with("cut-line", "one\ntwo\n");
++    app.select(1, 1);
++    app.copy(true);
++    assert_eq!(text(&app), "two\n");
++    assert_eq!(app.clipboard.copied.as_deref(), Some("one\n"));
++    app.editor.open_untitled_with("cut-each", "abcd\nefgh");
++    app.editor
++        .active_mut()
++        .unwrap()
++        .set_selections(vec![Selection::new(0, 2), Selection::new(5, 7)], 0);
++    app.copy(true);
++    assert_eq!(text(&app), "cd\ngh");
++    assert_eq!(app.clipboard.copied.as_deref(), Some("ab\nef"));
++}
+diff --git a/crates/winc-app/src/app/snapshot/git/question.rs b/crates/winc-app/src/app/snapshot/git/question.rs
+index d7ebbf1..56bb927 100644
+--- a/crates/winc-app/src/app/snapshot/git/question.rs
++++ b/crates/winc-app/src/app/snapshot/git/question.rs
+@@ -105,6 +105,22 @@ fn a_secret_cannot_be_copied_or_cut() {
+     paint(&mut app);
+ }
+ 
++#[test]
++fn failed_clipboard_writes_keep_cut_text_in_an_input_field() {
++    let (mut app, _answers) = asking("question-cut-failure", username());
++    typed(&mut app, "me");
++    app.focused_field().unwrap().select_all();
++    app.clipboard.unavailable = true;
++    app.copy_field(true);
++    assert_eq!(app.focused_field().unwrap().text(), "me");
++    assert_eq!(app.notices.kind(), Some(NoticeKind::Error));
++
++    app.clipboard.unavailable = false;
++    app.copy_field(true);
++    assert_eq!(app.focused_field().unwrap().text(), "");
++    assert_eq!(app.clipboard.copied.as_deref(), Some("me"));
++}
++
+ #[test]
+ fn cancelling_a_question_from_ssh_ends_the_connection_at_once() {
+     let mut app = app_with(&sample_folder("question-remote").join("short.rs"), false);
+diff --git a/crates/winc-app/src/app/snapshot/input/menus.rs b/crates/winc-app/src/app/snapshot/input/menus.rs
+index 909b081..602d5fe 100644
+--- a/crates/winc-app/src/app/snapshot/input/menus.rs
++++ b/crates/winc-app/src/app/snapshot/input/menus.rs
+@@ -4,6 +4,47 @@
+ use super::*;
+ use winc_keymap::Action;
+ 
++#[test]
++fn copying_paths_and_references_reports_failure_without_success_flash() {
++    let dir = search_folder("copy-path-notice");
++    let file = dir.join("src/main.rs");
++    let mut app = app_with(&dir, false);
++    app.open_path(&file);
++
++    app.copy_paths(&[file.clone()], false);
++    let expected = winc_backend::native_lossy(&file).into_owned();
++    assert_eq!(app.clipboard.copied.as_deref(), Some(expected.as_str()));
++    assert!(app.status.message.is_some());
++    assert!(app.notices.kind().is_none());
++
++    app.clipboard.copied = Some("before".into());
++    app.clipboard.unavailable = true;
++    app.status.message = None;
++    app.copy_paths(&[file], false);
++    assert_eq!(app.clipboard.copied.as_deref(), Some("before"));
++    assert!(app.status.message.is_none());
++    assert_eq!(app.notices.kind(), Some(NoticeKind::Error));
++    app.notices.take_text();
++
++    app.clipboard.unavailable = false;
++    app.status.message = None;
++    app.copy_reference(false);
++    let reference = app.clipboard.copied.clone().unwrap();
++    assert_eq!(reference.replace('\\', "/"), "src/main.rs:1");
++    assert!(app.status.message.is_some());
++    assert!(app.notices.kind().is_none());
++
++    app.clipboard.copied = Some("before".into());
++    app.clipboard.unavailable = true;
++    app.status.message = None;
++    app.copy_reference(false);
++    assert_eq!(app.clipboard.copied.as_deref(), Some("before"));
++    assert!(app.status.message.is_none());
++    assert_eq!(app.notices.kind(), Some(NoticeKind::Error));
++
++    std::fs::remove_dir_all(&dir).unwrap();
++}
++
+ #[test]
+ fn closing_unsaved_tabs_asks_save_discard_or_cancel() {
+     let dir = search_folder("closing");
+diff --git a/crates/winc-app/src/app/snapshot/lsp/rename.rs b/crates/winc-app/src/app/snapshot/lsp/rename.rs
+index 553736c..441a5b2 100644
+--- a/crates/winc-app/src/app/snapshot/lsp/rename.rs
++++ b/crates/winc-app/src/app/snapshot/lsp/rename.rs
+@@ -74,3 +74,24 @@ fn lsp_rename_keeps_content_reloaded_from_disk() {
+     assert_eq!(text(&app), disk);
+     finish_server_fixture(app, dir);
+ }
++
++#[test]
++fn failed_clipboard_writes_keep_cut_text_during_rename() {
++    let (mut app, dir, _) = ready("lsp-rename-cut-failure");
++    add_references(&mut app);
++    open_rename(&mut app);
++    let before = text(&app);
++    app.select(3, 7);
++    app.clipboard.unavailable = true;
++    app.copy_lsp_rename(true);
++    assert_eq!(text(&app), before);
++    assert!(app.lsp_renaming());
++
++    app.clipboard.unavailable = false;
++    app.copy_lsp_rename(true);
++    assert_eq!(app.clipboard.copied.as_deref(), Some("main"));
++    assert_ne!(text(&app), before);
++    assert!(press(&mut app, NamedKey::Escape));
++    assert_eq!(text(&app), before);
++    finish_server_fixture(app, dir);
++}
+diff --git a/crates/winc-app/src/app/snapshot/preview/block_menu.rs b/crates/winc-app/src/app/snapshot/preview/block_menu.rs
+index 2a6ff89..9a9e72c 100644
+--- a/crates/winc-app/src/app/snapshot/preview/block_menu.rs
++++ b/crates/winc-app/src/app/snapshot/preview/block_menu.rs
+@@ -52,3 +52,31 @@ fn a_menu_command_is_ignored_after_the_document_changed() {
+     assert_eq!(doc_text(&app), before, "文档变了之后菜单里的命令不应再执行");
+     let _ = std::fs::remove_dir_all(&dir);
+ }
++
++#[test]
++fn a_failed_clipboard_write_keeps_the_cut_block() {
++    let (mut app, dir) = block_doc("md-block-menu-cut-failure", "甲\n\n乙\n");
++    let before = doc_text(&app);
++    let commands = open_block_menu(&mut app, Element::Block(1));
++    let cut = commands
++        .iter()
++        .find(|(command, _)| *command == MenuCommand::MarkdownBlock(BlockOp::Cut))
++        .expect("菜单里应有「剪切」");
++    app.clipboard.unavailable = true;
++    app.run_menu_command(cut.0);
++    settle(&mut app);
++    assert_eq!(doc_text(&app), before);
++    assert_eq!(app.notices.kind(), Some(NoticeKind::Error));
++
++    app.clipboard.unavailable = false;
++    let commands = open_block_menu(&mut app, Element::Block(1));
++    let cut = commands
++        .iter()
++        .find(|(command, _)| *command == MenuCommand::MarkdownBlock(BlockOp::Cut))
++        .expect("菜单里应有「剪切」");
++    app.run_menu_command(cut.0);
++    settle(&mut app);
++    assert_eq!(app.clipboard.copied.as_deref(), Some("乙\n"));
++    assert!(!doc_text(&app).contains("乙"));
++    let _ = std::fs::remove_dir_all(&dir);
++}
+diff --git a/crates/winc-app/src/app/snapshot/workspace/search.rs b/crates/winc-app/src/app/snapshot/workspace/search.rs
+index 035c0ea..25ddd47 100644
+--- a/crates/winc-app/src/app/snapshot/workspace/search.rs
++++ b/crates/winc-app/src/app/snapshot/workspace/search.rs
+@@ -153,6 +153,148 @@ fn global_regex_replace_all_uses_the_same_groups_as_the_preview() {
+     std::fs::remove_dir_all(&dir).unwrap();
+ }
+ 
++#[test]
++fn search_result_menu_replace_ignores_matches_from_before_a_new_search() {
++    let dir = search_folder("global-stale-replace-menu");
++    let file = dir.join("a.txt");
++    std::fs::write(&file, "alpha\nbeta\n").unwrap();
++    let mut app = app_with(&dir, false);
++    app.open_path(&file);
++    app.open_global_search(true);
++    app.panels.global.query.set_text("alpha");
++    app.panels.global.replace.set_text("ALPHA");
++    app.run_global_search();
++    finish_search(&mut app);
++    assert_eq!(app.panels.global.engine.total(), 1);
++    assert_eq!(
++        app.panels
++            .global
++            .rows()
++            .iter()
++            .filter(|r| matches!(r, ResultRow::Match(..)))
++            .count(),
++        1
++    );
++
++    // 新的搜索替换了结果并清除选中；旧菜单里的「替换」不再作用到新结果的同一处。
++    app.panels.global.query.set_text("beta");
++    app.panels.global.replace.set_text("BETA");
++    app.run_global_search();
++    finish_search(&mut app);
++    assert_eq!(app.panels.global.engine.total(), 1);
++    assert_eq!(
++        app.panels
++            .global
++            .rows()
++            .iter()
++            .filter(|r| matches!(r, ResultRow::Match(..)))
++            .count(),
++        1
++    );
++    assert!(app.panels.global.selected.is_none());
++    let version = app.panels.global.engine.version();
++    app.run_search_result_command(
++        MenuCommand::ReplaceResult(false),
++        file.clone(),
++        Some(0),
++        version,
++    );
++    finish_search(&mut app);
++    let doc = app.editor.active().unwrap();
++    assert_eq!(doc.text().rope().unwrap().to_string(), "alpha\nbeta\n");
++
++    // 侧栏结果菜单里对当前选中的匹配替换仍然有效。
++    let row = app
++        .panels
++        .global
++        .rows()
++        .iter()
++        .position(|&r| matches!(r, ResultRow::Match(..)))
++        .unwrap();
++    app.panels.global.select_row(row);
++    let version = app.panels.global.engine.version();
++    app.run_search_result_command(MenuCommand::ReplaceResult(false), file, Some(0), version);
++    finish_search(&mut app);
++    let doc = app.editor.active().unwrap();
++    assert_eq!(doc.text().rope().unwrap().to_string(), "alpha\nBETA\n");
++
++    std::fs::remove_dir_all(&dir).unwrap();
++}
++
++/// 增量刷新替换了某文件的结果后，旧菜单里的替换不作用于新序号指向的另一处匹配；刷新后
++/// 重新打开的新菜单仍然可以替换。
++#[test]
++fn search_result_menu_replace_ignores_matches_from_before_an_incremental_refresh() {
++    let dir = search_folder("global-stale-menu-refresh");
++    let file = dir.join("sample.txt");
++    std::fs::write(&file, "foo A\nfoo B\n").unwrap();
++    let mut app = app_with(&dir, false);
++    app.open_global_search(true);
++    app.panels.global.query.set_text("foo");
++    app.panels.global.replace.set_text("CHANGED");
++    app.run_global_search();
++    finish_search(&mut app);
++    assert_eq!(app.panels.global.engine.total(), 2);
++    let row = app
++        .panels
++        .global
++        .rows()
++        .iter()
++        .position(|&r| r == ResultRow::Match(0, 0))
++        .unwrap();
++    let at = app.result_row_rect(row);
++    app.on_mouse_move(at.x + 50.0, at.y + 10.0);
++    app.on_mouse_down(MouseButton::Right);
++    assert!(app.overlays.context_menu.is_some());
++    assert_eq!(app.panels.global.selected, Some((file.clone(), Some(0))));
++
++    // 外部改动使第一处匹配消失：增量刷新后同一序号指向第二处匹配。
++    std::fs::write(&file, "bar A\nfoo B\n").unwrap();
++    app.apply_changes(winc_editor::Changes {
++        paths: vec![file.clone()],
++        ..Default::default()
++    });
++    finish_search(&mut app);
++    assert_eq!(app.panels.global.engine.total(), 1);
++    assert_eq!(
++        app.panels
++            .global
++            .rows()
++            .iter()
++            .filter(|r| matches!(r, ResultRow::Match(..)))
++            .count(),
++        1
++    );
++
++    // 旧菜单里的替换不作用于刷新后的另一处匹配。
++    app.run_menu_command(MenuCommand::ReplaceResult(false));
++    app.poll_replace_all();
++    assert_eq!(std::fs::read_to_string(&file).unwrap(), "bar A\nfoo B\n");
++    assert_eq!(app.panels.global.engine.total(), 1);
++
++    // 刷新后重新打开的新菜单仍然可以替换当前匹配。
++    paint(&mut app);
++    let row = app
++        .panels
++        .global
++        .rows()
++        .iter()
++        .position(|&r| r == ResultRow::Match(0, 0))
++        .unwrap();
++    let at = app.result_row_rect(row);
++    app.on_mouse_move(at.x + 50.0, at.y + 10.0);
++    app.on_mouse_down(MouseButton::Right);
++    assert!(app.overlays.context_menu.is_some());
++    app.run_menu_command(MenuCommand::ReplaceResult(false));
++    app.poll_replace_all();
++    assert_eq!(
++        std::fs::read_to_string(&file).unwrap(),
++        "bar A\nCHANGED B\n"
++    );
++
++    std::fs::remove_dir_all(&dir).unwrap();
++}
++
+ #[test]
+ fn global_search_finds_opens_and_replaces() {
+     let dir = search_folder("global");
+diff --git a/crates/winc-app/src/app/snapshot/workspace/search_dialog.rs b/crates/winc-app/src/app/snapshot/workspace/search_dialog.rs
+index 5a36cff..0010b0e 100644
+--- a/crates/winc-app/src/app/snapshot/workspace/search_dialog.rs
++++ b/crates/winc-app/src/app/snapshot/workspace/search_dialog.rs
+@@ -1,6 +1,8 @@
+ //! 在文件中查找的对话框和底部面板「搜索」标签的测试：搜索、选择、打开、移动和改变大小、
+ //! 按设置打开、放进底部面板、文件掩码和范围、预览的缓存、结果列表的滚动条。
+ 
++use winc_keymap::Action;
++
+ use super::*;
+ 
+ /// 换了查询而新的结果还没到时，列表留着上一次的结果（淡色），新的结果到了再换上并回到第一条。
+@@ -36,6 +38,84 @@ fn old_results_stay_until_new_ones_arrive() {
+     std::fs::remove_dir_all(&dir).unwrap();
+ }
+ 
++/// 焦点在对话框中时，「在文件中全部替换」不作用于侧栏中另一次搜索的结果。
++#[test]
++fn replace_all_in_files_ignores_the_search_dialog() {
++    let mut app = blank_app(false);
++    app.set_focus(Focus::GlobalReplace);
++    assert!(app.action_available(Action::ReplaceAllInFiles));
++    for focus in [Focus::SearchDialog, Focus::SearchMask, Focus::SearchExclude] {
++        app.set_focus(focus);
++        assert!(!app.run_action(Action::ReplaceAllInFiles));
++    }
++}
++
++/// 对话框和侧栏各自搜索不同的查询时，对话框中的全部替换不动侧栏结果，侧栏的替换仍按侧栏查询
++/// 执行。
++#[test]
++fn search_dialog_and_sidebar_keep_their_own_replace_results() {
++    let dir = search_folder("search-dialog-sidebar-replace");
++    let a = dir.join("a.txt");
++    let b = dir.join("b.txt");
++    std::fs::write(&a, "alpha beta\n").unwrap();
++    std::fs::write(&b, "alpha only\n").unwrap();
++
++    let mut app = app_with(&dir, false);
++    app.panels.global.replace_open = true;
++    app.panels.global.query.set_text("alpha");
++    app.panels.global.replace.set_text("ALPHA");
++    app.run_global_search();
++    finish_search(&mut app);
++    assert_eq!(app.panels.global.engine.total(), 2);
++
++    app.open_search_dialog();
++    app.search_dialog.query.set_text("beta");
++    app.search_dialog_changed(true);
++    app.search_dialog.engine.wait();
++    app.poll_search_dialog(Instant::now());
++    assert_eq!(app.search_dialog.hits.len(), 1);
++    assert_eq!(app.panels.global.engine.total(), 2);
++    assert_eq!(app.focus, Focus::SearchDialog);
++
++    assert!(!app.run_action(Action::ReplaceAllInFiles));
++    finish_search(&mut app);
++    assert_eq!(std::fs::read_to_string(&a).unwrap(), "alpha beta\n");
++    assert_eq!(std::fs::read_to_string(&b).unwrap(), "alpha only\n");
++
++    app.set_focus(Focus::GlobalReplace);
++    assert!(app.run_action(Action::ReplaceAllInFiles));
++    finish_search(&mut app);
++    assert_eq!(std::fs::read_to_string(&a).unwrap(), "ALPHA beta\n");
++    assert_eq!(std::fs::read_to_string(&b).unwrap(), "ALPHA only\n");
++
++    std::fs::remove_dir_all(&dir).unwrap();
++}
++
++/// 输入新查询后延迟搜索期间按回车，不打开上一次查询的结果。
++#[test]
++fn search_dialog_accept_waits_for_the_query_being_typed() {
++    let dir = search_folder("search-dialog-accept-due");
++    let mut app = app_with(&dir, false);
++    paint(&mut app);
++    app.open_search_dialog();
++    app.search_dialog.query.set_text("config");
++    app.search_dialog_changed(true);
++    app.search_dialog.engine.wait();
++    app.poll_search_dialog(Instant::now());
++    assert!(app.search_dialog.hits.len() > 1);
++    let opened = app.editor.documents.len();
++
++    app.search_dialog.query.set_text("load_config");
++    app.search_dialog_changed(false);
++    assert!(app.search_dialog.due.is_some());
++    assert!(!app.search_dialog.stale);
++    app.search_dialog_accept();
++    assert!(app.search_dialog.open);
++    assert_eq!(app.editor.documents.len(), opened);
++
++    std::fs::remove_dir_all(&dir).unwrap();
++}
++
+ /// 当前文件查找（含无工作区的未命名文档）可直接停靠到底部「搜索」面板，并支持复制全部匹配行
+ /// 与在编辑器中打开结果。
+ #[test]
+diff --git a/crates/winc-app/src/app/snapshot/workspace/watch.rs b/crates/winc-app/src/app/snapshot/workspace/watch.rs
+index 38b1026..0f6eb05 100644
+--- a/crates/winc-app/src/app/snapshot/workspace/watch.rs
++++ b/crates/winc-app/src/app/snapshot/workspace/watch.rs
+@@ -178,6 +178,55 @@ fn background_rereads_keep_only_the_latest_and_skip_edited_documents() {
+     let _ = std::fs::remove_dir_all(&dir);
+ }
+ 
++#[test]
++fn keeping_mine_drops_a_disk_version_still_being_read() {
++    let dir = sample_folder("watch-keep-mine");
++    let dir = winc_config::files::canonicalize(&dir).unwrap();
++    let mut app = app_with(&dir, false);
++    app.open_path(&dir.join("short.rs"));
++    let index = app.editor.active.unwrap();
++    let id = app.editor.documents[index].id;
++    app.run(Command::Insert("mine ".into()));
++
++    let ticket = app.disk.rereads.reencodes.issue(id);
++    let take = app.editor.documents[index].begin_take_disk_version();
++    let taken = DiskBack::Taken(take.unwrap().read());
++    app.resolve_conflict(crate::app::ConflictAction::KeepMine);
++    let sender = app.disk.rereads.results.0.clone();
++    sender.send((id, ticket, taken)).unwrap();
++    app.poll_rereads();
++    let text = app.editor.documents[index].text().rope().unwrap();
++    assert!(text.to_string().starts_with("mine "));
++
++    let _ = std::fs::remove_dir_all(&dir);
++}
++
++#[test]
++fn taking_the_disk_version_replaces_unsaved_text() {
++    let dir = sample_folder("watch-take-disk");
++    let dir = winc_config::files::canonicalize(&dir).unwrap();
++    let mut app = app_with(&dir, false);
++    let path = dir.join("short.rs");
++    app.open_path(&path);
++    let index = app.editor.active.unwrap();
++    let id = app.editor.documents[index].id;
++    app.run(Command::Insert("mine ".into()));
++    std::fs::write(&path, "fn disk() {}\n").unwrap();
++
++    let ticket = app.disk.rereads.reencodes.issue(id);
++    let take = app.editor.documents[index].begin_take_disk_version();
++    let sender = app.disk.rereads.results.0.clone();
++    sender
++        .send((id, ticket, DiskBack::Taken(take.unwrap().read())))
++        .unwrap();
++    app.poll_rereads();
++    let doc = &app.editor.documents[index];
++    assert_eq!(doc.text().rope().unwrap().to_string(), "fn disk() {}\n");
++    assert!(!doc.in_conflict());
++
++    let _ = std::fs::remove_dir_all(&dir);
++}
++
+ #[test]
+ fn large_files_save_in_the_background_and_skip_their_own_write() {
+     let dir = sample_folder("watch-large-save");
+diff --git a/crates/winc-app/src/app/tickets.rs b/crates/winc-app/src/app/tickets.rs
+index 0ab52a4..781e631 100644
+--- a/crates/winc-app/src/app/tickets.rs
++++ b/crates/winc-app/src/app/tickets.rs
+@@ -32,6 +32,11 @@ impl<K: Hash + Eq> Tickets<K> {
+         self.next
+     }
+ 
++    /// 作废该键尚未收取的结果。
++    pub(crate) fn cancel(&mut self, key: &K) {
++        self.latest.remove(key);
++    }
++
+     /// `key` 是否有发出了、还没收的那次。
+     pub(crate) fn is_waiting<Q>(&self, key: &Q) -> bool
+     where
+diff --git a/crates/winc-app/src/app/workspace/global.rs b/crates/winc-app/src/app/workspace/global.rs
+index f0d4137..d035e8b 100644
+--- a/crates/winc-app/src/app/workspace/global.rs
++++ b/crates/winc-app/src/app/workspace/global.rs
+@@ -1064,15 +1064,25 @@ impl App {
+     }
+ 
+     /// 执行结果行菜单里的命令 `command`：作用于文件 `path` 的文件行（`m` 为 `None`），或其中
+-    /// 第 `m` 处匹配。
++    /// 第 `m` 处匹配；`version` 是弹出菜单时的结果版本。
+     ///
+-    /// 弹出菜单以后结果变了、这一行已经不在时什么也不做。
++    /// 弹出菜单以后结果变了（重新搜索或增量刷新）、这一行已经不在或序号已指向另一处时，替换
++    /// 什么也不做。
+     pub(in crate::app) fn run_search_result_command(
+         &mut self,
+         command: MenuCommand,
+         path: PathBuf,
+         m: Option<usize>,
++        version: u64,
+     ) {
++        // 重新搜索会清除选中的行，结果刷新（含增量刷新）会使序号指向另一处匹配，按旧菜单
++        // 替换会改动新结果中的另一处。
++        if matches!(command, MenuCommand::ReplaceResult(_))
++            && (self.panels.global.selected.is_none()
++                || self.panels.global.engine.version() != version)
++        {
++            return;
++        }
+         self.panels.global.selected = Some((path.clone(), m));
+         let Some(index) = self.panels.global.selected_row() else {
+             return;
+diff --git a/crates/winc-app/src/app/workspace/search_dialog.rs b/crates/winc-app/src/app/workspace/search_dialog.rs
+index b1d713f..2217393 100644
+--- a/crates/winc-app/src/app/workspace/search_dialog.rs
++++ b/crates/winc-app/src/app/workspace/search_dialog.rs
+@@ -786,7 +786,7 @@ impl App {
+     pub(in crate::app) fn search_dialog_accept(&mut self) {
+         let d = &self.search_dialog;
+         // 列出的还是上一次的结果，不打开。
+-        if d.stale {
++        if d.stale || d.due.is_some() {
+             return;
+         }
+         let Some(place) = d.places.as_ref().and_then(|p| p.items.get(d.selected)) else {
