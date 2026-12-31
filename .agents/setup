@@ -19,7 +19,7 @@ else
 fi
 
 step "nsh"
-nsh_version=0.11.1
+nsh_version=0.12.0
 nsh_matches() {
   [[ -x "$HOME/.local/bin/nsh" ]] &&
     [[ "$("$HOME/.local/bin/nsh" --version) " == "nsh $nsh_version "* ]]
